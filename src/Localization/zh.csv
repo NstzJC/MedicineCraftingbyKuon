@@ -111,6 +111,7 @@ confront_dec_lower,我只出无证药的价。
 # 售后反馈
 sale_defect_wrong,厂标与专利企业不符
 sale_defect_wrong_iso,同位素与专利厂牌不符
+sale_defect_poor,包装仅有仿印厂标，缺乏有效认证
 sale_defect_flawed,企业认证记录不全
 sale_feedback_line,{0}（{1}件）{2}。
 
@@ -261,7 +262,7 @@ guide_p1_carmicheal_use,噬菌霉素片\n奥克西莫\n免疫宁
 guide_p1_pastel_name,帕斯泰尔公司
 guide_p1_pastel_use,塞纳普斯注射器
 guide_p1_trade_name,出售药品
-guide_p1_trade,无证专利药属违禁品。普通买家出正常价的五成，带化学分析仪且愿意收药的买家出七成半，上层顾客拒收。通过鉴别按正常价交易，纯度仍影响报价。柜台当场识破，按无证药重新议价。
+guide_p1_trade,无证专利药属违禁品。下层买家出正常价的五成，带化学分析仪且愿意收药的非上层买家出七成半，中上层普通顾客拒收。通过鉴别按正常价交易，纯度仍影响报价。柜台当场识破，按无证药重新议价。
 guide_p1_salve,南丁格尔软膏是普通医疗品，制成后即可出售。
 
 guide_p2_sec,同位素与联网登记

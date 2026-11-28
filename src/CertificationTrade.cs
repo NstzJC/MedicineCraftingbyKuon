@@ -145,6 +145,7 @@ namespace MedicineCraftingbyKuon
             string grade = record.GetString();
             string defect = grade == Certification.Wrong.ToString() ? L.T("sale_defect_wrong", "厂标与专利企业不符")
                 : grade == Certification.WrongIsotope.ToString() ? L.T("sale_defect_wrong_iso", "同位素与专利厂牌不符")
+                : grade == Certification.Poor.ToString() ? L.T("sale_defect_poor", "包装仅有仿印厂标，缺乏有效认证")
                 : L.T("sale_defect_flawed", "企业认证记录不全");
             lines.Add(L.T("sale_feedback_line", "{0}（{1}件）{2}。", sale.itemName, record.GetInt(), defect));
             item.EnableTag(CertificationSale.Done);
@@ -244,9 +245,7 @@ namespace MedicineCraftingbyKuon
 
         internal static Action GuardDecision(Action original, SoldItem sale)
         {
-            if (!ReferenceEquals(CertificateFeedback.RefundSale, sale)) return original;
-            string name = original.Method.Name;
-            if (!name.EndsWith("b__0") && !name.EndsWith("b__1")) return original;
+            if (original == null || !ReferenceEquals(CertificateFeedback.RefundSale, sale)) return original;
             string key = Prefix + sale.itemUniqueId;
             return () => { if (ModHelper.RemoveModData(Entry.Id, key)) original(); };
         }
@@ -288,10 +287,16 @@ namespace MedicineCraftingbyKuon
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             // The dialog, affordability check and cash transfer all read this captured amount.
+            var setEndAction = AccessTools.Method(typeof(Dialogue), nameof(Dialogue.SetEndAction));
+            string lastDialogueKey = null;
+            int guarded = 0;
             foreach (var i in instructions)
             {
-                if (i.Calls(AccessTools.Method(typeof(Dialogue), nameof(Dialogue.SetEndAction))))
+                if (i.opcode == OpCodes.Ldstr && i.operand is string key) lastDialogueKey = key;
+                if (i.Calls(setEndAction) &&
+                    (lastDialogueKey == "dialog_chem_feedback_goodbye" || lastDialogueKey == "dialog_chem_feedback_refuse_client"))
                 {
+                    guarded++;
                     yield return new CodeInstruction(OpCodes.Ldarg_0);
                     yield return CodeInstruction.Call(typeof(CertificationClaims), nameof(CertificationClaims.GuardDecision));
                 }
@@ -304,6 +309,7 @@ namespace MedicineCraftingbyKuon
                 }
                 yield return i;
             }
+            if (guarded != 2) throw new InvalidOperationException("未找到原版药物售后退款决策回调");
         }
     }
 }

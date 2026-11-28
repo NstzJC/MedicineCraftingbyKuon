@@ -165,18 +165,18 @@ namespace MedicineCraftingbyKuon
             bool following = requested == Follow;
             bool settingChanged = requested != lastSetting;
             bool refresh = settingChanged || now >= nextRuleCheck;
-            if (refresh) followed = following ? VanillaMotionSettings.Read() : default;
+            if (refresh)
+            {
+                followed = following ? VanillaMotionSettings.Read() : default;
+                nextRuleCheck = now + 0.15;
+                lastSetting = requested;
+            }
             if (followed.LowFrameRate)
             {
                 if (!settingChanged && now + 0.000001 < nextFrameUpdate) return;
                 nextFrameUpdate = Math.Max(now, nextFrameUpdate + 1.0 / 30.0);
             }
             else nextFrameUpdate = 0;
-            if (refresh)
-            {
-                nextRuleCheck = now + 0.15;
-                lastSetting = requested;
-            }
             foreach (var pair in views)
             {
                 var item = pair.Key;

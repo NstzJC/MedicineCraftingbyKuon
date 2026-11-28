@@ -137,6 +137,7 @@ namespace MedicineCraftingbyKuon
         private static int IsotopePerUnit(int efficiency) => BaseIsotopeUL - Math.Min(150, Math.Max(0, efficiency)) / 10;
         internal const int BaseNightGain = 50;
         private static int PowerCost(int basis, int efficiency) => (int)Math.Max(1L, basis - basis * (long)efficiency / 100);
+        internal static int BatchPowerCost(int efficiency) => PowerCost(BatchPower, efficiency);
         private int Cost(int basis) => PowerCost(basis, Stat(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT));
         private static int NightGain(int performance) => (int)Math.Max(0L, BaseNightGain + (long)BaseNightGain * performance / 100);
 

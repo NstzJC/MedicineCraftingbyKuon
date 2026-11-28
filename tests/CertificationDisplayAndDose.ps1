@@ -473,6 +473,13 @@ function Check-Confront($client, $feature, [string]$expectedText) {
 }
 Check-Confront $upperChem $wrongIsoFeature '分析仪测出同位素与专利厂牌不符。这批药我不收。'
 Check-Confront $midChem $wrongIsoFeature '分析仪测出同位素与专利厂牌不符。我最多按七成半的无证价收。'
+$lowerSec = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([StoreClient])
+$lowerSec.clientFaction = 'FACTION_LOWER_LEVEL'
+$lowerSec.isSecurity = $true
+$lowerSec.CanExposeChem = $false
+$wrongFeature = [ItemFeature]::new('PE_PHARMA_BRAND_AUTHENTICITY')
+$wrongFeature.identifier = 'PE_PHARMA_BRAND_MISMATCH'
+Check-Confront $lowerSec $wrongFeature '这家厂不生产这种药。'
 [PlayerStore]::Instance.currentClientInstance = $null
 $isoTip = [RichTextBuilder]::new(120)
 $null = CallBrand 'Tooltip' @($isoTip,$drug)
@@ -1247,16 +1254,29 @@ $mine=Item 'PE_immunivax'
 CallBrand 'MarkOutput' @($mine)
 $testBuyer.willAcceptItem=$null
 $testBuyer.clientBuyingTagList.Add('CONTRABAND')
-Check (!$testBuyer.IsClientBuyingThisItem($mine)) 'A contraband-only buyer cannot bypass demand for stock Immunivax'
+$testBuyer.clientFaction='FACTION_BLACK_MARKET'
+$testBuyer.clientIntent='BUY'
+Check ($testBuyer.IsClientBuyingThisItem($mine)) 'A contraband-only buyer accepts uncertified patent medicine'
 $testBuyer.clientBuyingIdList.Add('large_purple_injector')
 $testBuyer.clientFaction='FACTION_UPPER_LEVEL'
-$testBuyer.clientIntent='BUY'
 Check (!$testBuyer.IsClientBuyingThisItem($mine)) 'An upper buyer who ordered the original still refuses an uncertified dose'
 CallBrand 'Set' @($mine,'INJECTOR_SERIAL','1234567')
 CallBrand 'Stamp' @($mine,'carmicheal',$true,$true)
 Check ($testBuyer.IsClientBuyingThisItem($mine)) 'The same buyer accepts the certified dose against the native order'
+$testBuyer.clientFaction='FACTION_BLACK_MARKET'
+$testBuyer.clientBuyingIdList.Clear()
+Check (!$testBuyer.IsClientBuyingThisItem($mine)) 'A contraband-only buyer refuses certified patent medicine without matching demand'
+$testBuyer.clientBuyingIdList.Add('large_purple_injector')
 $testBuyer.clientBlackIdList.Add('large_purple_injector')
 Check (!$testBuyer.IsClientBuyingThisItem($mine)) 'Current buyer blacklist takes effect even when the vanilla specimen is cached'
+$orderBuyer=[StoreClient]::new()
+$orderBuyer.clientIntent='BUY'
+$orderBuyer.clientFaction='FACTION_LOWER_LEVEL'
+$orderBuyer.clientBuyingTagList.Add('ALL_TYPE_EXCEPT_CONTRABAND')
+$orderBuyer.clientBuyingIdList.Add('large_purple_injector')
+$pendingMine=Item 'PE_immunivax'
+CallBrand 'MarkOutput' @($pendingMine)
+Check ($orderBuyer.IsClientBuyingThisItem($pendingMine)) 'Lower buyer ordering large_purple_injector matches PE_immunivax via reference ID'
 $pink=Item 'pink_injector'
 $null=$pink.EnableTag('CHEM_ITEM_TAG')
 $references['pink_injector'].SetGameItemType('SUBSTANCE')
@@ -1271,3 +1291,150 @@ foreach ($method in '<CreateDesperateAddict>b__3_1','<CreateWornOutSpacer>b__7_1
     Check ($buyer.IsClientBuyingThisItem($pink) -eq ($method -like '*DesperateAddict*')) "$method applies its own cutoff to a 50% pink injector"
     Check (!$buyer.IsClientBuyingThisItem($mine)) "$method rejects original Immunivax as a product even though the offered item is certified"
 }
+
+# #2 Checkpoint rollback sets spriteChanged when reverting converted pills
+$spriteChangedProp=[GameItem].GetProperty('spriteChanged',$inst)
+$rbPill=Item 'unlicensed_phagimycin_pill'
+$null=$rbPill.SetSprite('Items/items_medical','pill2')
+$spriteChangedProp.SetValue($rbPill,$false)
+CallBrand 'MarkOutput' @($rbPill)
+$rbUndo=CallBrand 'Checkpoint' @($rbPill)
+CallBrand 'Stamp' @($rbPill,'carmicheal',$false,$false)
+$spriteChangedProp.SetValue($rbPill,$false)
+$rbUndo.Invoke()
+Check ($rbPill.identifier -ceq 'unlicensed_phagimycin_pill' -and $rbPill.spritePath -ceq 'pill2' -and $spriteChangedProp.GetValue($rbPill)) 'Checkpoint rollback refreshes spriteChanged when reverting converted pill'
+
+# #4 VanillaMotionSettings handles broken machines in all modes and checks Certifier power
+$vmsType=$mod.GetType('MedicineCraftingbyKuon.VanillaMotionSettings')
+$vms=[Runtime.Serialization.FormatterServices]::GetUninitializedObject($vmsType)
+foreach ($fld in @(@('Active',$true),@('ignoreModules',$true),@('checkPower',$true))) {
+    $vmsType.GetField($fld[0],$inst).SetValue($vms,$fld[1])
+}
+$modeFor=$vmsType.GetMethod('ModeFor',$inst)
+$simCert=Item 'PE_pharma_certifier_2026_11_07'
+$simCertBat=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([GameSlotInventory])
+$simCertMods=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([GameGridInventory])
+[GameGridInventory].GetField('items',$inst).SetValue($simCertMods,[Collections.Generic.List[GameItem]]::new())
+$simCertTray=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([GameGridInventory])
+$trayItems=[Collections.Generic.List[GameItem]]::new()
+$trayItems.Add((Item 'black_injector'))
+[GameGridInventory].GetField('items',$inst).SetValue($simCertTray,$trayItems)
+$panelList=[Collections.Generic.List[MachineryPanel]]::new()
+foreach ($storage in @($simCertBat,$simCertMods,$simCertTray)) {
+    $p=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([MachineryPanel])
+    [MachineryPanel].GetField('<content>k__BackingField',$inst).SetValue($p,$storage)
+    $panelList.Add($p)
+}
+$row=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([MachineryPanelRow])
+[MachineryPanelRow].GetField('panels',$inst).SetValue($row,$panelList)
+$simWin=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([PixelWindow])
+[PixelWindow].GetField('<childElement>k__BackingField',$inst).SetValue($simWin,$row)
+[GameItem].GetField('<contentWindow>k__BackingField',$inst).SetValue($simCert,$simWin)
+Check ($modeFor.Invoke($vms,@($simCert)) -ceq '静态贴图') 'Unpowered certifier stays still when checkPower is enabled'
+$simBatItem=Item 'battery'
+$null=$simBatItem.EnableTag('power_source_item')
+PutInteger $simBatItem 'power_source_item_max_energy' 200
+PutInteger $simBatItem 'power_source_item_energy' 20
+[GameSlotInventory].GetField('currentItem',$inst).SetValue($simCertBat,$simBatItem)
+Check ($modeFor.Invoke($vms,@($simCert)) -ceq '常态播放') 'Powered certifier with tray work animates in continuous mode'
+$null=$simCert.EnableTag('BROKEN_MACHINE_TAG')
+Check ($modeFor.Invoke($vms,@($simCert)) -ceq '静态贴图') 'Broken certifier stays still in continuous mode'
+$vmsType.GetField('useCycles',$inst).SetValue($vms,$true)
+Check ($modeFor.Invoke($vms,@($simCert)) -ceq '静态贴图') 'Broken certifier stays still in cycle mode'
+
+# #6 & #7 NativeDrugFactories skips Init during decoding & black_injector drops NARCOTIC
+$blackMethod=[MedsItemDirectory].GetMethod('SynaprestInjector',$inst)
+$nativeFactoryClass=$mod.GetType('MedicineCraftingbyKuon.NativeDrugFactories').GetMethod('Postfix',$static)
+$freshBlack=Item 'black_injector'
+$nativeFactoryClass.Invoke($null,@($blackMethod,$freshBlack))
+Check (!$freshBlack.IsGameItemType('NARCOTIC') -and !$freshBlack.IsTag('NARCOTIC')) 'Native black injector factory no longer adds NARCOTIC'
+$decoding.SetValue($null,$true)
+try {
+    $decodingPill=Item 'phagimycin_pill'
+    $nativeFactoryClass.Invoke($null,@([MedsItemDirectory].GetMethod('PhagimycinPill',$inst),$decodingPill))
+    Check ($decodingPill.IsTag('CHEM_ITEM_TAG') -and ![ChemicalProductHelper]::HasChemicalPurity($decodingPill)) 'NativeDrugFactories skips composition fill while SaveManager.IsDecoding is true'
+} finally { $decoding.SetValue($null,$false) }
+$legacyBlack=Item 'black_injector'
+$legacyBlack.SetGameItemType('NARCOTIC')
+$lateMedicine.Invoke($null,(,[GameItem[]]@($legacyBlack)))
+Check (!$legacyBlack.IsGameItemType('NARCOTIC') -and !$legacyBlack.IsTag('NARCOTIC')) 'RestoreMedicineAfterLoad strips legacy NARCOTIC from black_injector'
+
+# #13B All 5 managed medicines refuse stacking; salve split preserves purity
+$salveA=Item 'salve'
+$null=$salveA.EnableTag('CHEM_ITEM_TAG')
+[ChemicalHelper]::SetChemContentUL($salveA,'pe_salve',950)
+[ChemicalHelper]::SetChemContentUL($salveA,'starch',50)
+[ChemicalProductHelper]::InitChemicalProduct($salveA,'pe_salve')
+$salveB=Item 'salve'
+$null=$salveB.EnableTag('CHEM_ITEM_TAG')
+[ChemicalHelper]::SetChemContentUL($salveB,'pe_salve',950)
+[ChemicalHelper]::SetChemContentUL($salveB,'starch',50)
+[ChemicalProductHelper]::InitChemicalProduct($salveB,'pe_salve')
+Check (!(CallBrand 'CanStack' @($salveA,$salveB))) 'Salve cannot stack'
+$pillA=Item 'phagimycin_pill'; CallBrand 'Restore' @($pillA)
+$pillB=Item 'phagimycin_pill'; CallBrand 'Restore' @($pillB)
+Check (!(CallBrand 'CanStack' @($pillA,$pillB))) 'Managed patent medicines cannot stack'
+$salvePart=Item 'salve'
+CallBrand 'Split' @($salveA,$salvePart)
+Check ([ChemicalProductHelper]::GetPurity($salvePart) -eq 95 -and (CallBrand 'Status' @($salvePart)).ToString() -ceq 'Outside') 'Splitting legacy salve stack preserves measured purity without certification tags'
+
+# #14 CertificationRefundAmount Transpiler wraps exactly the 2 decision callbacks by dialogue key
+$refundTranspiler=$mod.GetType('MedicineCraftingbyKuon.CertificationRefundAmount').GetMethod('Transpiler',$static)
+$createFeedback=[StoreClientListSpec].GetMethod('CreateChemicalFeedbackClient',$static)
+$feedbackIns=[HarmonyLib.PatchProcessor]::GetOriginalInstructions($createFeedback)
+$patchedIns=@($refundTranspiler.Invoke($null,(,$feedbackIns)))
+$guardCalls=@($patchedIns | Where-Object { $_.operand -and $_.operand.ToString() -match 'GuardDecision' })
+Check ($guardCalls.Count -eq 2) 'CertificationRefundAmount Transpiler guards exactly 2 refund decision callbacks'
+
+# Route B: Chem Finisher uses vanilla CanOutput without fragile UI/button hijacking, and marks patent output on IntroduceImpurity
+$catalog.GetMethod('InstallChemistry',$static).Invoke($null,@())
+Check ($null -eq $mod.GetType('MedicineCraftingbyKuon.FinisherMachineGuard') -and $null -eq $mod.GetType('MedicineCraftingbyKuon.FinisherOutputBinding')) 'Removed FinisherMachineGuard and FinisherOutputBinding'
+$marking=$mod.GetType('MedicineCraftingbyKuon.FinisherOutputMarking').GetMethod('Postfix',$static)
+$outPink=Item 'pink_injector'
+$null=$outPink.EnableTag('CHEM_ITEM_TAG')
+[ChemicalHelper]::SetChemContentUL($outPink,'pe_oxymo',3600)
+[ChemicalHelper]::SetChemContentUL($outPink,'physical_contaminant',400)
+$marking.Invoke($null,@($outPink))
+[ChemicalProductHelper]::GradeProduct($outPink)
+Check ([ChemicalProductHelper]::HasChemicalPurity($outPink) -and [ChemicalProductHelper]::GetPurity($outPink) -eq 90 -and
+    (CallBrand 'Status' @($outPink)).ToString() -ceq 'Pending' -and
+    $outPink.GetTagReadonly('PE_PHARMA_ORIGIN_V2').GetString() -ceq 'self') 'FinisherOutputMarking initializes purity and Pending self-crafted status for patent medicine'
+$outSalve=Item 'salve'
+$null=$outSalve.EnableTag('CHEM_ITEM_TAG')
+[ChemicalHelper]::SetChemContentUL($outSalve,'pe_salve',4500)
+[ChemicalHelper]::SetChemContentUL($outSalve,'physical_contaminant',500)
+$marking.Invoke($null,@($outSalve))
+[ChemicalProductHelper]::GradeProduct($outSalve)
+Check ([ChemicalProductHelper]::HasChemicalPurity($outSalve) -and [ChemicalProductHelper]::GetPurity($outSalve) -eq 90 -and
+    (CallBrand 'Status' @($outSalve)).ToString() -ceq 'Outside') 'FinisherOutputMarking initializes purity for salve without patent certification tags'
+$outVanilla=Item 'caffeine_pill'
+$marking.Invoke($null,@($outVanilla))
+Check ((CallBrand 'Status' @($outVanilla)).ToString() -ceq 'Outside' -and ![ChemicalProductHelper]::HasChemicalPurity($outVanilla)) 'FinisherOutputMarking skips vanilla non-mod finisher items'
+
+Patch-SaleMethod ([ChemFinisherRecipe].GetMethod('CanOutput')) @{Prefixes=$mod.GetType('MedicineCraftingbyKuon.FinisherRecipeGuard').GetMethod('Prefix',$static)}
+$upgrades=[Collections.Generic.Dictionary[string,NetworkUpgrade]]::new()
+foreach ($uid in 'RETIRED_CHEMIST','PE_RETIRED_CHEMIST_II') {
+    $u=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([NetworkUpgrade])
+    [NetworkUpgrade].GetField('state',$inst).SetValue($u,2)
+    $upgrades[$uid]=$u
+}
+[PlayerStore]::Instance.networkUpgrade=$upgrades
+$finisherStub=Item 'chem_finisher'
+$null=$finisherStub.ModifyTag('SELECTED_CHEM_ID_TAG',[Action[TagState]]{param($t) $null=$t.Enable().SetString('pink_injector')})
+$reagentBottle=Item 'mini_bottle'
+$null=$reagentBottle.EnableTag('LIQUID_CONTAINER_TAG')
+[ChemicalHelper]::SetChemContentUL($reagentBottle,'pe_oxymo',4000)
+$finisherSlot=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([GameSlotInventory])
+[GameSlotInventory].GetField('currentItem',$inst).SetValue($finisherSlot,$reagentBottle)
+Check ([MachineChemFinisher]::CanOutput($finisherStub,$finisherSlot)) 'Vanilla MachineChemFinisher.CanOutput succeeds for mod recipe without Inspecting contentWindow'
+$null=$finisherStub.ModifyTag('SELECTED_CHEM_ID_TAG',[Action[TagState]]{param($t) $null=$t.Enable().SetString('phagimycin_pill')})
+Check (![MachineChemFinisher]::CanOutput($finisherStub,$finisherSlot)) 'FinisherRecipeGuard still blocks phagimycin_pill inside vanilla CanOutput'
+$null=$finisherStub.ModifyTag('SELECTED_CHEM_ID_TAG',[Action[TagState]]{param($t) $null=$t.Enable().SetString('salve')})
+[ChemicalHelper]::SetChemContentUL($reagentBottle,'pe_salve',5000)
+Check (![MachineChemFinisher]::CanOutput($finisherStub,$finisherSlot)) 'FinisherRecipeGuard blocks locked Tier III salve at Tier II'
+$u3=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([NetworkUpgrade])
+[NetworkUpgrade].GetField('state',$inst).SetValue($u3,2)
+$upgrades['PE_RETIRED_CHEMIST_III']=$u3
+[ChemicalHelper]::RemoveAllLiquid($reagentBottle)
+[ChemicalHelper]::SetChemContentUL($reagentBottle,'pe_salve',5000)
+Check ([MachineChemFinisher]::CanOutput($finisherStub,$finisherSlot)) 'FinisherRecipeGuard allows salve once Tier III is unlocked and volume is sufficient'

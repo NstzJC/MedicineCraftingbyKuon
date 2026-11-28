@@ -110,7 +110,7 @@ namespace MedicineCraftingbyKuon
                 ? L.T("confront_dec_upper", "这批药我不收。")
                 : buyer != null && !buyer.isSecurity && buyer.CanExposeChem
                     ? L.T("confront_dec_chem", "我最多按七成半的无证价收。")
-                    : buyer?.clientFaction == "FACTION_LOWER_LEVEL"
+                    : buyer != null && !buyer.isSecurity && buyer.clientFaction == "FACTION_LOWER_LEVEL"
                         ? L.T("confront_dec_lower", "我只出无证药的价。")
                         : "";
             __result.SetText("CLIENT", defect + decision);

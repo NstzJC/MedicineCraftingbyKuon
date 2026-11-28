@@ -250,18 +250,6 @@ namespace MedicineCraftingbyKuon
 			}
 		}
 
-		internal static void AddNarcoticClassification(GameItem item)
-		{
-			item.SetGameItemType("NARCOTIC");
-			item.onLoaded = (Action<GameItem>)Delegate.Combine(item.onLoaded, (Action<GameItem>)delegate(GameItem loaded)
-			{
-				if (Entry.Enabled)
-				{
-					loaded.SetGameItemType("NARCOTIC");
-				}
-			});
-		}
-
 		internal static void InitializeComposition(GameItem item, RecipeSpec r)
 		{
 			if (item != null && !item.IsTag("CHEMICAL_PRODUCT_TAG"))
@@ -460,14 +448,14 @@ namespace MedicineCraftingbyKuon
 		{
 			if (Entry.Enabled && !MedicineBuyer.CreatingReference && __result != null)
 			{
-				RecipeSpec recipeSpec = Catalog.Find(ids[__originalMethod.Name]);
-				if (recipeSpec?.Id == "black_injector")
+				if (SaveManager.IsDecoding)
 				{
-					Catalog.AddNarcoticClassification(__result);
+					ChemicalHelper.InitChemItem(__result, isBlendable: true, isSoluble: true);
+					return;
 				}
+				RecipeSpec recipeSpec = Catalog.Find(ids[__originalMethod.Name]);
 				Catalog.InitializeComposition(__result, recipeSpec);
 				DrugSaleFeedback.EnsureIntent(__result, recipeSpec);
-
 			}
 		}
 	}
@@ -610,7 +598,6 @@ namespace MedicineCraftingbyKuon
 			Enabled = false;
 			IsotopeHighlights.Clear();
 			ChipReadout.Clear();
-			ProductionGuards.RestoreOutputCallbacks();
 			MedicineBuyer.ClearReferences();
 			MachineMotion.Clear();
 			ModHook.OnModItemDirectoryInit -= Catalog.Register;
@@ -631,6 +618,11 @@ namespace MedicineCraftingbyKuon
 			ChannelPresentation.RestoreNativeRuntime();
 			ModHelper.RemoveNetworkUpgrades(Id);
 			Catalog.Cleanup();
+			if (ModHook.Instance != null)
+			{
+				var tick = ModHook.Instance.GetComponent<ExpansionTick>();
+				if (tick != null) UnityEngine.Object.Destroy(tick);
+			}
 		}
 
 		private static void NewGame(string _)
@@ -667,6 +659,8 @@ namespace MedicineCraftingbyKuon
 			foreach (var item in inventory)
 			{
 				if (item == null) continue;
+				if (item.identifier == "black_injector" && (item.IsGameItemType("NARCOTIC") || item.IsTag("NARCOTIC")))
+					item.RemoveGameItemType("NARCOTIC");
 				if (item.identifier == Immunivax.NativeItemId)
 					Immunivax.EnsureNativeComposition(item);
 				else if (item.identifier == "pink_injector")
@@ -966,9 +960,6 @@ namespace MedicineCraftingbyKuon
 	}
 	internal static class ProductionGuards
 	{
-		private static readonly ConditionalWeakTable<GameItem, Action> restoreOutput = new ConditionalWeakTable<GameItem, Action>();
-		private static readonly FieldInfo buttonCallback = AccessTools.Field(typeof(MachineryButton), "callback");
-
 		internal static bool Applies(string id)
 		{
 			return Catalog.Find(id) != null;
@@ -985,200 +976,6 @@ namespace MedicineCraftingbyKuon
 				return false;
 			}
 			return true;
-		}
-
-		internal static void RestoreOutputCallbacks()
-		{
-			foreach (var entry in restoreOutput) entry.Value();
-			restoreOutput.Clear();
-		}
-
-		internal static bool EnsureOutputCallback(GameItem machine)
-		{
-			if (machine == null)
-			{
-				return false;
-			}
-			if (restoreOutput.TryGetValue(machine, out var _))
-			{
-				return true;
-			}
-			MachineryStack obj = (machine?.contentWindow?.childElement as MachineryPanelRow)?.GetPanel("control")?.content as MachineryStack;
-			string outputLabel = LocHelper.GetLocalizedMechanic("mech_chem_finisher_btn_output");
-			MachineryButton machineryButton = obj?.elements.OfType<MachineryButton>().FirstOrDefault((MachineryButton candidate) => candidate.text == outputLabel);
-			GameSlotInventory source = MachineHelper.GetBodyStorage(machine, 1) as GameSlotInventory;
-			GameGridInventory output = MachineHelper.GetBodyStorage(machine, 2) as GameGridInventory;
-			if (machineryButton == null || source == null || output == null)
-			{
-				return false;
-			}
-			BindOutputCallback(machine, machineryButton, source, output);
-			return true;
-		}
-
-		private static void BindOutputCallback(GameItem machine, MachineryButton machineryButton, GameSlotInventory source, GameGridInventory output)
-		{
-			Action original = (Action)buttonCallback.GetValue(machineryButton);
-			Action replacement = delegate
-			{
-				if (!Entry.Enabled)
-				{
-					original?.Invoke();
-					return;
-				}
-				string id = machine.GetTagReadonly("SELECTED_CHEM_ID_TAG").GetString();
-				if (!Applies(id))
-				{
-					original?.Invoke();
-				}
-				else
-				{
-					Output(machine, source, output, id);
-				}
-			};
-			machineryButton.SetCallback(replacement);
-			restoreOutput.Add(machine, () =>
-			{
-				// A later mod may have installed its own callback since this window opened.
-				if (ReferenceEquals(buttonCallback.GetValue(machineryButton), replacement))
-					machineryButton.SetCallback(original);
-			});
-		}
-
-		internal static bool CanProcess(GameItem container, ChemFinisherRecipe recipe, int volume)
-		{
-			if (container != null && WaterHelper.GetTotalVolume(container) >= volume)
-			{
-				if (recipe.isRequireDry)
-				{
-					return !WaterHelper.IsWet(container);
-				}
-				return true;
-			}
-			return false;
-		}
-
-		private static int[] FillDose(GameItem product, int[] sourceParts, int volume, string ingredient, int loss)
-		{
-			ChemicalHelper.RemoveAllLiquid(product);
-			int[] array = WaterHelper.SplitProportionally(sourceParts, volume);
-			for (int i = 0; i < array.Length; i++)
-			{
-				if (array[i] > 0)
-				{
-					ChemicalHelper.SetChemContentUL(product, Liquid.Liquids[i].identifier, array[i]);
-				}
-			}
-			MachineChemFinisher.IntroduceImpurity(product, loss);
-			ChemicalProductHelper.InitChemicalProduct(product, ingredient);
-			BrandCertification.MarkOutput(product);
-			return array;
-		}
-
-		private static void Output(GameItem machine, GameSlotInventory source, GameGridInventory output, string id)
-		{
-			if (!CanSelect(id) || !MachineChemFinisher.CanOutput(machine, source))
-			{
-				return;
-			}
-			ChemFinisherRecipe recipeById = ChemFinisherRecipe.GetRecipeById(id);
-			GameItem childItem = source.childItem;
-			int requiredVolume = recipeById.requiredVolume;
-			GameItem gameItem = null;
-			int[] array = null;
-			SlotMarker slotMarker = null;
-			GameItem gameItem2 = null;
-			int num = 0;
-			bool flag = false;
-			try
-			{
-				gameItem = DirectoryMaster.Item(id);
-				if (gameItem == null)
-				{
-					return;
-				}
-				gameItem.SetUnitCount(1);
-				int[] liquidParts = WaterHelper.GetLiquidParts(childItem);
-				int[] array2 = FillDose(gameItem, liquidParts, requiredVolume, recipeById.activeIngredientId, MachineChemFinisher.GetLoss(machine));
-				slotMarker = output.TryFindOneValidInventorySlot(gameItem);
-				if (slotMarker == null || slotMarker.numTransfer < 1 || source.childItem != childItem || !CanSelect(id) || machine.GetTagReadonly("SELECTED_CHEM_ID_TAG").GetString() != id || recipeById.requiredVolume != requiredVolume || !CanProcess(childItem, recipeById, requiredVolume) || !((ReadOnlySpan<int>)liquidParts).SequenceEqual((ReadOnlySpan<int>)WaterHelper.GetLiquidParts(childItem)))
-				{
-					return;
-				}
-				gameItem2 = slotMarker.targetItem;
-				num = gameItem2?.unitCount ?? 0;
-				array = liquidParts;
-				for (int i = 0; i < array2.Length; i++)
-				{
-					if (array2[i] > 0)
-					{
-						int amount = liquidParts[i] - array2[i];
-						childItem.ModifyTag(Liquid.Liquids[i].currentPart, delegate(TagState state)
-						{
-							state.Enable().SetInt(amount);
-						}, skipValidate: true);
-					}
-				}
-				flag = true;
-				slotMarker.TryAcceptOnce(1);
-			}
-			finally
-			{
-				int num2;
-				if (flag)
-				{
-					if (gameItem.parentInventory != null)
-					{
-						goto IL_01be;
-					}
-					GameInventory inventory = slotMarker.inventory;
-					if (inventory != null)
-					{
-						List<GameItem> childItems = inventory.childItems;
-						if (childItems != null && childItems.Contains(gameItem))
-						{
-							goto IL_01be;
-						}
-					}
-					num2 = ((gameItem2 != null && gameItem2.unitCount > num && gameItem.unitCount < 1) ? 1 : 0);
-				}
-				else
-				{
-					num2 = 0;
-				}
-				goto IL_01c1;
-				IL_01be:
-				num2 = 1;
-				goto IL_01c1;
-				IL_01c1:
-				bool flag2 = (byte)num2 != 0;
-				try
-				{
-					if (flag2)
-					{
-						WaterFeatureHelper.OnLiquidContainerPourOutOf(childItem);
-						AchievementTracker.Instance?.CheckLabPure(gameItem);
-					}
-					else if (array != null)
-					{
-						for (int num3 = 0; num3 < array.Length; num3++)
-						{
-							int amount2 = array[num3];
-							childItem.ModifyTag(Liquid.Liquids[num3].currentPart, delegate(TagState state)
-							{
-								state.Enable().SetInt(amount2);
-							}, skipValidate: true);
-						}
-					}
-				}
-				finally
-				{
-					if (!flag2 && gameItem != null && gameItem.parentInventory == null)
-					{
-						gameItem.Destroy();
-					}
-				}
-			}
 		}
 
 		internal static void RefreshChoices(ChemFinisherUIManager manager)
@@ -1236,29 +1033,21 @@ namespace MedicineCraftingbyKuon
 			return ProductionGuards.CanSelect(__instance.identifier);
 		}
 	}
-	[HarmonyPatch(typeof(MachineChemFinisher), nameof(MachineChemFinisher.CanOutput))]
-	[HarmonyPriority(Priority.First)]
-	internal static class FinisherMachineGuard
+	[HarmonyPatch(typeof(MachineChemFinisher), nameof(MachineChemFinisher.IntroduceImpurity))]
+	internal static class FinisherOutputMarking
 	{
-		private static bool Prefix(GameItem machine, GameSlotInventory containerSlot, ref bool __result)
+		private static void Postfix(GameItem chem)
 		{
-			if (!Entry.Enabled || machine == null || !machine.IsTag("SELECTED_CHEM_ID_TAG"))
+			if (!Entry.Enabled || chem == null || !ProductionGuards.Applies(chem.identifier))
 			{
-				return true;
+				return;
 			}
-			string id = machine.GetTagReadonly("SELECTED_CHEM_ID_TAG").GetString();
-			if (!ProductionGuards.Applies(id))
+			RecipeSpec recipe = Catalog.Find(chem.identifier);
+			if (recipe != null)
 			{
-				return true;
+				ChemicalProductHelper.InitChemicalProduct(chem, recipe.Ingredient);
 			}
-			__result = false;
-			if (ProductionGuards.CanSelect(id) && ProductionGuards.EnsureOutputCallback(machine))
-			{
-				ChemFinisherRecipe recipeById = ChemFinisherRecipe.GetRecipeById(id);
-				GameItem gameItem = containerSlot?.childItem;
-				__result = recipeById != null && ProductionGuards.CanProcess(gameItem, recipeById, recipeById.requiredVolume);
-			}
-			return false;
+			BrandCertification.MarkOutput(chem);
 		}
 	}
 	[HarmonyPatch(typeof(ChemFinisherRecipe), "CanOutput")]
@@ -1655,7 +1444,12 @@ namespace MedicineCraftingbyKuon
 
 		internal static void DoctorStock(List<GameItem> playerItems)
 		{
-			if (PharmaGuide.ShouldStock(Tier, playerItems, EmporiumEntry.Instance.frontInvinvElement.childItems))
+			if (!AtDoctor) return;
+			var counter = EmporiumEntry.Instance?.frontInvinvElement;
+			if (counter == null) return;
+			State state = Read();
+			if (!state.Invalid && state.CertificationGuideDelivered &&
+				PharmaGuide.ShouldStock(Tier, playerItems ?? Enumerable.Empty<GameItem>(), counter.childItems))
 				PlayerStore.Instance.TryAddDirectSellingItemToTable(PharmaGuide.ItemId);
 			TickDoctorStock();
 		}
@@ -1820,7 +1614,9 @@ namespace MedicineCraftingbyKuon
 				item.Destroy();
 				return false;
 			}
-			return PlayerStore.Instance.TryAddDirectSellingItemToTable(item);
+			bool placed = PlayerStore.Instance.TryAddDirectSellingItemToTable(item);
+			if (!placed && item.parentInventory == null) item.Destroy();
+			return placed;
 		}
 
 		private static void OfferStock(StoreClient client, State state = null)
@@ -1856,14 +1652,6 @@ namespace MedicineCraftingbyKuon
 			if (blocked.Count > 0) return;
 			state.StockDone = true;
 			Save(state);
-		}
-	}
-	[HarmonyPatch(typeof(MachineChemFinisher), nameof(MachineChemFinisher.ChemFinisher))]
-	internal static class FinisherOutputBinding
-	{
-		private static void Postfix(GameItem __result)
-		{
-			if (Entry.Enabled) ProductionGuards.EnsureOutputCallback(__result);
 		}
 	}
 	public sealed class RecipeSpec
@@ -2764,6 +2552,10 @@ namespace MedicineCraftingbyKuon
 		{
 			string id = MedicineBuyer.ReferenceId(gameItem);
 			if (id == null) return true;
+			if (BrandCertification.Status(gameItem) == Certification.Pending &&
+				__instance.clientBuyingTagList.Contains("CONTRABAND") &&
+				!__instance.clientBlackIdList.Contains(id))
+				return true;
 			var sample = MedicineBuyer.Reference(id);
 			if (sample != null && __instance.IsClientBuyingThisItem(sample, ignoreContents))
 				return true; // Run the normal refusal checks on the actual dose.
@@ -2773,11 +2565,12 @@ namespace MedicineCraftingbyKuon
 
 		private static void Postfix(StoreClient __instance, GameItem gameItem, Func<GameItem, bool> ___willAcceptItemPreference, ref bool __result)
 		{
-			if (__result || !Entry.Enabled || MedicineBuyer.ReferenceId(gameItem) == null) return;
+			string id = MedicineBuyer.ReferenceId(gameItem);
+			if (__result || !Entry.Enabled || id == null) return;
 			if (BrandCertification.UpperRefuses(__instance, gameItem))
 				__result = true;
 			else if (__instance.clientBuyingTagList.Contains("ALL_TYPE_EXCEPT_CONTRABAND") &&
-				!__instance.clientBuyingTagList.Contains("ALL_TYPE") && !__instance.clientBuyingIdList.Contains(gameItem.identifier) &&
+				!__instance.clientBuyingTagList.Contains("ALL_TYPE") && !__instance.clientBuyingIdList.Contains(id) &&
 				BrandCertification.IsContrabandForBuyer(gameItem, __instance))
 				__result = true;
 			// These vanilla buyers store their individual grade cutoff inside their substance preference.

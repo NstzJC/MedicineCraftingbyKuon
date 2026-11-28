@@ -27,13 +27,15 @@ namespace MedicineCraftingbyKuon
         internal string ModeFor(GameItem machine)
         {
             if (!Active) return MachineMotion.Always;
+            if (machine.IsTag("BROKEN_MACHINE_TAG")) return MachineMotion.Still;
 
             bool centrifuge = machine.identifier == Centrifuge.Id;
-            if (centrifuge && checkPower)
+            if (checkPower)
             {
                 int efficiency = machine.GetTagReadonly(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT).GetInt();
                 var battery = MachineHelper.GetBatterySlot(machine)?.childItem;
-                if (!PowerHelper.CanDrawPowerSource(battery, new Centrifuge.Ratings(0, 0, efficiency).Cost))
+                int required = centrifuge ? new Centrifuge.Ratings(0, 0, efficiency).Cost : CertificateMachine.BatchPowerCost(efficiency);
+                if (!PowerHelper.CanDrawPowerSource(battery, required))
                     return MachineMotion.Still;
             }
 
@@ -42,8 +44,7 @@ namespace MedicineCraftingbyKuon
                                       : (input as GameGridInventory)?.childItems.Count > 0;
             bool modulesOnly = !hasWork && centrifuge && MachineHelper.GetModuleInv(machine)?.childItems.Count > 0;
             if (useCycles)
-                return machine.IsTag("BROKEN_MACHINE_TAG") || (ignoreModules && modulesOnly)
-                    ? MachineMotion.Still : MachineMotion.OnUse;
+                return ignoreModules && modulesOnly ? MachineMotion.Still : MachineMotion.OnUse;
             return hasWork || (modulesOnly && !ignoreModules) ? MachineMotion.Always : MachineMotion.Still;
         }
     }

@@ -92,6 +92,8 @@ namespace MedicineCraftingbyKuon
         internal static bool IsDefect(ItemFeature f) => f != null &&
             (f.identifier == FeatureId || f.identifier == PoorFeatureId || f.identifier == FlawedFeature || f.identifier == WrongIsotopeFeature);
         internal static bool CanLoad(GameItem item) => item != null && item.unitCount > 0 && NativeCompany(item.identifier) != null;
+        internal static bool IsManagedMedicine(GameItem item) =>
+            item != null && (NativeCompany(item.identifier) != null || item.identifier == "salve");
 
         internal static void MarkOutput(GameItem item)
         {
@@ -359,20 +361,8 @@ namespace MedicineCraftingbyKuon
             return types;
         }
 
-        internal static bool CanStack(GameItem a, GameItem b)
-        {
-            var status = Status(a);
-            if (status != Status(b)) return false;
-            if (status == Certification.Outside) return true;
-            if (a.identifier != b.identifier || Source(a) != Source(b) || a.IsTag(Extracted) != b.IsTag(Extracted) || NeedsPrint(a, Credential(b, IssuerTag)) || Credential(a, Network) != Credential(b, Network) || Credential(a, Isotope) != Credential(b, Isotope)) return false;
-            foreach (var liquid in Liquid.Liquids)
-                if (a.GetTagReadonly(liquid.currentPart).GetInt() != b.GetTagReadonly(liquid.currentPart).GetInt()) return false;
-            var left = ChemicalProductHelper.GetChemicalFeature(a);
-            var right = ChemicalProductHelper.GetChemicalFeature(b);
-            return left?.IsExposed() == right?.IsExposed() && left?.isDisabled == right?.isDisabled &&
-                left?.realCondition?.identifier == right?.realCondition?.identifier &&
-                left?.fakeCondition?.identifier == right?.fakeCondition?.identifier;
-        }
+        internal static bool CanStack(GameItem a, GameItem b) =>
+            !IsManagedMedicine(a) && !IsManagedMedicine(b);
 
         // Vanilla TagSystem.Clone copies the dictionary but shares its mutable TagState values.
         private static TagSystem CopyTags(TagSystem source)
@@ -408,8 +398,7 @@ namespace MedicineCraftingbyKuon
                 item.flavorText = flavor;
                 item.unitValue = value;
                 item.useSpriteFromMod = modSprite;
-                item.spriteAtlasPath = atlas;
-                item.spritePath = sprite;
+                item.SetSprite(atlas, sprite);
                 SyncPriceFeature(item, Status(item));
                 item.ValidateShapeState();
             };
@@ -417,7 +406,7 @@ namespace MedicineCraftingbyKuon
 
         internal static void Split(GameItem source, GameItem part)
         {
-            if (!Entry.Enabled || part == null || Status(source) == Certification.Outside) return;
+            if (!Entry.Enabled || part == null || !IsManagedMedicine(source)) return;
             part.state = CopyTags(source.state);
             part.modifiedState = CopyTags(source.modifiedState);
             part.itemTypes = new List<string>(source.itemTypes);
@@ -432,7 +421,8 @@ namespace MedicineCraftingbyKuon
                 copy.isDisabled = grade.isDisabled;
                 copy.SetExposed(grade.IsExposed());
             }
-            Restore(part);
+            if (CanLoad(part)) Restore(part);
+            else part.ValidateShapeState();
         }
     }
 

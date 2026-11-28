@@ -111,6 +111,7 @@ confront_dec_lower, I'll only pay unlicensed price.
 # Post-Sale Feedback
 sale_defect_wrong,brand stamp mismatches the patent holder
 sale_defect_wrong_iso,isotope signature mismatches the patent brand
+sale_defect_poor,only carries a stamped brand mark without valid certification
 sale_defect_flawed,corporate certification records are incomplete
 sale_feedback_line,{0} (x{1}): {2}.
 
@@ -261,7 +262,7 @@ guide_p1_carmicheal_use,Phagimycin\nOxymo\nImmunivax
 guide_p1_pastel_name,Pastel Corp
 guide_p1_pastel_use,Synaprest Injector
 guide_p1_trade_name,Selling Medicine
-guide_p1_trade,Uncertified patent drugs are contraband: 50% price to regular buyers, 75% to chem-analyzer buyers, refused by Upper Level. Exposed fakes revert to uncertified.
+guide_p1_trade,Uncertified patent drugs are contraband: 50% price to Lower Level buyers, 75% to non-Upper chem-analyzer buyers, refused by regular Mid/Upper buyers. Exposed fakes revert to uncertified.
 guide_p1_salve,Nightingale Salve is regular medical stock—no certification needed.
 
 guide_p2_sec,Isotopes & Online Registry

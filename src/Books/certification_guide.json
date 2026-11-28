@@ -79,7 +79,7 @@
         {"type":"text","id":"pastel_use","text":"塞纳普斯注射器","loc":"guide_p1_pastel_use","x":104,"y":209,"w":112,"h":48,"fontSize":10,"style":"body","align":"left","valign":"middle"},
         {"type":"text","id":"pastel_quality","text":"+200%","x":220,"y":209,"w":57,"h":48,"fontSize":10,"style":"body","align":"right","valign":"middle"},
         {"type":"text","id":"trade_name","text":"出售药品","loc":"guide_p1_trade_name","x":42,"y":269,"w":245,"h":17,"fontSize":11,"style":"section","align":"left","valign":"top"},
-        {"type":"text","id":"trade","text":"无证专利药属违禁品。普通买家出正常价的五成，带化学分析仪且愿意收药的买家出七成半，上层顾客拒收。通过鉴别按正常价交易，纯度仍影响报价。柜台当场识破，按无证药重新议价。","loc":"guide_p1_trade","x":42,"y":289,"w":245,"h":56,"fontSize":9,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"trade","text":"无证专利药属违禁品。下层买家出正常价的五成，带化学分析仪且愿意收药的非上层买家出七成半，中上层普通顾客拒收。通过鉴别按正常价交易，纯度仍影响报价。柜台当场识破，按无证药重新议价。","loc":"guide_p1_trade","x":42,"y":289,"w":245,"h":56,"fontSize":9,"style":"body","align":"left","valign":"top"},
         {"type":"text","id":"salve","text":"南丁格尔软膏是普通医疗品，制成后即可出售。","loc":"guide_p1_salve","x":42,"y":349,"w":245,"h":21,"fontSize":9,"style":"body","align":"left","valign":"top"}
       ]
     },
