@@ -1,0 +1,283 @@
+# 专利药制作与认证 - 简体中文
+mod_name,专利药制作与认证
+type_chemical,化学试剂
+list_sep,、
+none,无
+
+# 液体与药品名称
+liq_antibiotic,噬菌霉素
+liq_salve,南丁格尔软膏
+liq_immunivax,伊缪宁维克
+liq_synaprest,塞纳普斯
+liq_oxymo,奥克西莫
+liq_antibiotic_precursor,医药原料
+liq_fanta,镇痛原液
+liq_nomore,奥克莫吸原液
+liq_unknown,未知成分
+
+drug_phagimycin_short,噬菌霉素片
+drug_oxymo_short,奥克西莫
+drug_immunivax_short,免疫宁
+drug_synaprest_short,塞纳普斯
+item_immunivax_name,免疫宁注射器
+item_immunivax_desc,暂时抑制哨兵崩溃综合征的症状。真实纯度达到60%时可使用。
+immunivax_self_batch,自制批次
+
+# 历史补给瓶与旧笔记（旧存档兼容）
+supply_reducing_name,还原剂补充瓶
+supply_reducing_desc,化学反应通用试剂。
+supply_caffeine_name,咖啡因原液
+supply_stabilizer_name,稳定剂原液
+supply_fanta_name,镇痛原液
+supply_fat_name,医用油脂
+supply_bottle_desc,20毫升{0}，可直接配用。
+raw_bottle_desc,浓度与杂质以瓶内实际成分为准；可混入填料，成型按总混液占比取样。
+archived_note_title,化学家的旧配方笔记
+archived_note_body,配方已收录于《专利药制作及认证指南》。
+archived_note_author,化学家
+
+tooltip_raw_summary,{0}毫升混液，含{1}毫升{2}有效成分（{3}%）。
+tooltip_raw_immunivax_use,可用于制作免疫宁和塞纳普斯。
+tooltip_raw_forming_note,成型按每份总混液取样；活性成分仅决定纯度和药效，0%也可做假药。
+tooltip_precursor_antibiotic,滤去残渣，蒸干后可压成无证噬菌霉素片。要做正规药片，再用母版认证。
+tooltip_supply_caffeine,内含 20 mL 咖啡因，可用于免疫宁和原版配方。
+tooltip_supply_reducing,内含 20 mL 还原剂，可用于奥克莫吸等原版配方，也可制备塞纳普斯所需的芬太。
+tooltip_supply_stabilizer,{0}20毫升，可用于原版配方。
+tooltip_supply_fanta,内含20毫升芬太，可用于配制塞纳普斯。
+tooltip_supply_fat,内含20毫升脂肪。
+
+# 人脉与进度
+channel_chemist,化学家
+channel_chemist_tier,化学家 {0}
+upgrade_chemist_2,获赠《专利药制作及认证指南》，解锁噬菌霉素片和奥克西莫配方。化学家出售卡迈克尔母版。指南丢失后可向化学家或博士补购。
+upgrade_chemist_3,指南新增南丁格尔软膏和免疫宁配方。药品认证机可向博士购买。可使用通用模组提高机器质量。
+upgrade_chemist_4,指南新增塞纳普斯配方。化学家开始出售帕斯泰尔母版，每次来访另售 {0} 支原厂塞纳普斯注射器。
+notify_guide_delivered,《专利药制作及认证指南》已送达，请查看后柜或随身库存。
+mod_disabled_restart,专利药制作与认证已停用，请重启游戏。
+locked_licensed_pill,请先制作无证噬菌霉素片，再用药品认证机办理认证。操作见《专利药制作及认证指南》。
+locked_need_save,载入存档并启用专利药制作与认证后可用。
+locked_need_tier,先升至退休化学家 {0}。
+
+# 塞纳普斯（黑针）自用提示
+synaprest_cannot_use,无法使用黑针：{0}
+synaprest_err_not_black,不是黑针。
+synaprest_err_disabled,专利药制作与认证已停用，请重启游戏后再使用黑针。
+synaprest_err_no_save,尚未进入有效存档。
+synaprest_err_not_in_inv,药品不在可用库存中。
+synaprest_err_not_owned,需要先拥有这份药品。
+synaprest_err_no_comp,缺少塞纳普斯成分或纯度记录。
+synaprest_err_low_purity,纯度不足30%。
+synaprest_err_no_addiction,当前没有可治疗的成瘾。
+synaprest_tip_effect,纯度至少30%时，可随机解除一项现有成瘾；每次消耗1份。
+synaprest_tip_purity,当前纯度：{0}%
+synaprest_tip_blocked,无法使用：{0}
+
+# 认证状态与物品提示
+cert_public_yes,已认证
+cert_public_no,未认证
+cert_defect_poor,仅有图案
+cert_defect_wrong_iso,同位素与专利厂牌不符
+cert_defect_flawed,认证记录不全
+cert_defect_wrong,认证厂牌不匹配
+cert_label_full,完整认证
+cert_label_isotope,同位素认证
+cert_label_network,联网认证
+cert_label_stamp,图案认证
+cert_label_pending,未认证
+cert_tip_status,认证状态：{0}
+cert_tip_iso_match,同位素：{0}
+cert_tip_iso_mismatch,同位素：{0}（与专利厂牌不符）
+cert_tip_missing_stamp,包装：缺少厂标
+cert_tip_origin_factory,来源：原厂
+cert_tip_origin_nonfactory,来源：非原厂
+cert_tip_extract_none,不可提取标志性同位素
+cert_tip_extract_done,已提取标志性同位素
+cert_tip_extract_ready,未提取标志性同位素
+
+# 企业母版与质问台词
+company_carmicheal,卡迈克尔制药
+company_pastel,帕斯泰尔公司
+plate_carmicheal_name,卡迈克尔制药认证母版
+plate_pastel_name,帕斯泰尔公司认证母版
+plate_desc,<size=100%>装入药品认证机，为整批药品加盖厂标。</size>\n<size=100%>母版可重复使用。</size>
+confront_poor,只有图案，这批药的认证有问题。
+confront_wrong_iso,分析仪测出同位素与专利厂牌不符。
+confront_flawed,分析仪显示认证记录不全。
+confront_wrong,这家厂不生产这种药。
+confront_dec_upper,这批药我不收。
+confront_dec_chem,我最多按七成半的无证价收。
+confront_dec_lower,我只出无证药的价。
+
+# 售后反馈
+sale_defect_wrong,厂标与专利企业不符
+sale_defect_wrong_iso,同位素与专利厂牌不符
+sale_defect_flawed,企业认证记录不全
+sale_feedback_line,{0}（{1}件）{2}。
+
+# 网络入侵芯片
+chip_name,网络入侵芯片
+chip_desc,暗网里的紧俏货，来源不明。它本能做成更加惊天动地的事，但是为了你的小命着想，还是低调一些为妙，比如说……装进药品认证机里搞搞药厂的服务器，往他们的数据库里填点正版药品序列号？
+chip_tip_night_label,预计每晚破解进度：
+chip_tip_night_val,+{0} 点{1}
+chip_tip_perf_label,机器性能每 +1%：
+chip_tip_perf_val,每晚 +{0} 点（加成取整）
+chip_tip_prog_label,当前破解进度：
+chip_tip_charges_label,已积攒可入侵次数：
+chip_tip_charges_val,{0} 次
+chip_note_uninstalled,（未装机，基础 {0} 点）
+chip_note_not_ready,（机器未就绪）
+chip_note_no_power,（供电不足）
+
+# 药品认证机
+certifier_name,药品认证机
+certifier_desc,原厂药可提取认证同位素，按厂商存入本机。装入母版即可办理该厂牌的认证。联网登记次数由芯片夜间积蓄。
+panel_modules,通用模组
+panel_drugs,药品
+panel_plate,母版
+panel_certify,认证
+cert_btn_0,仅图案认证
+cert_btn_1,同位素认证
+cert_btn_2,联网登记认证
+cert_btn_3,完整认证
+cert_btn_extract,提取认证同位素
+certifier_mod_perf,每晚破解 {0} · 可提取 {1}/{2} 家
+certifier_mod_eff,每批 {0} kJ · 每晚 {1} kJ · 辐照每件 {2} µL
+certifier_mod_qual,可认证 {0}/{1} 种药品
+certifier_err_machine,需要自有、完好的机器
+certifier_err_plate,请装入自己的企业母版
+certifier_err_quality,请提高机器质量后再认证
+certifier_err_no_drugs,没有需要办理的合格药品
+certifier_err_iso_short,本厂同位素不足 {0} µL
+certifier_err_chip,需要有可用次数的芯片
+certifier_err_power,电量不足
+certifier_err_perf,请提高机器性能后再提取
+certifier_err_no_donors,没有可提取的原厂药
+certifier_err_stock_full,机内库存已满
+certifier_locked_perf,{0}（需 {1}% 性能）
+certifier_locked_qual,{0}（需 {1}% 质量）
+certifier_plate_readout,已放入的母版：{0}
+certifier_plate_stock,　可用同位素 {0}
+certifier_extract_tip,无需母版，可混放不同厂牌的原厂药。\n每件提取 {0} µL，按药品厂牌分别入库。
+certifier_extract_preview,\n本批预计入库：{0}。
+certifier_issuer_placeholder,母版所属公司
+certifier_drugs_count,本批放入的 {0} 件待认证药品
+certifier_drugs_generic,本批放入的待认证药品
+certifier_tip_print,为{0}印上{1}的厂标。
+certifier_tip_reprint_only,{0}\n所选认证记录已具备，本批只需补印厂标。
+certifier_tip_iso_batch,为本批 {0} 件药品进行同位素辐照认证，\n每件 {1} 微升，共消耗{2}同位素 {3} 微升。
+certifier_tip_iso_generic,为待认证药品进行同位素辐照认证，\n每件消耗{0}同位素 {1} 微升。
+certifier_tip_net_head,消耗网络入侵芯片积蓄的算力（1 次登记），\n入侵{0}数据库，
+certifier_tip_net_both,\n为本批待登记药品写入{0}的联网认证。
+certifier_tip_net_only,\n为{0}写入{1}的联网认证。
+certifier_cap_drugs,可认证的药品：{0}
+certifier_cap_verb,认证
+certifier_cap_extract,还差 {0}% 性能即可提取{1}的认证用标志性同位素。
+certifier_btn_power,\n本批耗电 {0} kJ。
+certifier_btn_locked_perf,\n性能不足 {0} 件：{1}
+certifier_btn_locked_qual,\n质量不足 {0} 件：{1}
+certifier_notify_extract,同位素已入库：{0}。
+certifier_notify_cert,已办理{0}，共 {1} 件。
+
+# 离心机
+centrifuge_name,离心机
+centrifuge_desc,点击带下划线的成分名，查看该成分的预计分离量。点击「启动」分离一次。默认选取粒径最大的成分，同粒径先取含量最多的。
+panel_input,输入瓶
+panel_output,接收瓶
+panel_centrifuge,离心
+centrifuge_btn_start,启动
+centrifuge_mod_perf,单次上限 {0} mL
+centrifuge_mod_eff,每次耗电 {0} kJ
+centrifuge_mod_qual,最低粒径 {0}
+centrifuge_avail_label,当前可分离出的物质：
+centrifuge_sep_verb,分离
+centrifuge_yield_prefix,此次离心可获得
+centrifuge_yield_suffix,的量：
+centrifuge_upto,最多 
+centrifuge_err_no_in,请放入输入瓶
+centrifuge_err_no_out,请放入接收瓶
+centrifuge_err_containers,两边各放一只独立的液体容器
+centrifuge_err_no_bat,请装入电池
+centrifuge_err_not_owned,请使用自己的瓶子和电池
+centrifuge_err_out_full,接收瓶已满
+centrifuge_err_low_perf,性能过低，调整模组后可启动
+centrifuge_err_small_particle,剩余成分粒径小于 {0}
+centrifuge_err_empty,输入瓶是空的
+centrifuge_err_power,电量不足，需要 {0} kJ
+centrifuge_err_unavail,该成分已不可分离
+centrifuge_err_disabled,模组已停用
+centrifuge_err_buy,购买后可使用
+centrifuge_err_broken,需要先修理机器
+
+# 通用机器提示与动画配置
+stat_perf,性能
+stat_eff,效率
+stat_qual,质量
+machine_need_quality,还差 {0}% 质量即可{1}
+motion_cfg_cat,机器动画
+motion_cfg_label,播放方式
+motion_cfg_tip,跟随模式读取「原版机器运行动画」的全局播放规则、模组判定、电量检查和低帧率设置。未启用该模组时，两台机器常态播放。
+
+# 《专利药制作及认证指南》
+guide_item_name,专利药制作及认证指南
+guide_item_desc,退休化学家的制药手册。随化学家等级补入配方，附有专利药厂牌、认证方法和设备说明。
+guide_book_title,专利药制作及认证指南
+guide_sec_recipe,药品配方
+guide_lbl_materials,原料与配比
+guide_lbl_reaction,反应条件
+guide_lbl_forming,成型与剂量
+guide_lbl_cert,产品认证
+guide_cert_body,可在药品认证机中使用{0}认证。
+guide_plate_carmicheal,卡迈克尔母版
+guide_plate_pastel,帕斯泰尔母版
+
+guide_r_pill_title,噬菌霉素片
+guide_r_pill_mat,将梦魇菇搅成糊，加入菇糊体积五倍的酒精，在 40～50℃ 萃取。分离出梦魇菇萃取物。
+guide_r_pill_react,在同一瓶中放入梦魇菇萃取物和微生物，各至少 2 mL。在 {0} 保温，萃取物逐渐转为噬菌霉素。微生物可留作下一批使用。
+guide_r_pill_form,分离噬菌霉素，蒸去挥发成分，在化学制剂成型机压片，每片取 {0}。成品为无证药片。
+
+guide_r_oxymo_title,奥克西莫
+guide_r_oxymo_mat,将梦帽菇搅成糊，加入菇糊体积五倍的酒精，在 40～50℃ 萃取。分离出梦帽菇萃取物。
+guide_r_oxymo_react,在 {0}～{1}℃ 保温。每消耗 1 mL 梦帽菇萃取物和 1 mL 酸，生成 2 mL 奥克西莫。
+guide_r_oxymo_form,分离奥克西莫并蒸干，在化学制剂成型机装成注射器，每支取 {0}。
+
+guide_r_salve_mat,取 1 份噬菌霉素、{0} 份植物质，装入同一只瓶中。
+guide_r_salve_react,在 {0} 保温约 {1} 秒，制得 {2} 份{3}。
+guide_r_salve_form,分离{0}并蒸干，在化学制剂成型机分装，每份取 {1}。软膏制成后即可出售。
+
+guide_r_immunivax_title,免疫宁
+guide_r_immunivax_mat,取 {0} 份咖啡因、1 份 N-羟甲基碱和 1 份噬菌霉素，装入同一只瓶中。
+guide_r_immunivax_react,在 {0} 保温约 {1} 秒，合成 {2} 份伊缪宁维克。
+guide_r_immunivax_form,蒸去挥发成分后，在化学制剂成型机选择免疫宁，每支取 {0}。要提高纯度，可先用离心机分离伊缪宁维克。
+
+guide_r_synaprest_title,塞纳普斯
+guide_r_synaprest_mat,芬太、伊缪宁维克、微生物、梦魇菇萃取物各取 1 mL，装入同一只瓶中。可按相同比例加量。
+guide_r_synaprest_react,常温即可反应。四种原料各消耗 1 mL，生成 4 mL 塞纳普斯。用量不等时按最少的一种转化，多出的留在瓶里。
+guide_r_synaprest_form,分离塞纳普斯并蒸干，在化学制剂成型机选择塞纳普斯注射器，每支取 {0}。
+
+guide_p1_sec,专利药与厂牌
+guide_p1_intro,按厂牌选母版，右栏为认证所需的机器质量加成。退休化学家从 II 级起出售卡迈克尔母版，IV 级起出售帕斯泰尔母版。
+guide_p1_carmicheal_name,卡迈克尔制药
+guide_p1_carmicheal_use,噬菌霉素片\n奥克西莫\n免疫宁
+guide_p1_pastel_name,帕斯泰尔公司
+guide_p1_pastel_use,塞纳普斯注射器
+guide_p1_trade_name,出售药品
+guide_p1_trade,无证专利药属违禁品。普通买家出正常价的五成，带化学分析仪且愿意收药的买家出七成半，上层顾客拒收。通过鉴别按正常价交易，纯度仍影响报价。柜台当场识破，按无证药重新议价。
+guide_p1_salve,南丁格尔软膏是普通医疗品，制成后即可出售。
+
+guide_p2_sec,同位素与联网登记
+guide_p2_print,完整认证须有本厂同位素认证和联网登记。错印厂标，谁都能识破。只印对厂标，能辨假烟的顾客可识破。若缺项或同位素与专利厂牌不符，带化学分析仪的顾客仍可识破。
+guide_p2_iso_name,提取与辐照
+guide_p2_iso_use,绿框标可提取原厂药，橙框标认证不全的药，青/橙框标容器与标签页。不同厂牌可混放，无需母版。每件限提一次，入库 20 µL。
+guide_p2_iso_cost,同厂药共用库存。辐照每件用 20 µL，效率每满 +10% 少用 1 µL，+150% 起每件用 5 µL。负效率只增加耗电。
+guide_p2_reg_name,联网登记
+guide_p2_reg_use,将网络入侵芯片装机过夜。每晚基础耗电 10 kJ，破解推进 50 点。性能每提高 2% 多得 1 点。每满 100 点可登记整批一次，芯片数码屏显示剩余次数。
+guide_p2_buttons,「完整认证」按母版印上厂标，同厂同位素与已有联网记录可沿用，他厂同位素会按当前母版覆写。只为需辐照的药扣料，有药需联网才扣一次登记。每次提取或认证均按整批耗电，基础为 12 kJ。
+
+guide_p3_sec,分离、成型与认证
+guide_p3_cent_name,离心机
+guide_p3_cent_use,装入电池和两个瓶子，默认选粒径最大的成分。点带下划线的名称预览分离量，再点「启动」。基础上限 20 mL，耗电 12 kJ。性能提高上限，质量可让更小的颗粒分离，效率降低耗电。
+guide_p3_fin_name,化学制剂成型机
+guide_p3_fin_use,放入蒸干的混液，选择已学会的配方。每剂按瓶内成分比例取样。机器会把剂量的 12% 换成杂质，装入 1 至 4 件升级模组后依次降至 6%、3%、1%、0%。
+guide_p3_cert_name,药品认证机
+guide_p3_cert_use,博士出售离心机和认证机，每周一还卖网络入侵芯片。认证机属中级违禁品。装好电池，用对应母版给药品认证。母版可重复使用，属高级违禁品。自制药通过认证后，来源仍为「非原厂」。
+guide_p3_extract,提取原厂同位素所需性能加成\n卡迈克尔 +100%，帕斯泰尔 +240%。

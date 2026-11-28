@@ -1,0 +1,8 @@
+"workshopitem"
+{
+    "appid"           "4348910"
+    "publishedfileid" "0"
+    "contentfolder"   "@PACKAGE@/content"
+    "previewfile"     "@PACKAGE@/preview.gif"
+    "changenote"      "2026.11.28.5。完整支持简体中文 / English 双语本地化（含全部物品、机器面板、提示、顾客台词与《专利药制作及认证指南》）。Full Chinese & English localization added."
+}

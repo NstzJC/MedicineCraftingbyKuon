@@ -1,0 +1,52 @@
+# 在 Windows 上构建与测试
+
+从仓库根目录打开 PowerShell。需要一份已安装的《深空当铺》、.NET SDK、Windows PowerShell 5.1 和 64 位 .NET Framework 4.x 的 C# 编译器。后者用于运行 `Art/BakeMotion.cs` 生成机器的静态贴图和动画图集。回归测试需要 PowerShell 7。本版在 .NET SDK 10.0.115 和 PowerShell 7.6.9 上验证。
+
+## 1. 指定游戏安装位置
+
+在 Steam 库右键游戏，选择「管理 → 浏览本地文件」。把打开的完整目录粘贴到下方提示中。变量仅对当前 PowerShell 会话及其子进程生效。
+
+```powershell
+$env:PROBABLY_STOLEN_DIR = Read-Host 'Probably Stolen 安装目录'
+Test-Path -LiteralPath (Join-Path $env:PROBABLY_STOLEN_DIR 'Probably Stolen_Data/Managed/Assembly-CSharp.dll')
+Test-Path -LiteralPath (Join-Path $env:SystemRoot 'Microsoft.NET/Framework64/v4.0.30319/csc.exe')
+dotnet --version
+pwsh --version
+```
+
+两个 `Test-Path` 都应返回 `True`。项目从游戏安装中引用 Unity、游戏 Mod API、Harmony 和 Newtonsoft.Json。
+
+## 2. 构建 Release
+
+```powershell
+dotnet build ./src/MedicineCraftingbyKuon.csproj -c Release
+```
+
+也可以直接给 MSBuild 传入绝对路径，例如 `dotnet build ./src/MedicineCraftingbyKuon.csproj -c Release "-p:GameRoot=$env:PROBABLY_STOLEN_DIR"`。现有的 `./src/Build.ps1 -c Release` 是同一构建入口的简写。
+
+| 输出位置 | 用途 |
+| --- | --- |
+| `src/bin/MedicineCraftingbyKuon/` | 本地安装目录，含 Mod DLL、清单、运行资源和许可证。把整个文件夹复制到游戏的 `Mods/` 即可测试。 |
+| `src/bin/Release/MedicineCraftingbyKuon-Workshop/` | 工坊包，含 `content/`、预览 GIF 和本机生成的 `workshop.vdf`。 |
+| `src/obj/` | 临时编译文件及生成的动画图集。 |
+
+构建只生成本地文件。首次构建的工坊模板将条目 ID 设为 `0`。SteamCMD 写入条目 ID 后，在同一输出目录重新构建会保留它。
+
+## 3. 运行回归测试
+
+分别启动两个新的 PowerShell 7 进程。第一组检查启动、配方解锁、贴图和中英文本。第二组模拟物品、机器、认证与交易，并在进程内替换依赖 Unity 的部分服务。两组默认读取上一步的本地安装包。
+
+```powershell
+pwsh -NoProfile -File ./tests/StartupAndSprites.ps1
+pwsh -NoProfile -File ./tests/CertificationDisplayAndDose.ps1
+```
+
+要验证另一个已构建的包，可同时传入 `-GameRoot` 和 `-ModFolder`。例如，验证刚生成的工坊内容目录：
+
+```powershell
+$package = './src/bin/Release/MedicineCraftingbyKuon-Workshop/content'
+pwsh -NoProfile -File ./tests/StartupAndSprites.ps1 -GameRoot $env:PROBABLY_STOLEN_DIR -ModFolder $package
+pwsh -NoProfile -File ./tests/CertificationDisplayAndDose.ps1 -GameRoot $env:PROBABLY_STOLEN_DIR -ModFolder $package
+```
+
+测试通过时各项会输出 `OK` 并以状态码 0 结束。实机验证时可在游戏中打开物品指南、查看机器动画并完成一笔认证药交易。
