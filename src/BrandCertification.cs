@@ -340,13 +340,13 @@ namespace MedicineCraftingbyKuon
 
         internal static bool UpperRefuses(StoreClient buyer, GameItem item)
         {
-            if (buyer?.clientFaction != "FACTION_UPPER_LEVEL" || !Trade(buyer, item)) return false;
+            if (buyer?.clientFaction != "FACTION_UPPER_LEVEL" || MedicineBuyer.IsReference(item) || !Trade(buyer, item)) return false;
             var status = Status(item);
             return status == Certification.Pending;
         }
 
         private static bool LowerBuysUncertified(StoreClient buyer, GameItem item) =>
-            Status(item) == Certification.Pending && Trade(buyer, item) && !buyer.isSecurity && (buyer.clientFaction == "FACTION_LOWER_LEVEL" || (buyer.CanExposeChem && buyer.clientFaction != "FACTION_UPPER_LEVEL"));
+            !MedicineBuyer.IsReference(item) && Status(item) == Certification.Pending && Trade(buyer, item) && !buyer.isSecurity && (buyer.clientFaction == "FACTION_LOWER_LEVEL" || (buyer.CanExposeChem && buyer.clientFaction != "FACTION_UPPER_LEVEL"));
 
         internal static bool IsContrabandForBuyer(GameItem item, StoreClient buyer) =>
             ContrabandHelper.IsContraband(item) && !(Entry.Enabled && LowerBuysUncertified(buyer, item));
@@ -357,18 +357,6 @@ namespace MedicineCraftingbyKuon
             if (Entry.Enabled && buyer.clientBlackTagList.Contains("CONTRABAND") && LowerBuysUncertified(buyer, item))
                 return types.FindAll(type => type != "CONTRABAND");
             return types;
-        }
-
-        internal static bool HasOrderAlias(StoreClient buyer, GameItem item)
-        {
-            var status = Status(item);
-            if (status == Certification.Outside) return false;
-            bool lower = LowerBuysUncertified(buyer, item);
-            if (lower && buyer.clientBuyingTagList.Contains("ALL_TYPE_EXCEPT_CONTRABAND")) return true;
-            if (status == Certification.Pending && !lower) return false;
-            if (item.identifier == Immunivax.ItemId) return buyer.clientBuyingIdList.Contains(Immunivax.NativeItemId);
-            return item.identifier == PharmaCertificate.PillId && buyer.clientBuyingIdList.Contains(LicensedPill) &&
-                !buyer.clientBlackIdList.Contains(LicensedPill);
         }
 
         internal static bool CanStack(GameItem a, GameItem b)
@@ -451,7 +439,7 @@ namespace MedicineCraftingbyKuon
     [HarmonyPatch(typeof(DirectoryMaster), nameof(DirectoryMaster.Item), new[] { typeof(string), typeof(bool) })]
     internal static class OriginalMedicineFactory
     {
-        private static void Postfix(GameItem __result) { if (Entry.Enabled) BrandCertification.Factory(__result); }
+        private static void Postfix(GameItem __result) { if (Entry.Enabled && !MedicineBuyer.CreatingReference) BrandCertification.Factory(__result); }
     }
 
     // The vanilla factory applies the counterfeit variant after DirectoryMaster.Item has initialized the dose.

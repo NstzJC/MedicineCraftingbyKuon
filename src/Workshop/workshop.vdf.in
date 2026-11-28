@@ -4,5 +4,5 @@
     "publishedfileid" "0"
     "contentfolder"   "@PACKAGE@/content"
     "previewfile"     "@PACKAGE@/preview.gif"
-    "changenote"      "2026.11.28.5。完整支持简体中文 / English 双语本地化（含全部物品、机器面板、提示、顾客台词与《专利药制作及认证指南》）。Full Chinese & English localization added."
+    "changenote"      "2026.11.28.7 修复旧档药品缺少纯度等级的问题。顾客先判断是否收购对应的原版药，再验玩家手里这份药的纯度和认证。Restored missing medicine grades on load. Buyers check demand for the original medicine before inspecting the dose offered."
 }

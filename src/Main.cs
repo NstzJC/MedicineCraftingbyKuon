@@ -267,8 +267,29 @@ namespace MedicineCraftingbyKuon
 			if (item != null && !item.IsTag("CHEMICAL_PRODUCT_TAG"))
 			{
 				ChemicalHelper.InitChemItem(item, isBlendable: true, isSoluble: true);
-				FillStockDose(item, r);
-				ChemicalProductHelper.InitChemicalProduct(item, r.Ingredient);
+				if (ChemicalHelper.GetTotalVolume(item) <= 0) FillStockDose(item, r);
+				RestoreProductGrade(item, r.Ingredient);
+			}
+		}
+
+		internal static void RestoreProductGrade(GameItem item, string ingredient)
+		{
+			if (!ChemicalProductHelper.HasChemicalPurity(item)) item.EnableTag("CHEMICAL_PRODUCT_TAG");
+			string active = item.GetTagReadonly("ACTIVATE_INGREDIENT_TAG").GetString();
+			if (string.IsNullOrEmpty(active))
+			{
+				active = ingredient;
+				item.ModifyTag("ACTIVATE_INGREDIENT_TAG", tag => tag.Enable().SetString(active));
+			}
+			var grade = ChemicalProductHelper.GetChemicalFeature(item);
+			if (grade?.realCondition == null || grade.fakeCondition == null)
+				ChemicalProductHelper.GradeProduct(item);
+			else if (!item.IsTag("CHEMICAL_PRODUCT_PURITY_TAG"))
+			{
+				// GradeProduct would also replace a saved counterfeit label.
+				int amount = item.GetTagReadonly(Liquid.GetCurrentPartFromId(active)).GetInt();
+				double purity = 100.0 * amount / ChemicalHelper.GetTotalVolume(item);
+				item.ModifyTag("CHEMICAL_PRODUCT_PURITY_TAG", tag => tag.Enable().SetDouble(purity));
 			}
 		}
 
@@ -437,7 +458,7 @@ namespace MedicineCraftingbyKuon
 
 		private static void Postfix(MethodBase __originalMethod, GameItem __result)
 		{
-			if (Entry.Enabled && __result != null)
+			if (Entry.Enabled && !MedicineBuyer.CreatingReference && __result != null)
 			{
 				RecipeSpec recipeSpec = Catalog.Find(ids[__originalMethod.Name]);
 				if (recipeSpec?.Id == "black_injector")
@@ -573,7 +594,7 @@ namespace MedicineCraftingbyKuon
 				ModHook.OnNewGameStarted += NewGame;
 				ModHook.OnNetworkUpgradeUnlocked += Progress.Upgraded;
 				ModHook.OnShutterOpenedLate += Progress.Opened;
-				ModHook.OnShutterClosedEarly += ImmunivaxRefusal.ClearReference;
+				ModHook.OnShutterClosedEarly += MedicineBuyer.ClearReferences;
 				ModHook.OnReturningStoreLate += Returned;
 				ModHook.OnWakingUpLate += Returned;
 				ModHook.OnModAssetsLoaded += AssetsLoaded;
@@ -590,7 +611,7 @@ namespace MedicineCraftingbyKuon
 			IsotopeHighlights.Clear();
 			ChipReadout.Clear();
 			ProductionGuards.RestoreOutputCallbacks();
-			ImmunivaxRefusal.ClearReference();
+			MedicineBuyer.ClearReferences();
 			MachineMotion.Clear();
 			ModHook.OnModItemDirectoryInit -= Catalog.Register;
 			ModHook.OnGameLoadedInit -= Progress.RegisterUpgrades;
@@ -599,7 +620,7 @@ namespace MedicineCraftingbyKuon
 			ModHook.OnNewGameStarted -= NewGame;
 			ModHook.OnNetworkUpgradeUnlocked -= Progress.Upgraded;
 			ModHook.OnShutterOpenedLate -= Progress.Opened;
-			ModHook.OnShutterClosedEarly -= ImmunivaxRefusal.ClearReference;
+			ModHook.OnShutterClosedEarly -= MedicineBuyer.ClearReferences;
 			ModHook.OnReturningStoreLate -= Returned;
 			ModHook.OnWakingUpLate -= Returned;
 			ModHook.OnModAssetsLoaded -= AssetsLoaded;
@@ -623,17 +644,38 @@ namespace MedicineCraftingbyKuon
 			if (Enabled)
 			{
 				IsotopeHighlights.Clear();
-				ImmunivaxRefusal.ClearReference();
+				MedicineBuyer.ClearReferences();
 				Catalog.InstallChemistry();
 				Progress.Loaded();
 				CertificationClaims.Restore();
 				PharmaGuide.RefreshOpen();
-				SynaprestPurity.RefreshOwned();
+				var store = EmporiumEntry.Instance;
+				if (store != null) RestoreMedicineAfterLoad(store.GetAllItems());
 				CertificateMachine.RefreshAppearance();
 				MachineMotion.TrackLoaded();
 				if (ModHook.Instance != null && ModHook.Instance.GetComponent<ExpansionTick>() == null)
 				{
 					ModHook.Instance.gameObject.AddComponent<ExpansionTick>();
+				}
+			}
+		}
+
+		// LoadGame replaces itemFeatures with the saved list after every item.onLoaded callback.
+		internal static void RestoreMedicineAfterLoad(IEnumerable<GameItem> inventory)
+		{
+			SynaprestPurity.RestoreOwnedDoses(inventory, Catalog.Find("black_injector"));
+			foreach (var item in inventory)
+			{
+				if (item == null) continue;
+				if (item.identifier == Immunivax.NativeItemId)
+					Immunivax.EnsureNativeComposition(item);
+				else if (item.identifier == "pink_injector")
+					Oxymo.RestoreGrade(item);
+				else if (Catalog.Find(item.identifier) is RecipeSpec recipe)
+				{
+					if (recipe.Original && !ChemicalProductHelper.HasChemicalPurity(item)) Catalog.InitializeComposition(item, recipe);
+					else if (ChemicalProductHelper.HasChemicalPurity(item) && ChemicalHelper.GetTotalVolume(item) > 0)
+						Catalog.RestoreProductGrade(item, recipe.Ingredient);
 				}
 			}
 		}
@@ -751,25 +793,23 @@ namespace MedicineCraftingbyKuon
 
 		private static void Postfix(GameItem __result)
 		{
-			if (!Entry.Enabled || __result == null) return;
+			if (!Entry.Enabled || MedicineBuyer.CreatingReference || __result == null) return;
 			if (!SaveManager.IsDecoding) EnsureNativeComposition(__result);
 			__result.onLoaded += EnsureNativeComposition;
 		}
 
-		private static void EnsureNativeComposition(GameItem item)
+		internal static void EnsureNativeComposition(GameItem item)
 		{
 			if (!Entry.Enabled) return;
 			var recipe = Catalog.Find(ItemId);
 			if (!Liquid.LiquidDict.ContainsKey(recipe.Ingredient)) Catalog.InstallChemistry();
-			// The scanner reads these tags. Keep the native injector's inspection and use callbacks.
 			if (!item.IsTag("CHEM_ITEM_TAG")) item.EnableTag("CHEM_ITEM_TAG");
-			bool needsDose = ChemicalHelper.GetTotalVolume(item) <= 0;
-			if (needsDose) Catalog.FillStockDose(item, recipe);
-			string active = item.GetTagReadonly("ACTIVATE_INGREDIENT_TAG").GetString();
-			if (needsDose || !ChemicalProductHelper.HasChemicalPurity(item) || string.IsNullOrEmpty(active))
-				ChemicalProductHelper.InitChemicalProduct(item, needsDose || string.IsNullOrEmpty(active) ? recipe.Ingredient : active);
-			else if (!item.IsTag("CHEMICAL_PRODUCT_PURITY_TAG") || ChemicalProductHelper.GetChemicalFeature(item) == null)
-				ChemicalProductHelper.GradeProduct(item);
+			if (ChemicalHelper.GetTotalVolume(item) <= 0)
+			{
+				Catalog.FillStockDose(item, recipe);
+				item.ModifyTag("ACTIVATE_INGREDIENT_TAG", tag => tag.Enable().SetString(Ingredient));
+			}
+			Catalog.RestoreProductGrade(item, Ingredient);
 		}
 
 		internal static GameItem Create(RecipeSpec recipe)
@@ -2305,7 +2345,7 @@ namespace MedicineCraftingbyKuon
 
 		private static void Postfix(GameItem gameItem)
 		{
-			if (Entry.Enabled && gameItem != null)
+			if (Entry.Enabled && !MedicineBuyer.CreatingReference && gameItem != null)
 			{
 				Bind(gameItem);
 			}
@@ -2318,15 +2358,7 @@ namespace MedicineCraftingbyKuon
 
 		private static void Bind(GameItem item) => bindings.GetOrCreateValue(item).Attach(item);
 
-		internal static void RefreshOwned()
-		{
-			if (!Entry.Enabled) return;
-			var store = EmporiumEntry.Instance;
-			if (store == null) return;
-			RestoreOwnedDoses(store.GetAllItems(), Catalog.Find(ItemId));
-		}
-
-		private static void RestoreOwnedDoses(IEnumerable<GameItem> inventory, RecipeSpec recipe)
+		internal static void RestoreOwnedDoses(IEnumerable<GameItem> inventory, RecipeSpec recipe)
 		{
 			foreach (var dose in inventory)
 			{
@@ -2419,7 +2451,7 @@ namespace MedicineCraftingbyKuon
 	{
 		private static void Postfix(GameItem __result, string ability)
 		{
-			if (Entry.Enabled && ability == "pink_injector" && __result != null)
+			if (Entry.Enabled && !MedicineBuyer.CreatingReference && ability == "pink_injector" && __result != null)
 			{
 				if (SaveManager.IsDecoding)
 				{
@@ -2726,50 +2758,32 @@ namespace MedicineCraftingbyKuon
 		typeof(GameItem),
 		typeof(bool)
 	})]
-	internal static class ImmunivaxRefusal
+	internal static class MedicineRefusal
 	{
-		private static GameItem referenceDose;
-
-		private static void Postfix(StoreClient __instance, GameItem gameItem, bool ignoreContents, ref bool __result)
+		private static bool Prefix(StoreClient __instance, GameItem gameItem, bool ignoreContents, ref bool __result)
 		{
-			if (__result || !Entry.Enabled || gameItem == null)
-				return;
-			if (BrandCertification.UpperRefuses(__instance, gameItem))
-			{
-				__result = true;
-				return;
-			}
-			if (gameItem.identifier != Immunivax.ItemId)
-				return;
-			if (BrandCertification.Status(gameItem) == Certification.Pending && ContrabandHelper.IsContraband(gameItem) &&
-				!__instance.isSecurity && __instance.clientBuyingTagList.Contains("CONTRABAND") &&
-				!__instance.clientBlackTagList.Contains("CONTRABAND") &&
-				!__instance.clientBlackIdList.Contains(Immunivax.NativeItemId))
-				return;
-
-			// Reuse only the specimen. Each query must see the customer's current demand.
-			if (referenceDose == null || (referenceDose is GameItemElement previous && previous.IsDestroyed()))
-			{
-				referenceDose = DirectoryMaster.Create<GameItem>(Immunivax.NativeItemId);
-				if (referenceDose == null)
-				{
-					__result = true;
-					return;
-				}
-				GeneralHelper.SetItemOwned(referenceDose);
-				if (referenceDose is GameItemElement view)
-					view.handler.gameObject.SetActive(false);
-			}
-			__result = !__instance.IsClientBuyingThisItem(referenceDose, ignoreContents);
+			string id = MedicineBuyer.ReferenceId(gameItem);
+			if (id == null) return true;
+			var sample = MedicineBuyer.Reference(id);
+			if (sample != null && __instance.IsClientBuyingThisItem(sample, ignoreContents))
+				return true; // Run the normal refusal checks on the actual dose.
+			__result = true;
+			return false;
 		}
 
-		internal static void ClearReference()
+		private static void Postfix(StoreClient __instance, GameItem gameItem, Func<GameItem, bool> ___willAcceptItemPreference, ref bool __result)
 		{
-			var old = referenceDose;
-			referenceDose = null;
-			if (old is GameItemElement view && view.IsDestroyed())
-				return;
-			old?.Destroy();
+			if (__result || !Entry.Enabled || MedicineBuyer.ReferenceId(gameItem) == null) return;
+			if (BrandCertification.UpperRefuses(__instance, gameItem))
+				__result = true;
+			else if (__instance.clientBuyingTagList.Contains("ALL_TYPE_EXCEPT_CONTRABAND") &&
+				!__instance.clientBuyingTagList.Contains("ALL_TYPE") && !__instance.clientBuyingIdList.Contains(gameItem.identifier) &&
+				BrandCertification.IsContrabandForBuyer(gameItem, __instance))
+				__result = true;
+			// These vanilla buyers store their individual grade cutoff inside their substance preference.
+			else if (___willAcceptItemPreference?.Method.DeclaringType?.DeclaringType == typeof(StoreClientListTierSubstance) &&
+				ChemicalProductHelper.HasChemicalPurity(gameItem))
+				__result = !___willAcceptItemPreference(gameItem);
 		}
 	}
 	[HarmonyPatch(typeof(StoreClient), "IsClientBuyingThisItem", new Type[]
@@ -2777,14 +2791,71 @@ namespace MedicineCraftingbyKuon
 		typeof(GameItem),
 		typeof(bool)
 	})]
-	internal static class NamedMedicineBuyer
+	internal static class MedicineBuyer
 	{
-		private static void Postfix(StoreClient __instance, GameItem gameItem, bool ignoreContents, ref bool __result)
+		private static readonly Dictionary<string, GameItem> references = new Dictionary<string, GameItem>();
+		[ThreadStatic] internal static bool CreatingReference;
+
+		internal static bool IsReference(GameItem item) => item?.identifier != null &&
+			references.TryGetValue(item.identifier, out var sample) && ReferenceEquals(item, sample);
+
+		internal static string ReferenceId(GameItem item)
 		{
-			if (!__result && Entry.Enabled && BrandCertification.HasOrderAlias(__instance, gameItem))
+			if (!Entry.Enabled || item == null) return null;
+			switch (item.identifier)
 			{
-				__result = !__instance.IsClientRefusingItem(gameItem, ignoreContents);
+				case Immunivax.ItemId:
+				case Immunivax.NativeItemId:
+				case "pink_injector":
+				case "black_injector":
+				case "salve":
+				case PharmaCertificate.PillId:
+				case "phagimycin_pill":
+					if (!GeneralHelper.IsItemOwned(item) || IsReference(item)) return null;
+					return item.identifier == Immunivax.ItemId ? Immunivax.NativeItemId : item.identifier;
+				default: return null;
 			}
+		}
+
+		internal static GameItem Reference(string id)
+		{
+			if (references.TryGetValue(id, out var sample) && !(sample is GameItemElement old && old.IsDestroyed()))
+				return sample;
+			bool previous = CreatingReference;
+			CreatingReference = true;
+			try { sample = DirectoryMaster.Create<GameItem>(id); }
+			finally { CreatingReference = previous; }
+			if (sample == null) return null;
+			references[id] = sample;
+			GeneralHelper.SetItemOwned(sample);
+			if (sample is GameItemElement view) view.handler.gameObject.SetActive(false);
+			return sample;
+		}
+
+		internal static void ClearReferences()
+		{
+			foreach (var sample in references.Values)
+				if (!(sample is GameItemElement view && view.IsDestroyed())) sample.Destroy();
+			references.Clear();
+		}
+
+		private static bool Prefix(StoreClient __instance, GameItem gameItem, bool ignoreContents, ref bool __result)
+		{
+			if (ReferenceId(gameItem) == null) return true;
+			// MedicineRefusal asks for the vanilla SKU first and then inspects this particular dose.
+			__result = !__instance.IsClientRefusingItem(gameItem, ignoreContents);
+			return false;
+		}
+	}
+
+	[HarmonyPatch(typeof(StoreClient), nameof(StoreClient.willAcceptItem), MethodType.Getter)]
+	internal static class MedicineBuyerDialogue
+	{
+		private static void Postfix(StoreClient __instance, ref Func<GameItem, bool> __result)
+		{
+			if (!Entry.Enabled || __result == null) return;
+			var original = __result;
+			__result = item => MedicineBuyer.ReferenceId(item) != null ? __instance.IsClientBuyingThisItem(item) : original(item);
 		}
 	}
 }

@@ -83,6 +83,14 @@ try {
     $il.Remove($scale.Previous.Previous)
     $il.Remove($scale.Previous)
     $il.Replace($scale,$il.Create([Mono.Cecil.Cil.OpCodes]::Ldc_R4,[single]1))
+    # The fixtures have no Unity renderer. The managed destruction flag still applies.
+    $element=$module.GetType('GameItemElement')
+    $alive=$element.Methods | Where-Object Name -eq 'IsDestroyed'
+    $alive.Body=[Mono.Cecil.Cil.MethodBody]::new($alive)
+    $il=$alive.Body.GetILProcessor()
+    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
+    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldfld,($element.Fields | Where-Object Name -eq 'destroyed'))
+    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
     $module.Write($bytes)
     $bytes.Position=0
     $game=$context.LoadFromStream($bytes)
@@ -178,6 +186,9 @@ $immunivax = $mod.GetType('MedicineCraftingbyKuon.Immunivax')
 $nativeFactoryHook = $immunivax.GetMethod('Postfix',$static)
 $scanFilter = [MedsItemDirectory].GetNestedType('<>c',$inst).GetMethod('<ChemScanner>b__25_2',$inst)
 $scanHandler = [MedsItemDirectory].GetNestedType('<>c',$inst).GetField('<>9',$static).GetValue($null)
+$lateMedicine = $mod.GetType('MedicineCraftingbyKuon.Entry').GetMethod('RestoreMedicineAfterLoad',$static)
+$medicalBuyer = [StoreClient]::new()
+$medicalBuyer.clientBuyingTagList.Add('MEDICAL')
 foreach ($counterfeit in $false,$true) {
     $npc=Item 'large_purple_injector'
     $null=$npc.EnableTag('INS_INJECTOR_TAG')
@@ -188,8 +199,8 @@ foreach ($counterfeit in $false,$true) {
     $nativeFactoryHook.Invoke($null,@($npc))
     Check ($scanFilter.Invoke($scanHandler,@($null,$npc)) -and $npc.IsTag('CHEM_ITEM_TAG') -and $npc.IsTag('CHEMICAL_PRODUCT_TAG') -and
         $npc.GetTagReadonly('ACTIVATE_INGREDIENT_TAG').GetString() -ceq 'pe_immunivax' -and [ChemicalHelper]::GetTotalVolume($npc) -eq 4000 -and
-        [ChemicalProductHelper]::GetPurity($npc) -ge 60 -and [ChemicalProductHelper]::GetPurity($npc) -le 80 -and
-        $null -ne [ChemicalProductHelper]::GetChemicalFeature($npc)) "The native scanner accepts the NPC dose with measured components, purity and grade (counterfeit=$counterfeit)"
+        [ChemicalProductHelper]::GetPurity($npc) -eq 60 -and
+        [ChemicalProductHelper]::GetChemicalFeature($npc).realCondition.identifier -ceq 'street_standard') "The native scanner and buyer see the NPC dose's measured purity (counterfeit=$counterfeit)"
     Check ($npc.IsTag('INS_INJECTOR_TAG') -and $npc.GetTagReadonly('INJECTOR_SERIAL').GetString() -eq '1234567' -and
         [object]::ReferenceEquals($npc.onActivateSlotItemFunc,$activate) -and (CallBrand 'Original' @($npc)) -eq !$counterfeit) 'Composition preserves the native activation, inspection and origin'
 }
@@ -199,12 +210,42 @@ $decoding.SetValue($null,$true)
 try { $nativeFactoryHook.Invoke($null,@($oldNpc)) } finally { $decoding.SetValue($null,$false) }
 Check (!$oldNpc.IsTag('CHEMICAL_PRODUCT_TAG')) 'The native factory waits for saved data before deciding whether a profile is missing'
 $oldNpc.onLoaded.Invoke($oldNpc)
-Check ([ChemicalHelper]::GetTotalVolume($oldNpc) -eq 4000 -and $null -ne [ChemicalProductHelper]::GetChemicalFeature($oldNpc)) 'An old NPC dose receives its missing composition after deserialization'
+Check ([ChemicalHelper]::GetTotalVolume($oldNpc) -eq 4000 -and $oldNpc.IsTag('CHEMICAL_PRODUCT_TAG')) 'An old NPC dose receives its missing scanner composition'
+$oldNpc.SetGameItemType('MEDICAL')
+$oldPink = Item 'pink_injector'
+$oldPink.SetGameItemType('MEDICAL')
+$oxymo = $mod.GetType('MedicineCraftingbyKuon.Oxymo').GetMethod('RestoreGrade',$static)
+$oxymo.Invoke($null,@($oldPink))
+$newStock = [GameItem[]]@($oldNpc,$oldPink)
+foreach ($item in $newStock) { $item.RemoveAllFeature() } # PlayerStore.LoadGame now restores only the old saved features.
+$genuineFeature = [ItemFeature]::new('CATEGORY_GENUINE_INJECTOR')
+$genuineFeature.identifier = 'genuine_injector'
+$oldNpc.AddItemFeature($genuineFeature)
+$lateMedicine.Invoke($null,(,$newStock))
+Check ($medicalBuyer.IsClientBuyingThisItem($oldNpc) -and $medicalBuyer.IsClientBuyingThisItem($oldPink) -and
+    [ChemicalProductHelper]::GetPurity($oldPink) -eq 70 -and $null -ne [ChemicalProductHelper]::GetChemicalFeature($oldPink) -and
+    [object]::ReferenceEquals($genuineFeature,$oldNpc.FindItemFeatureByCategory('CATEGORY_GENUINE_INJECTOR'))) 'After the saved feature list replaces the factory features, both original syringes can be sold and retain their inspection data'
+
+foreach ($savedGrade in $false,$true) {
+    [ChemicalProductHelper]::InitChemicalProduct($oldNpc,'pe_immunivax') # Stock previously saved with 2026.11.28.5.
+    if (!$savedGrade) { $oldNpc.RemoveFeatureByCategory('CATEGORY_CHEMICAL_PURITY') }
+    $lateMedicine.Invoke($null,(,$newStock))
+    Check ($oldNpc.IsTag('CHEMICAL_PRODUCT_TAG') -and [ChemicalProductHelper]::GetChemicalFeature($oldNpc).realCondition.identifier -ceq 'street_standard' -and
+        $medicalBuyer.IsClientBuyingThisItem($oldNpc) -and [ChemicalHelper]::GetTotalVolume($oldNpc) -eq 4000) "Legacy stock migrates with or without a saved grade (saved=$savedGrade)"
+}
+[ChemicalProductHelper]::InitChemicalProduct($oldNpc,'pe_immunivax')
+[ChemicalProductHelper]::SetPurityFeature($oldNpc,[ItemConditionList]::CreateStreetStandard(),[ItemConditionList]::CreateLabPure())
+$savedLabel = [ChemicalProductHelper]::GetChemicalFeature($oldNpc)
+$null=$oldNpc.DisableTag('CHEMICAL_PRODUCT_PURITY_TAG')
+$lateMedicine.Invoke($null,(,$newStock))
+Check ($oldNpc.IsTag('CHEMICAL_PRODUCT_TAG') -and [object]::ReferenceEquals($savedLabel,[ChemicalProductHelper]::GetChemicalFeature($oldNpc)) -and
+    $savedLabel.fakeCondition.identifier -ceq 'lab_pure' -and [ChemicalProductHelper]::GetPurity($oldNpc) -eq 60) 'Repairing a missing numeric purity preserves the saved label and grade'
 [ChemicalHelper]::SetChemContentUL($oldNpc,'pe_immunivax',1357)
 [ChemicalProductHelper]::GradeProduct($oldNpc)
 $grade=[ChemicalProductHelper]::GetChemicalFeature($oldNpc)
 $purity=[ChemicalProductHelper]::GetPurity($oldNpc)
 $oldNpc.onLoaded.Invoke($oldNpc)
+$lateMedicine.Invoke($null,(,$newStock))
 Check ($oldNpc.GetTagReadonly('CURRENT_PART_PE_IMMUNIVAX').GetInt() -eq 1357 -and
     [ChemicalProductHelper]::GetPurity($oldNpc) -eq $purity -and [object]::ReferenceEquals($grade,[ChemicalProductHelper]::GetChemicalFeature($oldNpc))) 'Loading again keeps the existing amounts, purity and feature'
 $supplies=$mod.GetType('MedicineCraftingbyKuon.CertificationSupplies')
@@ -1130,4 +1171,103 @@ try {
 } finally {
     $null=[Liquid]::Liquids.Remove($first)
     $null=[Liquid]::Liquids.Remove($other)
+}
+
+# Install the actual Harmony wrappers in this process. The game's Harmony registry uses
+# BinaryFormatter, which PowerShell 7.6 removed, so build each wrapper from its patch list.
+function Patch-SaleMethod($method,[hashtable]$patches) {
+    $info=[HarmonyLib.PatchInfo]::new()
+    foreach ($kind in $patches.Keys) {
+        $methods=[HarmonyLib.HarmonyMethod[]]@($patches[$kind] | ForEach-Object { [HarmonyLib.HarmonyMethod]::new($_) })
+        $info.GetType().GetMethod("Add${kind}",$inst).Invoke($info,@('medicine-sale-tests',$methods))
+    }
+    $update=[HarmonyLib.Harmony].Assembly.GetType('HarmonyLib.PatchFunctions').GetMethod('UpdateWrapper',$static)
+    $null=$update.Invoke($null,@($method,$info))
+}
+$buyerType=$mod.GetType('MedicineCraftingbyKuon.MedicineBuyer')
+$refusal=$mod.GetType('MedicineCraftingbyKuon.MedicineRefusal')
+Patch-SaleMethod ([StoreClient].GetMethod('IsClientRefusingItem')) @{
+    Prefixes=$refusal.GetMethod('Prefix',$static)
+    Postfixes=$refusal.GetMethod('Postfix',$static)
+    Transpilers=$mod.GetType('MedicineCraftingbyKuon.CertifiedPillBuyer').GetMethod('Transpiler',$static)
+}
+Patch-SaleMethod ([StoreClient].GetMethod('IsClientBuyingThisItem',[type[]]@([GameItem],[bool]))) @{Prefixes=$buyerType.GetMethod('Prefix',$static)}
+Patch-SaleMethod ([StoreClient].GetProperty('willAcceptItem').GetMethod) @{Postfixes=$mod.GetType('MedicineCraftingbyKuon.MedicineBuyerDialogue').GetMethod('Postfix',$static)}
+
+$references=$buyerType.GetField('references',$static).GetValue($null)
+$catalog=$mod.GetType('MedicineCraftingbyKuon.Catalog')
+$creating=$buyerType.GetField('CreatingReference',$static)
+$factories=@{phagimycin_pill='PhagimycinPill';unlicensed_phagimycin_pill='UnlicensedPhagimycinPill';salve='HealingSalve';black_injector='SynaprestInjector'}
+$creating.SetValue($null,$true)
+try {
+    foreach ($id in @('large_purple_injector','pink_injector') + @($factories.Keys)) {
+        $sample=Item $id
+        switch ($id) {
+            large_purple_injector { $nativeFactoryHook.Invoke($null,@($sample)) }
+            pink_injector { $mod.GetType('MedicineCraftingbyKuon.Oxymo').GetMethod('Postfix',$static).Invoke($null,@($sample,$id)) }
+            default {
+                $method=[MedsItemDirectory].GetMethod($factories[$id],$inst)
+                $mod.GetType('MedicineCraftingbyKuon.NativeDrugFactories').GetMethod('Postfix',$static).Invoke($null,@($method,$sample))
+            }
+        }
+        Check (![ChemicalProductHelper]::HasChemicalPurity($sample) -and !$sample.IsTag('NARCOTIC') -and $null -eq $sample.onLoaded) "$id reference factory hooks skip the mod's added chemistry and classifications"
+    }
+} finally { $creating.SetValue($null,$false) }
+$gradeBuyer=[StoreClient]::new()
+$gradeBuyer.acceptedChemicalProductGrade=3
+$gradeBuyer.clientBuyingTagList.Add('MEDICAL')
+$testBuyer=[StoreClient]::new()
+$offered=[Collections.Generic.List[GameItem]]::new()
+$testBuyer.willAcceptItem=[Func[GameItem,bool]]{param($item); $offered.Add($item); $item.identifier -ceq $wanted }
+foreach ($id in 'large_purple_injector','PE_immunivax','pink_injector','black_injector','salve','phagimycin_pill','unlicensed_phagimycin_pill') {
+    $wanted=if ($id -ceq 'PE_immunivax') {'large_purple_injector'} else {$id}
+    $sample=Item $wanted
+    $sample.SetGameItemType('MEDICAL')
+    $references[$wanted]=$sample
+    $actual=Item $id
+    $actual.SetGameItemType('MEDICAL')
+    $null=$actual.EnableTag('CHEM_ITEM_TAG')
+    $ingredient=if ($wanted -ceq 'large_purple_injector') {'pe_immunivax'} else {$catalog.GetMethod('Find',$static).Invoke($null,@($id)).Ingredient}
+    [ChemicalHelper]::SetChemContentUL($actual,$ingredient,650)
+    [ChemicalHelper]::SetChemContentUL($actual,'starch',350)
+    [ChemicalProductHelper]::InitChemicalProduct($actual,$ingredient)
+    $offered.Clear()
+    Check ($testBuyer.IsClientBuyingThisItem($actual) -and $testBuyer.willAcceptItem.Invoke($actual) -and $offered.Count -eq 2 -and
+        [object]::ReferenceEquals($offered[0],$sample) -and [object]::ReferenceEquals($offered[1],$sample)) "$id trade and dialogue each ask for the corresponding vanilla specimen once"
+    Check (!$gradeBuyer.IsClientBuyingThisItem($actual)) "$id is rejected at street standard by a strict buyer"
+    [ChemicalHelper]::SetChemContentUL($actual,$ingredient,950)
+    [ChemicalHelper]::SetChemContentUL($actual,'starch',50)
+    [ChemicalProductHelper]::GradeProduct($actual)
+    Check ($gradeBuyer.IsClientBuyingThisItem($actual) -and ![ChemicalProductHelper]::HasChemicalPurity($sample)) "$id passes the same buyer with a 95% dose"
+    $wanted='different_medicine'
+    $actual.RemoveFeatureByCategory('CATEGORY_CHEMICAL_PURITY')
+    Check (!$testBuyer.IsClientBuyingThisItem($actual)) "$id outside the buyer's demand short-circuits before a missing grade is accessed"
+}
+$mine=Item 'PE_immunivax'
+CallBrand 'MarkOutput' @($mine)
+$testBuyer.willAcceptItem=$null
+$testBuyer.clientBuyingTagList.Add('CONTRABAND')
+Check (!$testBuyer.IsClientBuyingThisItem($mine)) 'A contraband-only buyer cannot bypass demand for stock Immunivax'
+$testBuyer.clientBuyingIdList.Add('large_purple_injector')
+$testBuyer.clientFaction='FACTION_UPPER_LEVEL'
+$testBuyer.clientIntent='BUY'
+Check (!$testBuyer.IsClientBuyingThisItem($mine)) 'An upper buyer who ordered the original still refuses an uncertified dose'
+CallBrand 'Set' @($mine,'INJECTOR_SERIAL','1234567')
+CallBrand 'Stamp' @($mine,'carmicheal',$true,$true)
+Check ($testBuyer.IsClientBuyingThisItem($mine)) 'The same buyer accepts the certified dose against the native order'
+$testBuyer.clientBlackIdList.Add('large_purple_injector')
+Check (!$testBuyer.IsClientBuyingThisItem($mine)) 'Current buyer blacklist takes effect even when the vanilla specimen is cached'
+$pink=Item 'pink_injector'
+$null=$pink.EnableTag('CHEM_ITEM_TAG')
+$references['pink_injector'].SetGameItemType('SUBSTANCE')
+[ChemicalHelper]::SetChemContentUL($pink,'pe_oxymo',500)
+[ChemicalHelper]::SetChemContentUL($pink,'starch',500)
+[ChemicalProductHelper]::InitChemicalProduct($pink,'pe_oxymo')
+$substance=[StoreClientListTierSubstance].GetNestedType('<>c',$inst)
+$target=$substance.GetField('<>9',$static).GetValue($null)
+foreach ($method in '<CreateDesperateAddict>b__3_1','<CreateWornOutSpacer>b__7_1','<CreateUpperLevelHedonist>b__11_1') {
+    $buyer=[StoreClient]::new()
+    $buyer.willAcceptItem=$substance.GetMethod($method,$inst).CreateDelegate([Func[GameItem,bool]],$target)
+    Check ($buyer.IsClientBuyingThisItem($pink) -eq ($method -like '*DesperateAddict*')) "$method applies its own cutoff to a 50% pink injector"
+    Check (!$buyer.IsClientBuyingThisItem($mine)) "$method rejects original Immunivax as a product even though the offered item is certified"
 }
