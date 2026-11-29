@@ -1,0 +1,134 @@
+#requires -Version 7.0
+param([string]$ModFolder, [string]$GameRoot = $env:PROBABLY_STOLEN_DIR)
+$ErrorActionPreference = 'Stop'
+if (!$GameRoot) { throw 'Pass -GameRoot or set PROBABLY_STOLEN_DIR.' }
+if (!$ModFolder) { $ModFolder = Join-Path $PSScriptRoot '../src/bin/MedicineCraftingbyKuon' }
+$root = (Resolve-Path -LiteralPath $GameRoot).Path
+$managed = Join-Path $root 'Probably Stolen_Data/Managed'
+$mod = (Resolve-Path -LiteralPath (Join-Path $ModFolder 'MedicineCraftingbyKuon.dll')).Path
+$csc = Join-Path $env:SystemRoot 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+$dir = [IO.Directory]::CreateTempSubdirectory('medicine-water-').FullName
+$resolver = $null
+$probe = $null
+Push-Location -LiteralPath $dir
+try {
+    $refs = 'mscorlib','netstandard','System','System.Core','0Harmony','Assembly-CSharp','UnityEngine.CoreModule','Unity.Localization'
+    $refs = $refs | ForEach-Object { '/reference:' + (Join-Path $managed "$_.dll") }
+    & $csc /nologo /noconfig /nostdlib+ /platform:x64 /out:WaterQualityProbe.exe @refs (Join-Path $PSScriptRoot 'WaterQualityProbe.cs')
+    if ($LASTEXITCODE) { throw "Could not compile the water quality probe ($LASTEXITCODE)." }
+    Copy-Item -LiteralPath $mod -Destination $dir
+    $package = Split-Path -LiteralPath $mod
+    Copy-Item -LiteralPath (Join-Path $package 'Localization') -Destination $dir -Recurse
+    Copy-Item -LiteralPath (Join-Path $package 'Books/certification_guide.json') -Destination $dir
+    $null = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'Unity.Burst.Cecil.dll'))
+    $resolver = [Mono.Cecil.DefaultAssemblyResolver]::new()
+    $resolver.AddSearchDirectory($managed)
+    $options = [Mono.Cecil.ReaderParameters]::new()
+    $options.AssemblyResolver = $resolver
+    $probe = [Mono.Cecil.ModuleDefinition]::ReadModule((Join-Path $dir 'WaterQualityProbe.exe'))
+    $checks = $probe.GetType('WaterQualityChecks')
+
+    # Keep the shipped MOD, buyers, features and Harmony untouched. Substitute
+    # localization readiness and the scene services needed by Mono during compilation.
+    $nativeServices = @{
+        'UnityEngine.CoreModule' = @{
+            'Debug' = 'Log'
+            'Component' = 'get_gameObject'
+            'Time' = 'get_unscaledTime','get_unscaledTimeAsDouble'
+            'ColorUtility' = 'DoTryParseHtmlColor'
+            'GameObject' = 'SetActive','get_activeSelf','get_transform'
+            'Transform' = 'get_childCount','GetChild'
+            'RectTransform' = 'get_anchoredPosition_Injected','set_anchoredPosition_Injected','set_sizeDelta_Injected'
+            'Behaviour' = 'set_enabled'
+        }
+        'UnityEngine.AudioModule' = @{ 'AudioSource' = 'PlayHelper' }
+    }
+    foreach ($dll in @('Assembly-CSharp','Unity.Localization','Unity.ResourceManager') + $nativeServices.Keys) {
+        $module = [Mono.Cecil.ModuleDefinition]::ReadModule((Join-Path $managed "$dll.dll"), $options)
+        try {
+            switch ($dll) {
+                'Assembly-CSharp' {
+                    $loc = $module.GetType('LocHelper')
+                    foreach ($name in 'Get','GetCurrentLocaleCode','ResolveStartupLocale') {
+                        $method = $loc.Methods | Where-Object Name -eq $name
+                        $method.Body = [Mono.Cecil.Cil.MethodBody]::new($method)
+                        $il = $method.Body.GetILProcessor()
+                        if ($name -eq 'Get') {
+                            $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_1)
+                            $il.Emit([Mono.Cecil.Cil.OpCodes]::Call, $module.ImportReference(($checks.Methods | Where-Object Name -eq 'Translate')))
+                        } else {
+                            $field = if ($name -eq 'GetCurrentLocaleCode') { 'Locale' } else { 'WantedLocale' }
+                            $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldsfld, $module.ImportReference(($checks.Fields | Where-Object Name -eq $field)))
+                        }
+                        $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
+                    }
+                    # Layout needs a live canvas. Use a scale of one as in CertificationDisplayAndDose.
+                    $addText = $module.GetType('RichTextBuilder').Methods | Where-Object { $_.Name -eq 'Add' -and $_.Parameters.Count -gt 2 }
+                    $il = $addText.Body.GetILProcessor()
+                    $scale = $addText.Body.Instructions | Where-Object { $_.Operand -is [Mono.Cecil.MethodReference] -and $_.Operand.FullName -eq 'System.Single UnityEngine.Canvas::get_scaleFactor()' }
+                    $il.Remove($scale.Previous.Previous)
+                    $il.Remove($scale.Previous)
+                    $il.Replace($scale, $il.Create([Mono.Cecil.Cil.OpCodes]::Ldc_R4, [single]1))
+                }
+                'Unity.Localization' {
+                    $selected = $module.GetType('UnityEngine.Localization.Settings.LocalizationSettings').Methods |
+                        Where-Object Name -eq 'get_SelectedLocale'
+                    $selected.Body = [Mono.Cecil.Cil.MethodBody]::new($selected)
+                    $il = $selected.Body.GetILProcessor()
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldsfld, $module.ImportReference(($checks.Fields | Where-Object Name -eq 'SelectedLocale')))
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
+                    $method = $module.GetType('UnityEngine.Localization.Settings.LocalizationSettings').Methods |
+                        Where-Object Name -eq 'get_InitializationOperation'
+                    $method.Body = [Mono.Cecil.Cil.MethodBody]::new($method)
+                    $method.Body.InitLocals = $true
+                    $method.Body.Variables.Add([Mono.Cecil.Cil.VariableDefinition]::new($method.ReturnType))
+                    $il = $method.Body.GetILProcessor()
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldloc_0)
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
+                }
+                'Unity.ResourceManager' {
+                    $method = $module.GetType('UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle`1').Methods |
+                        Where-Object Name -eq 'get_IsDone'
+                    $method.Body = [Mono.Cecil.Cil.MethodBody]::new($method)
+                    $il = $method.Body.GetILProcessor()
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldsfld, $module.ImportReference(($checks.Fields | Where-Object Name -eq 'Ready')))
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
+                }
+                default {
+                    foreach ($service in $nativeServices[$dll].GetEnumerator()) {
+                        $type = $module.GetType('UnityEngine.' + $service.Key)
+                        foreach ($method in $type.Methods | Where-Object Name -in $service.Value) {
+                            $method.ImplAttributes = [Mono.Cecil.MethodImplAttributes]::IL
+                            $method.Body = [Mono.Cecil.Cil.MethodBody]::new($method)
+                            $il = $method.Body.GetILProcessor()
+                            foreach ($out in $method.Parameters | Where-Object IsOut) {
+                                $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg, $out)
+                                $il.Emit([Mono.Cecil.Cil.OpCodes]::Initobj, $out.ParameterType.ElementType)
+                            }
+                            if ($method.ReturnType.FullName -ne 'System.Void') {
+                                $method.Body.InitLocals = $true
+                                $method.Body.Variables.Add([Mono.Cecil.Cil.VariableDefinition]::new($method.ReturnType))
+                                $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldloc_0)
+                            }
+                            $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
+                        }
+                    }
+                }
+            }
+            $module.Write((Join-Path $dir "$dll.dll"))
+        } finally { $module.Dispose() }
+    }
+    foreach ($language in 'zh','en','ru') {
+        & (Join-Path $dir 'WaterQualityProbe.exe') $root $language
+        if ($LASTEXITCODE) { throw "Water quality regression failed for $language ($LASTEXITCODE)." }
+    }
+} finally {
+    if ($probe) { $probe.Dispose() }
+    if ($resolver) { $resolver.Dispose() }
+    Pop-Location
+    $path = [IO.Path]::GetFullPath($dir)
+    if ([IO.Path]::GetDirectoryName($path) -eq [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -and
+        [IO.Path]::GetFileName($path).StartsWith('medicine-water-')) {
+        Remove-Item -LiteralPath $path -Recurse -Force
+    }
+}

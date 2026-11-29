@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using TMPro;
 using UnityEngine;
@@ -108,7 +107,6 @@ namespace MedicineCraftingbyKuon
             }
             internal bool Same(Batch b) => Component == b.Component && Amount == b.Amount && Cost == b.Cost;
         }
-        private static string Ml(int ul) => (ul / 1000m).ToString("0.###", CultureInfo.InvariantCulture);
         internal static string ModuleEffect(string tag, int bonus)
         {
             var basis = new Ratings(0, 0, 0);
@@ -177,12 +175,13 @@ namespace MedicineCraftingbyKuon
                 }
                 if (prediction.Valid)
                 {
-                    string prefix = L.T("centrifuge_yield_prefix", "此次离心可获得");
-                    string suffix = L.T("centrifuge_yield_suffix", "的量：");
                     string name = NameOf(prediction.Component);
-                    string wrap = prefix.Length + name.Length + suffix.Length > ReadoutLineLength ? "\n" : "";
-                    text += $"\n{prefix}{wrap}<color=#{colorFor(prediction.Component)}>{name}</color>{suffix}" +
-                        MachineReadout.Value((hasReceiver ? "" : L.T("centrifuge_upto", "最多 ")) + Ml(prediction.Amount) + " mL");
+                    const string yieldKey = "centrifuge_yield", fallback = "此次离心可获得{0}的量：{1}";
+                    string wrap = L.T(yieldKey, fallback, name, "").Length > ReadoutLineLength ? "\n" : "";
+                    string component = $"{wrap}<color=#{colorFor(prediction.Component)}>{name}</color>";
+                    string amount = L.Millilitres(prediction.Amount);
+                    if (!hasReceiver) amount = L.T("centrifuge_upto", "最多 {0}", amount);
+                    text += "\n" + L.T(yieldKey, fallback, component, MachineReadout.Value(amount));
                 }
                 return blocker == null ? text : text + "\n" + blocker;
             }

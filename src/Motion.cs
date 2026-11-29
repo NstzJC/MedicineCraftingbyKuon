@@ -16,6 +16,16 @@ namespace MedicineCraftingbyKuon
         }
     }
 
+    [HarmonyPatch(typeof(ModConfigWindow), nameof(ModConfigWindow.Open))]
+    internal static class MachineMotionConfigWindow
+    {
+        private static void Postfix(CustomUIWindow __result)
+        {
+            if (Entry.Enabled && __result?.id == "mod_config:" + Entry.Id)
+                MachineMotion.LocalizeConfig(__result);
+        }
+    }
+
     internal static class MachineMotion
     {
         internal const int Columns = 8;
@@ -23,11 +33,14 @@ namespace MedicineCraftingbyKuon
         private const double PlaybackSpeed = 0.75 * 0.75;
         internal const double RotorFrameMs = 35 / PlaybackSpeed, LabelFrameMs = 40 / PlaybackSpeed;
         internal const string Always = "常态播放", OnUse = "成功操作时播放", Still = "静态贴图", Follow = "跟随原版机器运行动画";
+        // The game stores the choice string and applies a dropdown by its index.
+        // Keep the four existing IDs first. The aliases accept older Chinese-only settings.
         private static readonly string[] ModeChoices = {
             "常态播放 / Always",
             "操作时播放 / On Use",
             "静态贴图 / Static",
-            "跟随原版动画 / Follow Vanilla"
+            "跟随原版动画 / Follow Vanilla",
+            Always, OnUse, Still, Follow
         };
         private static ConfigEntry<string> setting;
         private static string lastSetting;
@@ -70,6 +83,21 @@ namespace MedicineCraftingbyKuon
                 () => L.T("motion_cfg_label", "播放方式"),
                 ModeChoices,
                 () => L.T("motion_cfg_tip", "跟随模式读取「原版机器运行动画」的全局播放规则、模组判定、电量检查和低帧率设置。未启用该模组时，两台机器常态播放。"));
+        }
+
+        internal static void LocalizeConfig(CustomUIWindow window)
+        {
+            if (setting == null) return;
+            window.SetTitle(Entry.DisplayName);
+            window.Get("section_" + setting.Section)?.SetText(L.T("motion_cfg_cat", "机器动画"));
+            var dropdown = window.Get(setting.Key);
+            if (dropdown == null) return;
+            var labels = new[] {
+                L.T("motion_mode_always", Always), L.T("motion_mode_on_use", OnUse),
+                L.T("motion_mode_static", Still), L.T("motion_mode_follow", Follow)
+            };
+            int index = Array.IndexOf(ModeChoices, setting.Value);
+            dropdown.SetOptions(labels).SetIndex(Math.Max(0, index) % labels.Length, false);
         }
 
         internal static string KeyFor(string id)

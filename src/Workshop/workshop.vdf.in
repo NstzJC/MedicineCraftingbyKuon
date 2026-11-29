@@ -4,5 +4,5 @@
     "publishedfileid" "0"
     "contentfolder"   "@PACKAGE@/content"
     "previewfile"     "@PACKAGE@/preview.gif"
-    "changenote"      "2026.11.28.7 修复旧档药品缺少纯度等级的问题。顾客先判断是否收购对应的原版药，再验玩家手里这份药的纯度和认证。Restored missing medicine grades on load. Buyers check demand for the original medicine before inspecting the dose offered."
+    "changenote"      "2026.11.29.3\n简体中文\n• 新增俄语，覆盖配方、指南、机器界面和买家对话。\n• 药名下方显示当前认证状态，可直接看出厂标缺失或同位素不符。\n• 修复上层区寻欢客购买仅贴标奥克西莫时无法成交的问题。\n• 认证机新增「智能提取」，保留药品原有同位素认证，入库量取决于机器效率。\n\nEnglish\n• Added Russian for recipes, the guide, machine controls and buyer dialogue.\n• Each patent medicine now shows its certification status below its name, including missing brand stamps and mismatched isotopes.\n• Fixed a sale getting blocked when an upper-level hedonist buys stamp-only Oxymo.\n• Smart Extraction preserves isotope certification. The amount collected depends on machine efficiency.\n\nРусский\n• Добавлен русский перевод рецептов, справочника, интерфейсов аппаратов и реплик покупателей.\n• Под названием патентованного лекарства теперь виден статус сертификации, в том числе отсутствие клейма или изотоп другой компании.\n• Исправлена ошибка, мешавшая гедонисту с верхних уровней купить Оксимор только с клеймом.\n• Умное извлечение сохраняет изотопную метку препарата. Выход зависит от эффективности аппарата."
 }

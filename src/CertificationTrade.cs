@@ -20,7 +20,8 @@ namespace MedicineCraftingbyKuon
                 case Certification.Wrong: return true;
                 case Certification.WrongIsotope:
                 case Certification.Flawed: return client.CanExposeChem;
-                case Certification.Poor: return client.canClientExposeFeature?.Invoke(new ItemFeature("CATEGORY_GENUINE_CIGARETTE"), client) == true;
+                case Certification.Poor:
+                    return client.CanClientExposeThisFeature(ItemFeatureList.CigaretteFakeAuthenticity());
                 default: return false;
             }
         }

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -16,6 +15,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Localization.Settings;
 using UnityEngine.UI;
 
 [assembly: TargetFramework(".NETStandard,Version=v2.1")]
@@ -381,10 +381,10 @@ namespace MedicineCraftingbyKuon
 				int totalVolume = WaterHelper.GetTotalVolume(item);
 				int num = item.GetTagReadonly(Liquid.GetCurrentPartFromId(recipeSpec.Ingredient)).GetInt();
 				builder.AddLine(L.T("tooltip_raw_summary", "{0}毫升混液，含{1}毫升{2}有效成分（{3}%）。",
-					((double)totalVolume / 1000.0).ToString("0.###", CultureInfo.InvariantCulture),
-					((double)num / 1000.0).ToString("0.###", CultureInfo.InvariantCulture),
+					((double)totalVolume / 1000.0).ToString("0.###", L.NumberCulture),
+					((double)num / 1000.0).ToString("0.###", L.NumberCulture),
 					IngredientName(recipeSpec),
-					((totalVolume > 0) ? ((double)num * 100.0 / (double)totalVolume) : 0.0).ToString("0.##", CultureInfo.InvariantCulture)));
+					((totalVolume > 0) ? ((double)num * 100.0 / (double)totalVolume) : 0.0).ToString("0.##", L.NumberCulture)));
 				if (recipeSpec.Id == Immunivax.ItemId) builder.AddLine(L.T("tooltip_raw_immunivax_use", "可用于制作免疫宁和塞纳普斯。"), color: RenderHandler.ColorPalette.VeryLightCyan);
 				builder.AddLine(L.T("tooltip_raw_forming_note", "成型按每份总混液取样；活性成分仅决定纯度和药效，0%也可做假药。"));
 				return true;
@@ -596,6 +596,7 @@ namespace MedicineCraftingbyKuon
 		public void OnDisable()
 		{
 			Enabled = false;
+			LocalizedQualityPatches.Reset();
 			IsotopeHighlights.Clear();
 			ChipReadout.Clear();
 			MedicineBuyer.ClearReferences();
@@ -635,6 +636,7 @@ namespace MedicineCraftingbyKuon
 		{
 			if (Enabled)
 			{
+				LocalizedQualityPatches.BeginLoad();
 				IsotopeHighlights.Clear();
 				MedicineBuyer.ClearReferences();
 				Catalog.InstallChemistry();
@@ -714,7 +716,7 @@ namespace MedicineCraftingbyKuon
 				return;
 			}
 			SynaprestPurity.Tooltip(builder, item);
-			BrandCertification.Tooltip(builder, item);
+			if (item?.identifier == CertificationSupplies.ChipId) CertificationSupplies.AddChipTooltip(builder, item);
 			if (item != null) Catalog.SupplyTooltip(builder, item);
 		}
 
@@ -736,6 +738,7 @@ namespace MedicineCraftingbyKuon
 		{
 			if (Entry.Enabled)
 			{
+				LocalizedQualityPatches.TryInstall();
 				MachineMotion.Tick();
 				IsotopeHighlights.Tick();
 			}
@@ -931,15 +934,9 @@ namespace MedicineCraftingbyKuon
 			}
 		}
 	}
-	[HarmonyPatch]
+	[HarmonyPatch(typeof(LabelerHelper), "CanEditLabel")]
 	internal static class CertificateLabelProtection
 	{
-		private static IEnumerable<MethodBase> TargetMethods()
-		{
-			yield return AccessTools.Method(typeof(LabelerHelper), "CanEditLabel");
-			yield return AccessTools.Method(typeof(LabelerHelper), "IsEditableLabelFeature");
-		}
-
 		private static bool Prefix(ItemFeature __0, ref bool __result)
 		{
 			if (!BrandCertification.IsDefect(__0) && __0?.identifier != BrandCertification.PendingFeatureId && __0?.identifier != BrandCertification.CertifiedFeatureId)
@@ -2224,7 +2221,7 @@ namespace MedicineCraftingbyKuon
 				double purity = ChemicalProductHelper.GetPurity(item);
 				if (!double.IsNaN(purity) && !double.IsInfinity(purity))
 				{
-					builder.AddLine(L.T("synaprest_tip_purity", "当前纯度：{0}%", purity.ToString("0.##", CultureInfo.InvariantCulture)));
+					builder.AddLine(L.T("synaprest_tip_purity", "当前纯度：{0}%", purity.ToString("0.##", L.NumberCulture)));
 				}
 			}
 			string text = DisabledReason(item);
@@ -2454,16 +2451,59 @@ namespace MedicineCraftingbyKuon
 			}
 		}
 	}
-	[HarmonyPatch]
-	internal static class PhagimycinLiquidChanged
+	internal static class LocalizedQualityPatches
 	{
-		private static IEnumerable<MethodBase> TargetMethods()
+		private static string targetLocale;
+		private static bool installed;
+
+		internal static void BeginLoad()
 		{
-			yield return AccessTools.Method(typeof(WaterFeatureHelper), "OnLiquidContainerPourOutOf");
-			yield return AccessTools.Method(typeof(WaterFeatureHelper), "OnLiquidChanged");
+			if (installed) return;
+			targetLocale = LocHelper.ResolveStartupLocale();
+			TryInstall();
 		}
 
-		private static void Postfix(GameItem __0)
+		internal static void TryInstall()
+		{
+			// Preparing these methods on Unity Mono initializes the vanilla buyers' water names.
+			if (targetLocale == null || !LocalizationSettings.InitializationOperation.IsDone ||
+				!string.Equals(LocHelper.GetCurrentLocaleCode(), targetLocale, StringComparison.OrdinalIgnoreCase)) return;
+
+			var harmony = ModLoader.Mods?.Find(mod => mod.Manifest?.ID == Entry.Id && mod.IsEnabled)?.HarmonyInstance;
+			if (harmony == null) return;
+			targetLocale = null;
+			var pour = AccessTools.Method(typeof(WaterFeatureHelper), nameof(WaterFeatureHelper.OnLiquidContainerPourOutOf));
+			var changed = AccessTools.Method(typeof(WaterFeatureHelper), nameof(WaterFeatureHelper.OnLiquidChanged));
+			var confront = AccessTools.Method(typeof(ItemFeature), nameof(ItemFeature.CreateCustomerConfrontDialog));
+			var liquid = new HarmonyMethod(typeof(PhagimycinLiquidChanged), nameof(PhagimycinLiquidChanged.Postfix));
+			var dialogue = new HarmonyMethod(typeof(BrandConfrontation), nameof(BrandConfrontation.Prefix));
+			try
+			{
+				harmony.Patch(pour, postfix: liquid);
+				harmony.Patch(changed, postfix: liquid);
+				harmony.Patch(confront, prefix: dialogue);
+				installed = true;
+			}
+			catch (Exception error)
+			{
+				Entry.Warn("Could not install the locale-dependent patches: " + error);
+				if (pour != null) harmony.Unpatch(pour, liquid.method);
+				if (changed != null) harmony.Unpatch(changed, liquid.method);
+				if (confront != null) harmony.Unpatch(confront, dialogue.method);
+			}
+		}
+
+		internal static void Reset()
+		{
+			// The loader removes this Harmony owner's patches after OnDisable.
+			targetLocale = null;
+			installed = false;
+		}
+	}
+
+	internal static class PhagimycinLiquidChanged
+	{
+		internal static void Postfix(GameItem __0)
 		{
 			PhagimycinReaction.ClampPending(__0);
 			if (Entry.Enabled)

@@ -293,34 +293,39 @@ foreach ($key in $sizes.Keys) {
     }
 }
 function Read-LocCsv([string]$path) {
-    $map = [ordered]@{}
-    foreach ($line in Get-Content -LiteralPath $path -Encoding UTF8) {
+    $map = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+    foreach ($line in [IO.File]::ReadAllLines($path, [Text.UTF8Encoding]::new($false, $true))) {
         if ([string]::IsNullOrWhiteSpace($line) -or $line.TrimStart().StartsWith('#')) { continue }
         $idx = $line.IndexOf(',')
         if ($idx -le 0) { throw "Malformed localization line in ${path}: $line" }
         $k = $line.Substring(0, $idx).Trim()
         $v = $line.Substring($idx + 1)
         if ($v.Length -ge 2 -and $v.StartsWith('"') -and $v.EndsWith('"')) { $v = $v.Substring(1, $v.Length - 2).Replace('""', '"') }
-        if ($map.Contains($k)) { throw "Duplicate localization key '$k' in $path" }
-        $map[$k] = $v
+        if ([string]::IsNullOrWhiteSpace($v)) { throw "Empty translation for '$k' in $path" }
+        if (!$map.TryAdd($k, $v)) { throw "Duplicate localization key '$k' in $path" }
     }
     return $map
 }
-$enPath = Join-Path $ModFolder 'Localization/en.csv'
-$zhPath = Join-Path $ModFolder 'Localization/zh.csv'
-Check ((Test-Path -LiteralPath $enPath) -and (Test-Path -LiteralPath $zhPath)) 'Packaged bilingual localization CSVs exist (en.csv & zh.csv)'
-$enLoc = Read-LocCsv $enPath
-$zhLoc = Read-LocCsv $zhPath
-$missingInEn = @($zhLoc.Keys | Where-Object { !$enLoc.Contains($_) })
-$missingInZh = @($enLoc.Keys | Where-Object { !$zhLoc.Contains($_) })
-Check ($enLoc.Count -gt 100 -and $missingInEn.Count -eq 0 -and $missingInZh.Count -eq 0) "en.csv and zh.csv have matching keys ($($enLoc.Count) entries)"
-$badPlaceholders = @()
-foreach ($k in $enLoc.Keys) {
-    $enPh = ([regex]::Matches($enLoc[$k], '\{\d+\}') | ForEach-Object Value | Sort-Object -Unique) -join ','
-    $zhPh = ([regex]::Matches($zhLoc[$k], '\{\d+\}') | ForEach-Object Value | Sort-Object -Unique) -join ','
-    if ($enPh -cne $zhPh) { $badPlaceholders += "$k (en=[$enPh], zh=[$zhPh])" }
+$enLoc = Read-LocCsv (Join-Path $ModFolder 'Localization/en.csv')
+$argumentPattern = [regex]'(?<!\{)\{(\d+)(?:,-?\d+)?(?::[^{}]+)?\}'
+foreach ($language in 'en','zh','ru') {
+    $table = if ($language -eq 'en') { $enLoc } else { Read-LocCsv (Join-Path $ModFolder "Localization/$language.csv") }
+    $keyDiff = Compare-Object @($enLoc.Keys) @($table.Keys) -CaseSensitive
+    if ($keyDiff) { throw "Mismatched $language keys: $($keyDiff.InputObject -join ', ')" }
+    foreach ($key in $enLoc.Keys) {
+        $source = $enLoc[$key]
+        $value = $table[$key]
+        $sourceArgs = @($argumentPattern.Matches($source) | ForEach-Object { [int]$_.Groups[1].Value } | Sort-Object -Unique)
+        $argsUsed = @($argumentPattern.Matches($value) | ForEach-Object { [int]$_.Groups[1].Value } | Sort-Object -Unique)
+        if (($sourceArgs -join ',') -cne ($argsUsed -join ',')) { throw "$language/$key placeholders differ: [$argsUsed] vs [$sourceArgs]" }
+        $count = if ($sourceArgs.Count) { $sourceArgs[-1] + 1 } else { 0 }
+        try { $null = [string]::Format($value, [object[]]::new($count)) } catch { throw "Invalid format string in $language/$key ($value)" }
+        $sourceTags = [regex]::Matches($source, '</?[a-zA-Z][^>]*>').Value -join ' '
+        $tags = [regex]::Matches($value, '</?[a-zA-Z][^>]*>').Value -join ' '
+        if ($tags -cne $sourceTags) { throw "$language/$key rich-text tags differ: [$tags] vs [$sourceTags]" }
+    }
+    Check ($table.Count -gt 100) "$language package has $($table.Count) complete keys with valid format strings and rich text"
 }
-Check ($badPlaceholders.Count -eq 0) "en.csv and zh.csv have identical format placeholders$(if ($badPlaceholders.Count -gt 0) { ': ' + ($badPlaceholders -join '; ') })"
 $entry.OnDisable()
 Check ($null -eq (Hook 'OnGameLoadedInit') -and $null -eq (Hook 'OnPaperOpened')) 'Disabling unsubscribes the load and paper hooks'
 Check ($null -eq (Hook 'OnPlaceInventorInventoryItemEarly') -and $null -eq (Hook 'OnPlaceInventorInventoryItemLate')) 'Disabling unsubscribes both doctor stock hooks'

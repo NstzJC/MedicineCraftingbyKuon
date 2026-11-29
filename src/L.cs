@@ -5,7 +5,7 @@ namespace MedicineCraftingbyKuon
 {
     internal static class L
     {
-        internal static bool IsChinese
+        private static string LocaleCode
         {
             get
             {
@@ -13,14 +13,21 @@ namespace MedicineCraftingbyKuon
                 {
                     string code = ModHelper.GetCurrentLocale()?.Identifier.Code;
                     if (string.IsNullOrEmpty(code)) code = LocHelper.GetCurrentLocaleCode();
-                    return string.IsNullOrEmpty(code) || code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+                    return string.IsNullOrEmpty(code) ? "zh" : code;
                 }
                 catch
                 {
-                    return true;
+                    return "zh";
                 }
             }
         }
+
+        internal static bool IsChinese => LocaleCode.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+        internal static CultureInfo NumberCulture => LocaleCode == "ru"
+            ? CultureInfo.GetCultureInfo("ru-RU") : CultureInfo.InvariantCulture;
+
+        internal static string Millilitres(int microlitres) =>
+            T("volume_ml", "{0} mL", (microlitres / 1000m).ToString("0.###", NumberCulture));
 
         internal static string T(string key, string fallbackZh, params object[] args)
         {

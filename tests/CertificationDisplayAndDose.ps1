@@ -110,13 +110,23 @@ function Item([string]$id,[int]$count=1) {
 [PlayerStore].GetField('instance',$static).SetValue($null,[Runtime.Serialization.FormatterServices]::GetUninitializedObject([PlayerStore]))
 function CallBrand([string]$method,[object[]]$values) { $brand.GetMethod($method,$static).Invoke($null,$values) }
 function Check([bool]$pass,[string]$msg) { if (!$pass) {throw $msg}; "OK $msg" }
+function HeaderLabel($item) {
+    $builder = [RichTextBuilder]::new(120)
+    $null = CallBrand 'Tooltip' @($builder,$item)
+    $lines = @([RichTextBuilder].GetField('slices',$inst).GetValue($builder) | ForEach-Object text | Where-Object { $_ })
+    if (!$lines.Count) { return '' }
+    if ($lines[0] -cnotlike '当前认证状态：*' -or @($lines -clike '*认证状态：*').Count -ne 1 -or ($lines -clike '包装：*')) {
+        throw "Unexpected certification rows: $lines"
+    }
+    return $lines[0].Substring('当前认证状态：'.Length)
+}
 function Display($drug,$label,$origin,$issuer) {
     $public = if ($issuer) { '已认证' } else { '未认证' }
     $labels = @($drug.itemFeatures | Where-Object {
         !$_.GetPublicHidden() -and $_.GetBaseCurrentDisplay() -in '已认证','未认证'
     })
     Check ($labels.Count -eq 1 -and $labels[0].GetBaseCurrentDisplay() -ceq $public) "One native public label: $public"
-    Check ((CallBrand 'CertificationLabel' @($drug)) -ceq $label) "Certification label $label"
+    Check ((HeaderLabel $drug) -ceq $label) "Certification label $label"
     Check ((CallBrand 'Original' @($drug)) -eq ($origin -ceq '原厂')) "Origin $origin"
     Check (($drug.IsTag('manufacturer') -eq [bool]$issuer) -and (!$issuer -or $drug.GetTagReadonly('manufacturer').GetString() -ceq $issuer)) "manufacturer [$issuer]"
 }
@@ -427,21 +437,21 @@ $drug.name='塞纳普斯注射器'
 CallBrand 'Restore' @( $drug )
 Check ($drug.name -ceq '塞纳普斯注射器') 'Restoring native medicine preserves its display name'
 Display $drug '完整认证' '原厂' 'pastel'
-CallBrand 'TakeIsotope' @( $drug )
+CallBrand 'TakeIsotope' @($drug,$false)
 Display $drug '联网认证' '原厂' 'pastel'
 CallBrand 'MarkOutput' @( $drug )
 Display $drug '未认证' '自制' ''
 CallBrand 'Stamp' @($drug,'pastel',$false,$false)
-Display $drug '图案认证' '自制' 'pastel'
+Display $drug '仅有厂标' '自制' 'pastel'
 CallBrand 'Stamp' @($drug,'pastel',$true,$false)
 Display $drug '同位素认证' '自制' 'pastel'
 CallBrand 'Stamp' @($drug,'carmicheal',$false,$true)
-Display $drug '完整认证' '自制' 'carmicheal'
+Display $drug '厂标不符' '自制' 'carmicheal'
 CallBrand 'Stamp' @($drug,'carmicheal',$true,$false)
-Display $drug '联网认证' '自制' 'carmicheal'
+Display $drug '厂标不符、同位素不符' '自制' 'carmicheal'
 Check ((CallBrand 'Status' @( $drug )).ToString() -eq 'Wrong') 'Wrong plate remains detectable even with isotope and network records'
 CallBrand 'Stamp' @($drug,'pastel',$false,$false)
-Display $drug '联网认证' '自制' 'pastel'
+Display $drug '同位素不符' '自制' 'pastel'
 Check ((CallBrand 'Status' @( $drug )).ToString() -eq 'WrongIsotope') 'Right plate with mismatched isotope is detected as WrongIsotope'
 $wrongIsoFeature = $drug.FindItemFeatureByID('PE_PHARMA_WRONG_ISOTOPE')
 Check ($null -ne $wrongIsoFeature -and $wrongIsoFeature.isExposable -and
@@ -489,7 +499,7 @@ CallBrand 'Stamp' @($drug,'pastel',$true,$false)
 Display $drug '完整认证' '自制' 'pastel'
 Check ((CallBrand 'Status' @( $drug )).ToString() -eq 'Correct') 'Re-irradiating with the patent company restores full compliance'
 CallBrand 'RemovePrint' @($drug)
-Display $drug '完整认证' '自制' ''
+Display $drug '缺少厂标（本厂同位素、已联网）' '自制' ''
 $record = [SaveItemNode]::new()
 $record.itemState = $drug.state.Clone()
 $record.OnBeforeSerialize()
@@ -497,12 +507,24 @@ $record.OnAfterDeserialize()
 $restoredDrug = Item 'black_injector'
 $restoredDrug.state = $record.itemState
 CallBrand 'Restore' @($restoredDrug)
-Display $restoredDrug '完整认证' '自制' ''
+Display $restoredDrug '缺少厂标（本厂同位素、已联网）' '自制' ''
 CallBrand 'Stamp' @($restoredDrug,'carmicheal',$false,$false)
-Display $restoredDrug '完整认证' '自制' 'carmicheal'
+Display $restoredDrug '厂标不符' '自制' 'carmicheal'
 CallBrand 'Stamp' @($drug,'carmicheal',$false,$false)
-Display $drug '完整认证' '自制' 'carmicheal'
+Display $drug '厂标不符' '自制' 'carmicheal'
 Check ($drug.name -ceq '塞纳普斯注射器') 'Name survives stamping, exposure and reprint'
+foreach ($case in @(
+    @('pastel',$false,'本厂同位素'), @('carmicheal',$false,'同位素不符'),
+    @('carmicheal',$true,'同位素不符、已联网'), @('',$true,'已联网')
+)) {
+    $missing = Item 'black_injector'
+    CallBrand 'MarkOutput' @($missing)
+    if ($case[0]) { CallBrand 'Stamp' @($missing,$case[0],$true,$false) }
+    if ($case[1]) { CallBrand 'Stamp' @($missing,'pastel',$false,$true) }
+    CallBrand 'RemovePrint' @($missing)
+    Check ((HeaderLabel $missing) -ceq "缺少厂标（$($case[2])）") "Missing stamp retains $($case[2])"
+}
+Check ((HeaderLabel (Item 'salve')) -ceq '') 'Nightingale Salve has no certification rows'
 $machine = $mod.GetType('MedicineCraftingbyKuon.CertificateMachine')
 $plan = $machine.GetMethod('Plan',$static)
 $stacks = [System.Collections.Generic.List[GameItem]]::new()
@@ -625,7 +647,7 @@ function SetQuality([int]$quality) { PutInteger $unit ([ModuleHelper]::TOTAL_PER
 function SetPerformance([int]$performance) { PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT) $performance }
 function ChipRows($item) {
     $builder = [RichTextBuilder]::new(120)
-    $null = CallBrand 'Tooltip' @($builder,$item)
+    $null = $mod.GetType('MedicineCraftingbyKuon.Entry').GetMethod('Tooltip',$static).Invoke($null,@($builder,$item))
     $slices = [RichTextBuilder].GetField('slices',$inst).GetValue($builder)
     (($slices | ForEach-Object { if ($_.isNewLine) { "`n" } else { $_.text } }) -join '').TrimEnd() -split "`n"
 }
@@ -933,8 +955,8 @@ foreach ($mode in 0..3) {
         $tip.Contains('每件 20 微升，共消耗测试制药同位素 200 微升') -eq [bool]($mode -band 1) -and
         $tip.Contains('入侵测试制药数据库') -eq [bool]($mode -band 2)) "Tooltip for mode $mode quotes the selected issuer, batch and costs"
     Check ($null -eq (PlanFields $p 'Reason') -and (Commit $p)) "Independent operation $mode commits"
-    $label=@('图案认证','图案认证','联网认证','联网认证')[$mode]
-    Check ((CallBrand 'CertificationLabel' @($stacks[0])) -ceq $label -and
+    $label = if ($mode -band 1) { '厂标不符、同位素不符' } else { '厂标不符' }
+    Check ((HeaderLabel $stacks[0]) -ceq $label -and
         $stacks[0].GetTagReadonly('manufacturer').GetString() -ceq 'test_company' -and
         ((CallBrand 'Credential' @($stacks[0],'PE_PHARMA_ISOTOPE_V2')) -ceq 'test_company') -eq [bool]($mode -band 1) -and
         ((CallBrand 'Credential' @($stacks[0],'PE_PHARMA_NETWORK_V2')) -ceq 'test_company') -eq [bool]($mode -band 2)) "Operation $mode stamps the displayed issuer and records selected credentials without falsely marking cross-company isotope complete"
@@ -986,7 +1008,7 @@ $original = Item 'black_injector'
 CallBrand 'Restore' @($original)
 $tray.Add($original)
 Check ((Commit (ExtractPlan)) -and (Commit (CertPlan 1))) 'A factory dose can also be re-irradiated with a different plate'
-Display $original '联网认证' '原厂' 'carmicheal'
+Display $original '厂标不符、同位素不符' '原厂' 'carmicheal'
 Check ((CallBrand 'Status' @($original)).ToString() -ceq 'Wrong' -and
     (CallBrand 'Credential' @($original,'PE_PHARMA_ISOTOPE_V2')) -ceq 'carmicheal' -and
     (CallBrand 'Credential' @($original,'PE_PHARMA_NETWORK_V2')) -ceq 'pastel') 'Wrong packaging is identified first while mismatched isotope is tracked'
@@ -1062,6 +1084,77 @@ foreach ($i in 1..2) {
 CallBrand 'Restore' @($fromOtherPlate)
 Check ($null -eq $fromOtherPlate.FindItemFeatureByID('PE_PHARMA_PARTIAL_CERT') -and
     $null -ne $fromOtherPlate.FindItemFeatureByID('PE_PHARMA_CERTIFIED_LABEL')) 'Loading a completed dose removes every stale partial feature'
+
+# Use the toggle's production callback and the same preview and commit paths as the extraction button.
+$toggle = $machine.GetMethod('SetSmartExtraction',$inst)
+$tray.Clear()
+$machine.GetField('plate',$inst).SetValue($logic,(Slot $null))
+$machine.GetField('chip',$inst).SetValue($logic,(Slot $null))
+$factoryStack = Item 'pink_injector' 3
+$mismatched = Item 'black_injector' 2
+CallBrand 'Restore' @($factoryStack)
+CallBrand 'Stamp' @($mismatched,'carmicheal',$true,$false)
+CallBrand 'Stamp' @($mismatched,'pastel',$false,$false)
+$tray.Add($factoryStack)
+$tray.Add($mismatched)
+SetPerformance 240
+SetQuality 0
+PutInteger $cell 'power_source_item_energy' 100
+Check (!(PlanFields (ExtractPlan) 'PreserveIsotope') -and (PlanFields (ExtractPlan) 'ExtractionPerUnitUL') -eq 20) 'A machine without a saved setting defaults to normal extraction'
+$toggle.Invoke($logic,@($true))
+foreach ($case in @(@(-50,0),@(0,0),@(9,0),@(10,1),@(49,4),@(50,5),@(149,14),@(150,15),@(240,15))) {
+    PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_POWER_BONUS_INT) $case[0]
+    $plan = ExtractPlan
+    Check ((PlanFields $plan 'ExtractionPerUnitUL') -eq $case[1]) "Smart yield at $($case[0])% efficiency is $($case[1]) µL per unit"
+    if ($case[1] -eq 0) {
+        Check ((PlanFields $plan 'Reason') -match '0 µL.*\+10%' -and !(Commit $plan) -and
+            $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 100 -and (CallBrand 'CanExtract' @($factoryStack))) 'Zero yield blocks extraction before consuming energy or donors'
+    }
+}
+$saveMachine = [SaveItemNode]::new()
+$saveMachine.itemState = $unit.state.Clone()
+$saveMachine.OnBeforeSerialize()
+$saveMachine.OnAfterDeserialize()
+$machine.GetField('machine',$inst).SetValue($logic,$otherMachine)
+Check (!(PlanFields (ExtractPlan) 'PreserveIsotope')) 'Each machine stores its own extraction setting'
+$otherMachine.state = $saveMachine.itemState
+$otherMachine.ValidateShapeState()
+Check (PlanFields (ExtractPlan) 'PreserveIsotope') 'The enabled setting survives native machine save and load'
+$machine.GetField('machine',$inst).SetValue($logic,$unit)
+PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_POWER_BONUS_INT) 50
+SetPerformance 100
+$plan = ExtractPlan
+Check ((PlanFields $plan 'Count') -eq 3 -and (PlanFields $plan 'BelowGate') -eq 2) 'Smart extraction keeps issuer performance gates independent of efficiency'
+SetPerformance 240
+$toggle.Invoke($logic,@($false))
+Check ((PlanFields (ExtractPlan) 'ExtractionPerUnitUL') -eq 20 -and (CallBrand 'CanExtract' @($factoryStack))) 'Toggling off immediately restores the ordinary yield without using a donor'
+$toggle.Invoke($logic,@($true))
+$plan = ExtractPlan
+$previewText = $machine.GetMethod('ExtractionAmounts',$static).Invoke($null,@($plan))
+$beforeCarmicheal = Stock $unit 'carmicheal'
+$beforePastel = Stock $unit 'pastel'
+Check ($previewText.Contains('卡迈克尔制药 15 µL') -and $previewText.Contains('帕斯泰尔公司 10 µL')) 'Mixed smart extraction previews the net yield for each original brand'
+PutInteger $cell 'power_source_item_energy' 0
+Check (!(Commit $plan) -and (Stock $unit 'carmicheal') -eq $beforeCarmicheal -and (Stock $unit 'pastel') -eq $beforePastel -and
+    (CallBrand 'CanExtract' @($factoryStack)) -and (CallBrand 'CanExtract' @($mismatched)) -and
+    (CallBrand 'Status' @($mismatched)).ToString() -ceq 'WrongIsotope') 'Failed smart extraction restores both balances and donor states'
+PutInteger $cell 'power_source_item_energy' 6
+Check ((Commit (ExtractPlan)) -and $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 0 -and
+    (Stock $unit 'carmicheal') -eq ($beforeCarmicheal+15) -and (Stock $unit 'pastel') -eq ($beforePastel+10)) 'Smart extraction credits exactly the previewed net amounts for one batch charge'
+Check ((CallBrand 'Status' @($factoryStack)).ToString() -ceq 'Correct' -and !(HighlightAt $factoryStack 240) -and !(NeedsCert $factoryStack) -and
+    (CallBrand 'Status' @($mismatched)).ToString() -ceq 'WrongIsotope' -and !(HighlightAt $mismatched 240) -and (NeedsCert $mismatched) -and
+    (CallBrand 'Credential' @($mismatched,'PE_PHARMA_ISOTOPE_V2')) -ceq 'carmicheal') 'Smart extraction preserves both full certification and an existing incorrect isotope'
+$splitSmart = Item 'pink_injector'
+CallBrand 'Split' @($factoryStack,$splitSmart)
+$savedDonor.itemState = $splitSmart.state.Clone()
+$savedDonor.OnBeforeSerialize()
+$savedDonor.OnAfterDeserialize()
+$loadedSmart = Item 'pink_injector'
+$loadedSmart.state = $savedDonor.itemState
+CallBrand 'Restore' @($loadedSmart)
+Check ((CallBrand 'Status' @($loadedSmart)).ToString() -ceq 'Correct' -and !(CallBrand 'CanExtract' @($loadedSmart))) 'A split and reloaded smart-extracted dose keeps its credentials and spent marker'
+$toggle.Invoke($logic,@($false))
+Check ((PlanFields (ExtractPlan) 'Count') -eq 0) 'Switching back to ordinary extraction cannot reprocess smart-extracted donors'
 
 # Exercise the same batch planner used by the component links and by the Start button.
 $sourceBottle = Item 'test_feed'
@@ -1192,6 +1285,20 @@ function Patch-SaleMethod($method,[hashtable]$patches) {
     $null=$update.Invoke($null,@($method,$info))
 }
 $buyerType=$mod.GetType('MedicineCraftingbyKuon.MedicineBuyer')
+$nativeTooltip = [GameItemElement].GetMethod('GetTooltipBasic',$inst)
+Patch-SaleMethod $nativeTooltip @{Transpilers=$mod.GetType('MedicineCraftingbyKuon.MedicineTooltipHeader').GetMethod('Transpiler',$static)}
+[OverlayHandler]::current = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([OverlayHandler])
+$namedDrug = Item 'pink_injector'
+$namedDrug.name = '奥克西莫'
+CallBrand 'MarkOutput' @($namedDrug)
+foreach ($custom in '','样品') {
+    [GeneralHelper]::SetCustomName($namedDrug,$custom)
+    $builder = $nativeTooltip.Invoke($namedDrug,@())
+    $lines = @([RichTextBuilder].GetField('slices',$inst).GetValue($builder) | ForEach-Object text | Where-Object { $_ })
+    $title = if ($custom) { '样品 (奥克西莫)' } else { '奥克西莫' }
+    $index = [array]::IndexOf($lines,$title)
+    Check ($index -ge 0 -and $lines[$index+1] -ceq '当前认证状态：未认证' -and @($lines -clike '*认证状态：*').Count -eq 1) "One status immediately below native title $title"
+}
 $refusal=$mod.GetType('MedicineCraftingbyKuon.MedicineRefusal')
 Patch-SaleMethod ([StoreClient].GetMethod('IsClientRefusingItem')) @{
     Prefixes=$refusal.GetMethod('Prefix',$static)
@@ -1292,6 +1399,42 @@ foreach ($method in '<CreateDesperateAddict>b__3_1','<CreateWornOutSpacer>b__7_1
     Check (!$buyer.IsClientBuyingThisItem($mine)) "$method rejects original Immunivax as a product even though the offered item is certified"
 }
 
+# The sale button reinspects the actual dose. Both this check and sale tracking use the buyer's
+# cigarette inspection rules for a print-only certificate.
+$inspection = $mod.GetType('MedicineCraftingbyKuon.CertificationInspection')
+Patch-SaleMethod ([StoreClient].GetMethod('CanClientExposeThisFeature')) @{Postfixes=$inspection.GetMethod('Postfix',$static)}
+$trackSale = $mod.GetType('MedicineCraftingbyKuon.CertificationSale').GetMethod('Prefix',$static)
+$hedonist = [StoreClient]::new()
+$hedonist.clientIntent = 'BUY'
+$hedonist.clientFaction = 'FACTION_UPPER_LEVEL'
+$hedonist.willAcceptItem = $substance.GetMethod('<CreateUpperLevelHedonist>b__11_1',$inst).CreateDelegate([Func[GameItem,bool]],$target)
+$hedonist.canClientExposeFeature = [ClientCanExposeFunc]::ULClientExposeCapacity
+[ChemicalHelper]::SetChemContentUL($pink,'pe_oxymo',3800)
+[ChemicalHelper]::SetChemContentUL($pink,'starch',200)
+[ChemicalProductHelper]::GradeProduct($pink)
+CallBrand 'MarkOutput' @($pink)
+Check (!$hedonist.IsClientBuyingThisItem($pink)) 'The hedonist refuses uncertified 95% Oxymo'
+CallBrand 'Stamp' @($pink,'carmicheal',$false,$false)
+$holder = [Runtime.Serialization.FormatterServices]::GetUninitializedObject($clientInstanceType)
+$clientInstanceType.GetField('storeClient',$inst).SetValue($holder,$hedonist)
+$previousClient = [PlayerStore]::Instance.currentClientInstance
+try {
+    [PlayerStore]::Instance.currentClientInstance = $holder
+    Check ($hedonist.IsClientBuyingThisItem($pink) -and ![PlayerStore]::Instance.TryReinspectBeforeSale($pink)) 'The hedonist accepts 95% print-only Oxymo and passes pre-sale reinspection'
+    $trackSale.Invoke($null,@($pink,$hedonist,100))
+    Check ((CallBrand 'Status' @($pink)).ToString() -eq 'Poor' -and !$pink.IsTag('PE_CERT_SALE')) 'The hedonist leaves the print intact and records no certificate claim'
+} finally { [PlayerStore]::Instance.currentClientInstance = $previousClient }
+
+$lowerBuyer = [StoreClient]::new()
+$lowerBuyer.canClientExposeFeature = [ClientCanExposeFunc]::LLClientExposeCapacity
+Check ($lowerBuyer.CanClientExposeAnyFeatureDeep($pink)) 'A buyer who recognizes counterfeit cigarettes detects the print-only dose'
+$trackSale.Invoke($null,@($pink,$lowerBuyer,100))
+Check ($pink.GetTagReadonly('PE_CERT_SALE').GetString() -eq 'Poor') 'An unexposed sale to that buyer records the print-only defect'
+# Simulate the visible reveal, then run the same post-inspection callback used at the counter.
+$pink.FindItemFeatureByID($brand.GetField('PoorFeatureId',$static).GetRawConstantValue()).SetExposed($true)
+$mod.GetType('MedicineCraftingbyKuon.CustomerExposedMedicine').GetMethod('Postfix',$static).Invoke($null,@($pink))
+Check ((CallBrand 'Status' @($pink)).ToString() -eq 'Pending' -and [ContrabandHelper]::IsContraband($pink)) 'Revealing the print restores uncertified contraband status'
+
 # #2 Checkpoint rollback sets spriteChanged when reverting converted pills
 $spriteChangedProp=[GameItem].GetProperty('spriteChanged',$inst)
 $rbPill=Item 'unlicensed_phagimycin_pill'
@@ -1359,7 +1502,8 @@ $legacyBlack.SetGameItemType('NARCOTIC')
 $lateMedicine.Invoke($null,(,[GameItem[]]@($legacyBlack)))
 Check (!$legacyBlack.IsGameItemType('NARCOTIC') -and !$legacyBlack.IsTag('NARCOTIC')) 'RestoreMedicineAfterLoad strips legacy NARCOTIC from black_injector'
 
-# #13B All 5 managed medicines refuse stacking; salve split preserves purity
+# #13B Option B: identical managed medicines (except large_purple_injector) can stack; mismatched or native Immunivax cannot
+$catalog.GetMethod('InstallChemistry',$static).Invoke($null,@())
 $salveA=Item 'salve'
 $null=$salveA.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($salveA,'pe_salve',950)
@@ -1370,10 +1514,78 @@ $null=$salveB.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($salveB,'pe_salve',950)
 [ChemicalHelper]::SetChemContentUL($salveB,'starch',50)
 [ChemicalProductHelper]::InitChemicalProduct($salveB,'pe_salve')
-Check (!(CallBrand 'CanStack' @($salveA,$salveB))) 'Salve cannot stack'
-$pillA=Item 'phagimycin_pill'; CallBrand 'Restore' @($pillA)
-$pillB=Item 'phagimycin_pill'; CallBrand 'Restore' @($pillB)
-Check (!(CallBrand 'CanStack' @($pillA,$pillB))) 'Managed patent medicines cannot stack'
+Check (CallBrand 'CanStack' @($salveA,$salveB)) 'Identical salve doses can stack'
+$salveLow=Item 'salve'
+$null=$salveLow.EnableTag('CHEM_ITEM_TAG')
+[ChemicalHelper]::SetChemContentUL($salveLow,'pe_salve',650)
+[ChemicalHelper]::SetChemContentUL($salveLow,'starch',350)
+[ChemicalProductHelper]::InitChemicalProduct($salveLow,'pe_salve')
+Check (!(CallBrand 'CanStack' @($salveA,$salveLow))) 'Salve doses with different composition cannot stack'
+$salveGrade=[ChemicalProductHelper]::GetChemicalFeature($salveB)
+[ChemicalProductHelper]::SetPurityFeature($salveB,$salveGrade.realCondition,[ItemConditionList]::CreateJunkGrade())
+Check (!(CallBrand 'CanStack' @($salveA,$salveB))) 'Salve doses with different relabeled purity features cannot stack'
+
+$pillA=Item 'phagimycin_pill'; $null=$pillA.EnableTag('CHEM_ITEM_TAG')
+[ChemicalHelper]::SetChemContentUL($pillA,'pe_antibiotic',1000)
+[ChemicalProductHelper]::InitChemicalProduct($pillA,'pe_antibiotic')
+CallBrand 'MarkOutput' @($pillA)
+CallBrand 'Stamp' @($pillA,'carmicheal',$true,$true)
+$pillB=Item 'phagimycin_pill'; $null=$pillB.EnableTag('CHEM_ITEM_TAG')
+[ChemicalHelper]::SetChemContentUL($pillB,'pe_antibiotic',1000)
+[ChemicalProductHelper]::InitChemicalProduct($pillB,'pe_antibiotic')
+CallBrand 'MarkOutput' @($pillB)
+CallBrand 'Stamp' @($pillB,'carmicheal',$true,$true)
+Check (CallBrand 'CanStack' @($pillA,$pillB)) 'Identical certified phagimycin_pill doses can stack'
+
+$pillPending=Item 'phagimycin_pill'; $null=$pillPending.EnableTag('CHEM_ITEM_TAG')
+[ChemicalHelper]::SetChemContentUL($pillPending,'pe_antibiotic',1000)
+[ChemicalProductHelper]::InitChemicalProduct($pillPending,'pe_antibiotic')
+CallBrand 'MarkOutput' @($pillPending)
+Check (!(CallBrand 'CanStack' @($pillA,$pillPending))) 'Certified and Pending pills cannot stack'
+
+$pillStampOnly=Item 'phagimycin_pill'; $null=$pillStampOnly.EnableTag('CHEM_ITEM_TAG')
+[ChemicalHelper]::SetChemContentUL($pillStampOnly,'pe_antibiotic',1000)
+[ChemicalProductHelper]::InitChemicalProduct($pillStampOnly,'pe_antibiotic')
+CallBrand 'MarkOutput' @($pillStampOnly)
+CallBrand 'Stamp' @($pillStampOnly,'carmicheal',$false,$false)
+Check (!(CallBrand 'CanStack' @($pillA,$pillStampOnly))) 'Full and stamp-only pills cannot stack'
+
+$pillOrig=Item 'phagimycin_pill'; $null=$pillOrig.EnableTag('CHEM_ITEM_TAG')
+[ChemicalHelper]::SetChemContentUL($pillOrig,'pe_antibiotic',1000)
+[ChemicalProductHelper]::InitChemicalProduct($pillOrig,'pe_antibiotic')
+CallBrand 'Restore' @($pillOrig)
+$pillExtracted=Item 'phagimycin_pill'; $null=$pillExtracted.EnableTag('CHEM_ITEM_TAG')
+[ChemicalHelper]::SetChemContentUL($pillExtracted,'pe_antibiotic',1000)
+[ChemicalProductHelper]::InitChemicalProduct($pillExtracted,'pe_antibiotic')
+CallBrand 'Restore' @($pillExtracted)
+CallBrand 'TakeIsotope' @($pillExtracted,$false)
+CallBrand 'Stamp' @($pillExtracted,'carmicheal',$true,$true)
+Check (!(CallBrand 'CanStack' @($pillOrig,$pillExtracted))) 'Extracted and unextracted certified pills cannot stack'
+Check (!(CallBrand 'CanStack' @($pillOrig,$pillA))) 'Original and self-crafted certified pills cannot stack'
+
+$immA=Item 'PE_immunivax'; $null=$immA.EnableTag('CHEM_ITEM_TAG')
+[ChemicalHelper]::SetChemContentUL($immA,'pe_immunivax',4000)
+[ChemicalProductHelper]::InitChemicalProduct($immA,'pe_immunivax')
+CallBrand 'MarkOutput' @($immA)
+CallBrand 'Set' @($immA,'INJECTOR_SERIAL','1234567')
+CallBrand 'Stamp' @($immA,'carmicheal',$true,$true)
+$immB=Item 'PE_immunivax'; $null=$immB.EnableTag('CHEM_ITEM_TAG')
+[ChemicalHelper]::SetChemContentUL($immB,'pe_immunivax',4000)
+[ChemicalProductHelper]::InitChemicalProduct($immB,'pe_immunivax')
+CallBrand 'MarkOutput' @($immB)
+CallBrand 'Set' @($immB,'INJECTOR_SERIAL','7654321')
+CallBrand 'Stamp' @($immB,'carmicheal',$true,$true)
+Check (CallBrand 'CanStack' @($immA,$immB)) 'Identical certified PE_immunivax doses with distinct random serials can stack'
+$immPending=Item 'PE_immunivax'; $null=$immPending.EnableTag('CHEM_ITEM_TAG')
+[ChemicalHelper]::SetChemContentUL($immPending,'pe_immunivax',4000)
+[ChemicalProductHelper]::InitChemicalProduct($immPending,'pe_immunivax')
+CallBrand 'MarkOutput' @($immPending)
+Check (!(CallBrand 'CanStack' @($immA,$immPending))) 'Certified and Pending PE_immunivax doses cannot stack'
+
+$nativeImmA=Item 'large_purple_injector'; CallBrand 'Restore' @($nativeImmA)
+$nativeImmB=Item 'large_purple_injector'; CallBrand 'Restore' @($nativeImmB)
+Check (!(CallBrand 'CanStack' @($nativeImmA,$nativeImmB))) 'Original large_purple_injector still refuses stacking'
+
 $salvePart=Item 'salve'
 CallBrand 'Split' @($salveA,$salvePart)
 Check ([ChemicalProductHelper]::GetPurity($salvePart) -eq 95 -and (CallBrand 'Status' @($salvePart)).ToString() -ceq 'Outside') 'Splitting legacy salve stack preserves measured purity without certification tags'
@@ -1438,3 +1650,93 @@ $upgrades['PE_RETIRED_CHEMIST_III']=$u3
 [ChemicalHelper]::RemoveAllLiquid($reagentBottle)
 [ChemicalHelper]::SetChemContentUL($reagentBottle,'pe_salve',5000)
 Check ([MachineChemFinisher]::CanOutput($finisherStub,$finisherSlot)) 'FinisherRecipeGuard allows salve once Tier III is unlocked and volume is sufficient'
+
+# Exercise the original game callbacks on bottles whose contents change between reaction ticks.
+function New-ReactionBottle([hashtable]$contents, [int]$capacity = 20000, [double]$temperature = 20) {
+    $bottle = Item 'test_reaction_bottle'
+    $null = $bottle.EnableTag('LIQUID_CONTAINER_TAG')
+    PutInteger $bottle 'LIQUID_CONTAINER_CAPACITY' $capacity
+    foreach ($ingredient in $contents.Keys) {
+        [ChemicalHelper]::SetChemContentUL($bottle, $ingredient, $contents[$ingredient])
+    }
+    $null = $bottle.ModifyTag('CONTAINER_TEMP_TAG', [Action[TagState]]{
+        param($tag)
+        $null = $tag.Enable().SetDouble($temperature)
+    })
+    return $bottle
+}
+$dragHandler = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([ItemMouseDragHandler])
+[ItemMouseDragHandler]::current = $dragHandler
+$draggedItem = [ItemMouseDragHandler].GetField('currentItem', $inst)
+function Notify-LiquidChanged($bottle) {
+    # A held bottle still receives the entire water update, but doesn't need a Unity sprite redraw.
+    $draggedItem.SetValue($dragHandler, $bottle)
+    [WaterFeatureHelper]::OnLiquidChanged($bottle, $true)
+}
+function Read-PureWaterAfterPour {
+    $water = New-ReactionBottle @{water = 10000}
+    $portion = New-ReactionBottle @{} 5000
+    Notify-LiquidChanged $water
+    [WaterHelper]::TransferLiquid($water, $portion)
+    Notify-LiquidChanged $portion
+    $feature = [WaterFeatureHelper]::GetWaterFeature($portion)
+    Check (([WaterHelper]::GetTotalVolume($portion) -eq 5000) -and
+        ([WaterHelper]::GetWaterPurity($portion) -eq 10000) -and
+        !($portion.state.dict.Keys -match '^PE_(PHAGIMYCIN_REMAINING|SALVE_BATCH|IMMUNIVAX_BATCH)')) 'Pure-water transfers keep their native composition and have no medicine batch state' | Out-Null
+    return @($feature.GetBaseCurrentDisplay(), $feature.realCondition.identifier, $portion.unitValue, $feature.IsExposed())
+}
+$vanillaWaterResult = Read-PureWaterAfterPour
+$liquidCallback = $mod.GetType('MedicineCraftingbyKuon.PhagimycinLiquidChanged').GetMethod('Postfix', $static)
+foreach ($name in 'OnLiquidContainerPourOutOf','OnLiquidChanged') {
+    Patch-SaleMethod ([WaterFeatureHelper].GetMethod($name, $static)) @{Postfixes = $liquidCallback}
+}
+foreach ($reaction in @{
+    HandleNightmareCapExtractDegradation = 'PhagimycinReaction'
+    HandleProteinPrecipitation = 'SalveReaction'
+    HandleMethylolHeatReaction = 'ImmunivaxReaction'
+}.GetEnumerator()) {
+    $postfix = $mod.GetType("MedicineCraftingbyKuon.$($reaction.Value)").GetMethod('Postfix', $static)
+    Patch-SaleMethod ([ChemicalHelper].GetMethod($reaction.Key, $static)) @{Postfixes = $postfix}
+}
+
+$antibiotic = New-ReactionBottle @{nightmare_extract = 2000; microbe = 2000} 20000 45
+$pending = 'PE_PHAGIMYCIN_REMAINING_UL_V1'
+$null = [ChemicalHelper]::HandleNightmareCapExtractDegradation($antibiotic)
+Check ($antibiotic.GetTagReadonly($pending).GetInt() -eq 1800) 'The first antibiotic tick leaves 1.8 mL of the original reaction pending'
+$half = New-ReactionBottle @{} 2000
+[WaterHelper]::TransferLiquid($antibiotic, $half)
+Check ($antibiotic.GetTagReadonly($pending).GetInt() -eq 900 -and !$half.IsTag($pending)) 'The first pour clamps the source remainder and does not copy its batch to the receiver'
+[WaterHelper]::TransferLiquid($half, $antibiotic)
+Notify-LiquidChanged $antibiotic
+Check ($antibiotic.GetTagReadonly($pending).GetInt() -eq 900) 'Refilling the bottle below the start threshold does not recreate the poured-out remainder'
+[ChemicalHelper]::SetChemContentUL($antibiotic, 'microbe', 0)
+Notify-LiquidChanged $antibiotic
+Check (!$antibiotic.state.dict.ContainsKey($pending)) 'Removing the catalyst clears the antibiotic remainder'
+
+foreach ($case in @(
+    @{ product = 'salve'; contents = @{pe_antibiotic = 1000; plant_matter = 2000}; temperature = 155; stage = 'HandleProteinPrecipitation'; tag = 'PE_SALVE_BATCH_V1' },
+    @{ product = 'immunivax'; contents = @{pe_antibiotic = 1000; methylol = 1000; caffeine = 2000}; temperature = 145; stage = 'HandleMethylolHeatReaction'; tag = 'PE_IMMUNIVAX_BATCH_V1' }
+)) {
+    $bottle = New-ReactionBottle $case.contents 20000 $case.temperature
+    $stage = [ChemicalHelper].GetMethod($case.stage, $static)
+    $null = $stage.Invoke($null, @($bottle))
+    Notify-LiquidChanged $bottle
+    Notify-LiquidChanged $bottle
+    $batch = $bottle.GetTagReadonly($case.tag)
+    Check ($batch.GetInt() -eq 1000 -and $batch.GetLong() -eq 950 -and $batch.GetDouble() -eq 5) "Repeated liquid notifications preserve $($case.product) batch progress while amounts are unchanged"
+    $portion = New-ReactionBottle @{} ([WaterHelper]::GetTotalVolume($bottle) / 2)
+    [WaterHelper]::TransferLiquid($bottle, $portion)
+    Check (!$bottle.state.dict.ContainsKey($case.tag) -and !$portion.state.dict.ContainsKey($case.tag)) "Pouring out an active $($case.product) batch clears its progress"
+    $null = $stage.Invoke($null, @($bottle))
+    Check ($bottle.GetTagReadonly($case.tag).GetInt() -eq 475) "The next $($case.product) tick starts with only the remaining reactants"
+    foreach ($ingredient in $case.contents.Keys) {
+        [ChemicalHelper]::SetChemContentUL($bottle, $ingredient, $case.contents[$ingredient])
+    }
+    Notify-LiquidChanged $bottle
+    Check (!$bottle.state.dict.ContainsKey($case.tag)) "Refilling $($case.product) reactants clears the partially processed batch"
+    $null = $stage.Invoke($null, @($bottle))
+    $batch = $bottle.GetTagReadonly($case.tag)
+    Check ($batch.GetInt() -eq 1000 -and $batch.GetLong() -eq 950 -and $batch.GetDouble() -eq 5) "The first $($case.product) tick after a refill uses the new batch size"
+}
+$patchedWaterResult = Read-PureWaterAfterPour
+Check (($patchedWaterResult -join '|') -ceq ($vanillaWaterResult -join '|')) 'The medicine callbacks preserve the vanilla pure-water condition, label, price and exposure'

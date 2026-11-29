@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 
 namespace MedicineCraftingbyKuon
@@ -50,11 +49,11 @@ namespace MedicineCraftingbyKuon
             edition.pages.RemoveAll(p => p.template == Template);
             edition.pages.InsertRange(0, recipes);
             if (!L.IsChinese)
-                ScaleEnglishBodyText(edition);
+                FitBodyText(edition);
             return edition;
         }
 
-        private static void ScaleEnglishBodyText(PaperBookData book)
+        private static void FitBodyText(PaperBookData book)
         {
             void Shrink(IEnumerable<PaperElementData> elements)
             {
@@ -77,8 +76,9 @@ namespace MedicineCraftingbyKuon
 
         private static PaperPageData RecipePage(PaperBookData book, RecipeSpec r)
         {
-            string dose = (r.Volume / 1000m).ToString("0.###", CultureInfo.InvariantCulture) + " mL";
-            string temperature = L.IsChinese ? $"{r.MinTemperature:g}～{r.MaxTemperature:g}℃" : $"{r.MinTemperature:g}–{r.MaxTemperature:g}°C";
+            string dose = L.Millilitres(r.Volume);
+            string temperature = L.T("guide_temp_range", "{0}～{1}℃",
+                r.MinTemperature.ToString("g", L.NumberCulture), r.MaxTemperature.ToString("g", L.NumberCulture));
             string title, sprite, materials, reaction, forming;
             switch (r.Id)
             {

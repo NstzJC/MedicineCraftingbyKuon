@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text;
 
 namespace MedicineCraftingbyKuon
@@ -10,8 +9,8 @@ namespace MedicineCraftingbyKuon
         internal static string Value(string text) => "<color=#9DC8B8>" + text + "</color>";
         internal static string Accent(string text) => "<color=#DDC291>" + text + "</color>";
         internal static string Change(decimal basis, decimal adjusted) => basis == adjusted
-            ? adjusted.ToString("0.###", CultureInfo.InvariantCulture)
-            : string.Format(CultureInfo.InvariantCulture, "{0:0.###}→{1:0.###}", basis, adjusted);
+            ? adjusted.ToString("0.###", L.NumberCulture)
+            : string.Format(L.NumberCulture, "{0:0.###}→{1:0.###}", basis, adjusted);
 
         // MachineryText sizes itself to the longest line. Wrap between names so a complex
         // mixture grows vertically instead of pushing the other panels off screen.

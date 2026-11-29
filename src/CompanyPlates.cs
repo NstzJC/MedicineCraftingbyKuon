@@ -91,10 +91,9 @@ namespace MedicineCraftingbyKuon
 
     }
 
-    [HarmonyPatch(typeof(ItemFeature), nameof(ItemFeature.CreateCustomerConfrontDialog))]
     internal static class BrandConfrontation
     {
-        private static bool Prefix(ItemFeature __instance, ref Dialogue __result)
+        internal static bool Prefix(ItemFeature __instance, ref Dialogue __result)
         {
             if (!Entry.Enabled || !BrandCertification.IsDefect(__instance)) return true;
             __result = new Dialogue();

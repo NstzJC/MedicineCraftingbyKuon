@@ -1,6 +1,6 @@
 # 专利药制作与认证
 
-**Patent Medicine Crafting & Certification** 是 Kuon 为《深空当铺》（Probably Stolen）制作的玩法扩展。Mod ID 为 `MedicineCraftingbyKuon`，当前版本为 `2026.11.28.9`，支持简体中文和英语。
+**Patent Medicine Crafting & Certification** 是 Kuon 为《深空当铺》（Probably Stolen）制作的玩法扩展。Mod ID 为 `MedicineCraftingbyKuon`，当前版本为 `2026.11.29.3`，支持简体中文、英语和俄语。
 
 在退休化学家处逐级解锁五种药品的配方。玩家可以用离心机分离混合液，在制剂成型机完成生产，再选择直接出售或送入药品认证机。认证会改变成品的交易身份，买家的检测能力仍会影响成交。游戏内的《专利药制作及认证指南》会随人脉等级更新。
 
@@ -12,7 +12,7 @@ Mod 会把赠书与供货进度写入存档，并给部分物品添加认证、�
 
 ### 开发
 
-`src/` 包含 C# 工程、配方、双语文本、指南和构建资源。`tests/` 包含两组 PowerShell 回归测试。编译时从开发者自己的游戏安装目录读取程序集。环境要求、构建命令、输出位置和测试命令见[构建说明](BUILDING.md)。
+`src/` 包含 C# 工程、配方、三语文本、指南和构建资源。`tests/` 包含三组 PowerShell 回归测试。编译时从开发者自己的游戏安装目录读取程序集。环境要求、构建命令、输出位置和测试命令见[构建说明](BUILDING.md)。
 
 ### 许可证
 

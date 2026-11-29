@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
 using HarmonyLib;
 
 namespace MedicineCraftingbyKuon
@@ -113,11 +116,11 @@ namespace MedicineCraftingbyKuon
             Sync(item);
         }
 
-        internal static void TakeIsotope(GameItem item)
+        internal static void TakeIsotope(GameItem item, bool preserveIsotope)
         {
             EnsureRecord(item);
             item.EnableTag(Extracted, true);
-            Set(item, Isotope, null);
+            if (!preserveIsotope) Set(item, Isotope, null);
             Sync(item);
         }
 
@@ -290,30 +293,39 @@ namespace MedicineCraftingbyKuon
             item.ValidateShapeState();
         }
 
-        private static string CertificationLabel(GameItem item)
+        private static string CertificationLabel(GameItem item, Certification status)
         {
-            string company = NativeCompany(item?.identifier);
-            string isotopeCompany = Credential(item, Isotope);
-            bool validIsotope = !string.IsNullOrEmpty(isotopeCompany) && isotopeCompany == company;
-            bool network = HasCredential(item, Network);
-            if (validIsotope && network) return L.T("cert_label_full", "完整认证");
-            if (validIsotope) return L.T("cert_label_isotope", "同位素认证");
-            if (network) return L.T("cert_label_network", "联网认证");
-            return HasCredential(item, IssuerTag) ? L.T("cert_label_stamp", "图案认证") : L.T("cert_label_pending", "未认证");
+            string isotope = Credential(item, Isotope);
+            bool hasIsotope = !string.IsNullOrEmpty(isotope);
+            bool wrongIsotope = hasIsotope && isotope != NativeCompany(item.identifier);
+            switch (status)
+            {
+                case Certification.Correct: return L.T("cert_label_full", "完整认证");
+                case Certification.Flawed: return hasIsotope ? L.T("cert_label_isotope", "同位素认证") : L.T("cert_label_network", "联网认证");
+                case Certification.Poor: return L.T("cert_label_stamp", "仅有厂标");
+                case Certification.WrongIsotope: return L.T("cert_label_wrong_iso", "同位素不符");
+                case Certification.Wrong:
+                    string stamp = L.T("cert_label_wrong_stamp", "厂标不符");
+                    return wrongIsotope ? stamp + L.T("list_sep", "、") + L.T("cert_label_wrong_iso", "同位素不符") : stamp;
+                case Certification.Pending:
+                    var records = new List<string>(2);
+                    if (hasIsotope)
+                        records.Add(wrongIsotope ? L.T("cert_label_wrong_iso", "同位素不符") : L.T("cert_record_isotope", "本厂同位素"));
+                    if (HasCredential(item, Network)) records.Add(L.T("cert_record_network", "已联网"));
+                    return records.Count == 0 ? L.T("cert_label_pending", "未认证")
+                        : L.T("cert_label_missing_stamp", "缺少厂标（{0}）", string.Join(L.T("list_sep", "、"), records));
+                default: throw new ArgumentOutOfRangeException(nameof(status));
+            }
         }
 
         internal static void Tooltip(RichTextBuilder builder, GameItem item)
         {
-            if (!Entry.Enabled || builder == null || item == null) return;
-            if (item.identifier == CertificationSupplies.ChipId)
-            {
-                CertificationSupplies.AddChipTooltip(builder, item);
-                return;
-            }
-            if (!CanLoad(item)) return;
-            string label = CertificationLabel(item);
-            bool isPendingLabel = label == L.T("cert_label_pending", "未认证");
-            builder.AddLine(L.T("cert_tip_status", "认证状态：{0}", label), color: isPendingLabel ? RenderHandler.ColorPalette.LightOrange : RenderHandler.ColorPalette.LightTurquoise);
+            if (!Entry.Enabled || builder == null || item == null || item.unitCount <= 0) return;
+            var status = Status(item);
+            if (status == Certification.Outside) return;
+            bool warning = status == Certification.Pending || status == Certification.Wrong || status == Certification.WrongIsotope;
+            builder.AddLine(L.T("cert_tip_status", "当前认证状态：{0}", CertificationLabel(item, status)),
+                color: warning ? RenderHandler.ColorPalette.LightOrange : RenderHandler.ColorPalette.LightTurquoise);
             string isotopeCompany = Credential(item, Isotope);
             if (!string.IsNullOrEmpty(isotopeCompany))
             {
@@ -324,8 +336,6 @@ namespace MedicineCraftingbyKuon
                         : L.T("cert_tip_iso_mismatch", "同位素：{0}（与专利厂牌不符）", issuerName),
                     color: matches ? RenderHandler.ColorPalette.LightTurquoise : RenderHandler.ColorPalette.LightOrange);
             }
-            if (!isPendingLabel && !HasCredential(item, IssuerTag))
-                builder.AddLine(L.T("cert_tip_missing_stamp", "包装：缺少厂标"), color: RenderHandler.ColorPalette.LightOrange);
             bool original = Original(item);
             builder.AddLine(original
                 ? L.T("cert_tip_origin_factory", "来源：原厂")
@@ -361,8 +371,86 @@ namespace MedicineCraftingbyKuon
             return types;
         }
 
-        internal static bool CanStack(GameItem a, GameItem b) =>
-            !IsManagedMedicine(a) && !IsManagedMedicine(b);
+        internal static bool CanStack(GameItem a, GameItem b)
+        {
+            bool managedA = IsManagedMedicine(a);
+            bool managedB = IsManagedMedicine(b);
+            if (!managedA && !managedB) return true;
+            if (managedA != managedB || a.state == null || b.state == null) return false;
+            if (a.identifier != b.identifier || a.identifier == Immunivax.NativeItemId) return false;
+            if (a.name != b.name || a.unitValue != b.unitValue) return false;
+            if (GeneralHelper.IsItemOwned(a) != GeneralHelper.IsItemOwned(b)) return false;
+            if (ContrabandHelper.IsContraband(a) != ContrabandHelper.IsContraband(b) ||
+                ContrabandHelper.GetContrabandLevelInInt(a) != ContrabandHelper.GetContrabandLevelInInt(b))
+                return false;
+            if (ChemicalFeedbackHelper.GetChemicalIntent(a) != ChemicalFeedbackHelper.GetChemicalIntent(b)) return false;
+            if (!SameTypes(a.itemTypes, b.itemTypes)) return false;
+            if (!string.Equals(Field(a, "manufacturer"), Field(b, "manufacturer"), StringComparison.Ordinal))
+                return false;
+            if (CanLoad(a) && (Source(a) != Source(b) ||
+                !string.Equals(Credential(a, IssuerTag), Credential(b, IssuerTag), StringComparison.Ordinal) ||
+                !string.Equals(Credential(a, Isotope), Credential(b, Isotope), StringComparison.Ordinal) ||
+                HasCredential(a, Network) != HasCredential(b, Network) ||
+                a.IsTag(Extracted) != b.IsTag(Extracted)))
+                return false;
+            if (a.identifier == Immunivax.ItemId && !SameCraftedImmunivaxTags(a, b)) return false;
+            return SameChemistry(a, b);
+        }
+
+        private static bool SameTypes(List<string> a, List<string> b)
+        {
+            int count = a?.Count ?? 0;
+            if (count != (b?.Count ?? 0)) return false;
+            if (count == 0) return true;
+            var counts = new Dictionary<string, int>(count, StringComparer.Ordinal);
+            foreach (string type in a) counts[type] = counts.TryGetValue(type, out int n) ? n + 1 : 1;
+            foreach (string type in b)
+            {
+                if (!counts.TryGetValue(type, out int n) || n == 0) return false;
+                counts[type] = n - 1;
+            }
+            return true;
+        }
+
+        private static bool SameCraftedImmunivaxTags(GameItem a, GameItem b)
+        {
+            if (a.state.IsTag(InsInjectorHelper.INJECTOR_SERIAL) != b.state.IsTag(InsInjectorHelper.INJECTOR_SERIAL))
+                return false;
+            foreach (string intTag in new[] { "INJECTOR_BODY", "INJECTOR_INDICATOR", "INJECTOR_COLOR" })
+            {
+                if (a.IsTag(intTag) != b.IsTag(intTag) ||
+                    a.GetTagReadonly(intTag).GetInt() != b.GetTagReadonly(intTag).GetInt())
+                    return false;
+            }
+            foreach (string strTag in new[] { "INJECTOR_COMPANY", "INJECTOR_MODEL" })
+            {
+                if (a.IsTag(strTag) != b.IsTag(strTag) ||
+                    !string.Equals(Field(a, strTag), Field(b, strTag), StringComparison.Ordinal))
+                    return false;
+            }
+            return true;
+        }
+
+        private static bool SameChemistry(GameItem a, GameItem b)
+        {
+            if (a.IsTag("CHEM_ITEM_TAG") != b.IsTag("CHEM_ITEM_TAG")) return false;
+            if (ChemicalProductHelper.HasChemicalPurity(a) != ChemicalProductHelper.HasChemicalPurity(b)) return false;
+            if (!string.Equals(Field(a, "ACTIVATE_INGREDIENT_TAG"), Field(b, "ACTIVATE_INGREDIENT_TAG"), StringComparison.Ordinal))
+                return false;
+            foreach (var liquid in Liquid.Liquids)
+            {
+                if (a.GetTagReadonly(liquid.currentPart).GetInt() != b.GetTagReadonly(liquid.currentPart).GetInt())
+                    return false;
+            }
+            var featureA = ChemicalProductHelper.GetChemicalFeature(a);
+            var featureB = ChemicalProductHelper.GetChemicalFeature(b);
+            if ((featureA == null) != (featureB == null)) return false;
+            return featureA == null ||
+                (featureA.realCondition?.identifier == featureB.realCondition?.identifier &&
+                featureA.fakeCondition?.identifier == featureB.fakeCondition?.identifier &&
+                featureA.isDisabled == featureB.isDisabled &&
+                featureA.IsExposed() == featureB.IsExposed());
+        }
 
         // Vanilla TagSystem.Clone copies the dictionary but shares its mutable TagState values.
         private static TagSystem CopyTags(TagSystem source)
@@ -423,6 +511,25 @@ namespace MedicineCraftingbyKuon
             }
             if (CanLoad(part)) Restore(part);
             else part.ValidateShapeState();
+        }
+    }
+
+    [HarmonyPatch(typeof(GameItemElement), "GetTooltipBasic")]
+    internal static class MedicineTooltipHeader
+    {
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase original)
+        {
+            // Both item-name branches meet at the manufacturer's IsTag check. Its receiver is
+            // already on the stack here; the inserted call leaves that receiver in place.
+            int builder = original.GetMethodBody().LocalVariables.Single(v => v.LocalType == typeof(RichTextBuilder)).LocalIndex;
+            var isTag = AccessTools.Method(typeof(GameItem), nameof(GameItem.IsTag), new[] { typeof(string) });
+            return new CodeMatcher(instructions)
+                .MatchStartForward(new CodeMatch(OpCodes.Ldstr, "manufacturer"),
+                    new CodeMatch(i => i.Calls(isTag)))
+                .ThrowIfInvalid("Missing manufacturer check after the item name")
+                .Insert(CodeInstruction.LoadLocal(builder), CodeInstruction.LoadArgument(0),
+                    CodeInstruction.Call(typeof(BrandCertification), nameof(BrandCertification.Tooltip)))
+                .InstructionEnumeration();
         }
     }
 

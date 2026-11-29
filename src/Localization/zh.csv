@@ -3,6 +3,8 @@ mod_name,专利药制作与认证
 type_chemical,化学试剂
 list_sep,、
 none,无
+volume_ml,{0} mL
+volume_ul,{0} µL
 
 # 液体与药品名称
 liq_antibiotic,噬菌霉素
@@ -82,12 +84,16 @@ cert_defect_wrong,认证厂牌不匹配
 cert_label_full,完整认证
 cert_label_isotope,同位素认证
 cert_label_network,联网认证
-cert_label_stamp,图案认证
+cert_label_stamp,仅有厂标
 cert_label_pending,未认证
-cert_tip_status,认证状态：{0}
+cert_tip_status,当前认证状态：{0}
 cert_tip_iso_match,同位素：{0}
 cert_tip_iso_mismatch,同位素：{0}（与专利厂牌不符）
-cert_tip_missing_stamp,包装：缺少厂标
+cert_label_wrong_stamp,厂标不符
+cert_label_wrong_iso,同位素不符
+cert_record_isotope,本厂同位素
+cert_record_network,已联网
+cert_label_missing_stamp,缺少厂标（{0}）
 cert_tip_origin_factory,来源：原厂
 cert_tip_origin_nonfactory,来源：非原厂
 cert_tip_extract_none,不可提取标志性同位素
@@ -141,6 +147,9 @@ cert_btn_1,同位素认证
 cert_btn_2,联网登记认证
 cert_btn_3,完整认证
 cert_btn_extract,提取认证同位素
+certifier_smart_extract,智能提取
+certifier_smart_extract_tip,开启后，被提取同位素的药品可以保留同位素认证状态，但获得的同位素数量根据机器效率会有所减少。
+certifier_err_smart_zero,智能提取每件可获得 0 µL。请将机器效率提高到 +10%，或关闭智能提取。
 certifier_mod_perf,每晚破解 {0} · 可提取 {1}/{2} 家
 certifier_mod_eff,每批 {0} kJ · 每晚 {1} kJ · 辐照每件 {2} µL
 certifier_mod_qual,可认证 {0}/{1} 种药品
@@ -191,9 +200,8 @@ centrifuge_mod_eff,每次耗电 {0} kJ
 centrifuge_mod_qual,最低粒径 {0}
 centrifuge_avail_label,当前可分离出的物质：
 centrifuge_sep_verb,分离
-centrifuge_yield_prefix,此次离心可获得
-centrifuge_yield_suffix,的量：
-centrifuge_upto,最多 
+centrifuge_yield,此次离心可获得{0}的量：{1}
+centrifuge_upto,最多 {0}
 centrifuge_err_no_in,请放入输入瓶
 centrifuge_err_no_out,请放入接收瓶
 centrifuge_err_containers,两边各放一只独立的液体容器
@@ -215,6 +223,10 @@ stat_eff,效率
 stat_qual,质量
 machine_need_quality,还差 {0}% 质量即可{1}
 motion_cfg_cat,机器动画
+motion_mode_always,常态播放
+motion_mode_on_use,操作时播放
+motion_mode_static,静态贴图
+motion_mode_follow,跟随原版动画
 motion_cfg_label,播放方式
 motion_cfg_tip,跟随模式读取「原版机器运行动画」的全局播放规则、模组判定、电量检查和低帧率设置。未启用该模组时，两台机器常态播放。
 
@@ -222,6 +234,7 @@ motion_cfg_tip,跟随模式读取「原版机器运行动画」的全局播放�
 guide_item_name,专利药制作及认证指南
 guide_item_desc,退休化学家的制药手册。随化学家等级补入配方，附有专利药厂牌、认证方法和设备说明。
 guide_book_title,专利药制作及认证指南
+guide_temp_range,{0}～{1}℃
 guide_sec_recipe,药品配方
 guide_lbl_materials,原料与配比
 guide_lbl_reaction,反应条件
@@ -268,8 +281,8 @@ guide_p1_salve,南丁格尔软膏是普通医疗品，制成后即可出售。
 guide_p2_sec,同位素与联网登记
 guide_p2_print,完整认证须有本厂同位素认证和联网登记。错印厂标，谁都能识破。只印对厂标，能辨假烟的顾客可识破。若缺项或同位素与专利厂牌不符，带化学分析仪的顾客仍可识破。
 guide_p2_iso_name,提取与辐照
-guide_p2_iso_use,绿框标可提取原厂药，橙框标认证不全的药，青/橙框标容器与标签页。不同厂牌可混放，无需母版。每件限提一次，入库 20 µL。
-guide_p2_iso_cost,同厂药共用库存。辐照每件用 20 µL，效率每满 +10% 少用 1 µL，+150% 起每件用 5 µL。负效率只增加耗电。
+guide_p2_iso_use,绿框标可提取原厂药，橙框标认证不全的药，青/橙框标容器与标签页。不同厂牌可混放，无需母版。每件限提一次，普通提取入库 20 µL。
+guide_p2_iso_cost,智能提取保留原认证，每件入库 20 µL 减去辐照用量，按厂牌分存。辐照每件用 20 µL，效率每满 +10% 少用 1 µL，+150% 起用 5 µL。
 guide_p2_reg_name,联网登记
 guide_p2_reg_use,将网络入侵芯片装机过夜。每晚基础耗电 10 kJ，破解推进 50 点。性能每提高 2% 多得 1 点。每满 100 点可登记整批一次，芯片数码屏显示剩余次数。
 guide_p2_buttons,「完整认证」按母版印上厂标，同厂同位素与已有联网记录可沿用，他厂同位素会按当前母版覆写。只为需辐照的药扣料，有药需联网才扣一次登记。每次提取或认证均按整批耗电，基础为 12 kJ。

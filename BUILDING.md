@@ -34,11 +34,12 @@ dotnet build ./src/MedicineCraftingbyKuon.csproj -c Release
 
 ## 3. 运行回归测试
 
-分别启动两个新的 PowerShell 7 进程。第一组检查启动、配方解锁、贴图和中英文本。第二组模拟物品、机器、认证与交易，并在进程内替换依赖 Unity 的部分服务。两组默认读取上一步的本地安装包。
+用 PowerShell 7 分别运行以下三组测试。第一组检查启动、配方解锁、贴图，以及中英俄三份语言表的键、占位符和富文本标签。第二组模拟物品、机器、认证与交易，包括倒液后的制药批次。第三组在游戏自带的 Unity Mono 中分别冷启动中文、英文和俄文环境，通过原版加载器读取包内语言表，验证各等级指南、认证机读数和买家质疑文本，并检查品质标签、标签打印机和原版买家对纯水的验货结果。三组默认读取上一步的本地安装包。
 
 ```powershell
 pwsh -NoProfile -File ./tests/StartupAndSprites.ps1
 pwsh -NoProfile -File ./tests/CertificationDisplayAndDose.ps1
+pwsh -NoProfile -File ./tests/WaterQuality.ps1
 ```
 
 要验证另一个已构建的包，可同时传入 `-GameRoot` 和 `-ModFolder`。例如，验证刚生成的工坊内容目录：
@@ -47,6 +48,7 @@ pwsh -NoProfile -File ./tests/CertificationDisplayAndDose.ps1
 $package = './src/bin/Release/MedicineCraftingbyKuon-Workshop/content'
 pwsh -NoProfile -File ./tests/StartupAndSprites.ps1 -GameRoot $env:PROBABLY_STOLEN_DIR -ModFolder $package
 pwsh -NoProfile -File ./tests/CertificationDisplayAndDose.ps1 -GameRoot $env:PROBABLY_STOLEN_DIR -ModFolder $package
+pwsh -NoProfile -File ./tests/WaterQuality.ps1 -GameRoot $env:PROBABLY_STOLEN_DIR -ModFolder $package
 ```
 
 测试通过时各项会输出 `OK` 并以状态码 0 结束。实机验证时可在游戏中打开物品指南、查看机器动画并完成一笔认证药交易。

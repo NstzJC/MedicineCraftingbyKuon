@@ -3,6 +3,8 @@ mod_name,Patent Medicine Crafting & Certification
 type_chemical,Chemical reagent
 list_sep,", "
 none,None
+volume_ml,{0} mL
+volume_ul,{0} µL
 
 # Liquids & Medicines
 liq_antibiotic,Phagimycin
@@ -84,10 +86,14 @@ cert_label_isotope,Isotope Certified
 cert_label_network,Online Registered
 cert_label_stamp,Stamp Only
 cert_label_pending,Uncertified
-cert_tip_status,Certification: {0}
+cert_tip_status,Current certification status: {0}
 cert_tip_iso_match,Isotope: {0}
 cert_tip_iso_mismatch,Isotope: {0} (Brand Mismatch)
-cert_tip_missing_stamp,Packaging: Missing Brand Stamp
+cert_label_wrong_stamp,Wrong brand stamp
+cert_label_wrong_iso,Isotope mismatch
+cert_record_isotope,matching isotope
+cert_record_network,online registration
+cert_label_missing_stamp,Missing brand stamp ({0})
 cert_tip_origin_factory,Origin: Factory Original
 cert_tip_origin_nonfactory,Origin: Non-Factory
 cert_tip_extract_none,Isotope not extractable
@@ -141,6 +147,9 @@ cert_btn_1,Isotope
 cert_btn_2,Registry
 cert_btn_3,Full Cert
 cert_btn_extract,Extract Isotope
+certifier_smart_extract,Smart Extraction
+certifier_smart_extract_tip,Keep the medicine's isotope certification when extracting. The amount collected is reduced according to machine efficiency.
+certifier_err_smart_zero,Smart Extraction yields 0 µL per unit. Raise efficiency to +10% or turn Smart Extraction off.
 certifier_mod_perf,Nightly {0} pts · Extract {1}/{2} brands
 certifier_mod_eff,Batch {0} kJ · Night {1} kJ · {2} µL/dose
 certifier_mod_qual,Certifies {0}/{1} drugs
@@ -191,9 +200,8 @@ centrifuge_mod_eff,Power {0} kJ/run
 centrifuge_mod_qual,Min size {0}
 centrifuge_avail_label,Separable: 
 centrifuge_sep_verb,separate
-centrifuge_yield_prefix,Est. 
-centrifuge_yield_suffix, yield: 
-centrifuge_upto,up to 
+centrifuge_yield,Est. {0} yield: {1}
+centrifuge_upto,up to {0}
 centrifuge_err_no_in,Insert an input bottle
 centrifuge_err_no_out,Insert an output bottle
 centrifuge_err_containers,Place two separate liquid containers
@@ -215,6 +223,10 @@ stat_eff,Eff
 stat_qual,Qual
 machine_need_quality,Need +{0}% Quality to {1} 
 motion_cfg_cat,Machine Animation
+motion_mode_always,Always
+motion_mode_on_use,On use
+motion_mode_static,Static
+motion_mode_follow,Follow Vanilla Machine Animations
 motion_cfg_label,Playback Mode
 motion_cfg_tip,Follow mode reads Vanilla Machine Animations rules (playback, modules, power check, low FPS). Defaults to Always when that mod is inactive.
 
@@ -222,6 +234,7 @@ motion_cfg_tip,Follow mode reads Vanilla Machine Animations rules (playback, mod
 guide_item_name,Patent Medicine & Certification Guide
 guide_item_desc,The Retired Chemist's handbook. Adds recipes as your Chemist rank grows, plus brand rules, certification, and machines.
 guide_book_title,Patent Medicine Guide
+guide_temp_range,{0}–{1}°C
 guide_sec_recipe,Medicine Formula
 guide_lbl_materials,Ingredients & Ratio
 guide_lbl_reaction,Reaction Conditions
@@ -268,8 +281,8 @@ guide_p1_salve,Nightingale Salve is regular medical stock—no certification nee
 guide_p2_sec,Isotopes & Online Registry
 guide_p2_print,Full cert needs matching isotope + online registry. Wrong brand: anyone catches it. Stamp only: fake-cig spotters. Missing/wrong isotope: chem analyzers.
 guide_p2_iso_name,Extract & Irradiate
-guide_p2_iso_use,Green: extractable originals. Amber: incomplete drugs. Cyan/amber: containers & tabs. Mix brands freely; 20 µL per original, once each.
-guide_p2_iso_cost,Same-brand drugs share a reservoir. Irradiation costs 20 µL/dose, -1 µL per +10% Eff. (min 5 µL at +150%). Negative Eff. only raises power.
+guide_p2_iso_use,Green: donors. Amber: incomplete certification. Cyan/amber: containers and tabs. Mix brands without a plate. Extract once per unit. Normal yield: 20 µL.
+guide_p2_iso_cost,Smart Extraction keeps certification and stores 20 µL minus the irradiation cost by brand. Cost starts at 20 µL and falls by 1 µL per +10% efficiency to 5 µL at +150%.
 guide_p2_reg_name,Online Registry
 guide_p2_reg_use,Slot an Intrusion Chip overnight: 10 kJ base power, +50 pts (+1 per +2% Perf.). Every 100 pts grants 1 batch charge shown on the chip display.
 guide_p2_buttons,Full Cert stamps the plate brand, keeps matching isotope & existing registry, and overwrites mismatched isotopes. Base 12 kJ power per batch.
