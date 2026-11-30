@@ -1607,6 +1607,20 @@ $testBuyer.clientBuyingTagList.Add('CONTRABAND')
 $testBuyer.clientFaction='FACTION_BLACK_MARKET'
 $testBuyer.clientIntent='BUY'
 Check ($testBuyer.IsClientBuyingThisItem($mine)) 'A contraband-only buyer accepts uncertified patent medicine'
+$strictContrabandBuyer = [StoreClient]::new()
+$strictContrabandBuyer.clientIntent = 'BUY'
+$strictContrabandBuyer.clientFaction = 'FACTION_BLACK_MARKET'
+$strictContrabandBuyer.clientBuyingTagList.Add('CONTRABAND')
+$strictContrabandBuyer.acceptedChemicalProductGrade = 3
+$null = $mine.EnableTag('CHEM_ITEM_TAG')
+[ChemicalHelper]::SetChemContentUL($mine,'pe_immunivax',650)
+[ChemicalHelper]::SetChemContentUL($mine,'starch',350)
+[ChemicalProductHelper]::InitChemicalProduct($mine,'pe_immunivax')
+Check (!$strictContrabandBuyer.IsClientBuyingThisItem($mine)) 'A contraband specialist still checks the actual unlicensed Immunivax and rejects its low grade'
+[ChemicalHelper]::SetChemContentUL($mine,'pe_immunivax',950)
+[ChemicalHelper]::SetChemContentUL($mine,'starch',50)
+[ChemicalProductHelper]::GradeProduct($mine)
+Check ($strictContrabandBuyer.IsClientBuyingThisItem($mine)) 'The same specialist accepts the same unlicensed item at a qualifying grade'
 $testBuyer.clientBuyingIdList.Add('large_purple_injector')
 $testBuyer.clientFaction='FACTION_UPPER_LEVEL'
 Check (!$testBuyer.IsClientBuyingThisItem($mine)) 'An upper buyer who ordered the original still refuses an uncertified dose'
@@ -1715,6 +1729,30 @@ Check ($pink.GetTagReadonly('PE_CERT_SALE').GetString() -eq 'Poor') 'An unexpose
 $pink.FindItemFeatureByID($brand.GetField('PoorFeatureId',$static).GetRawConstantValue()).SetExposed($true)
 $mod.GetType('MedicineCraftingbyKuon.CustomerExposedMedicine').GetMethod('Postfix',$static).Invoke($null,@($pink))
 Check ((CallBrand 'Status' @($pink)).ToString() -eq 'Pending' -and [ContrabandHelper]::IsContraband($pink)) 'Revealing the print restores uncertified contraband status'
+
+# Price and willingness are separate native queries. The second quote must see the stripped dose.
+$quoteHook = $mod.GetType('MedicineCraftingbyKuon.UnlicensedQuote').GetMethod('Postfix',$static)
+Patch-SaleMethod ([ItemFeature].GetMethod('GetCurrentValueMod',$inst)) @{Postfixes=$quoteHook}
+$quoteBuyer = [StoreClient]::new()
+$quoteBuyer.clientIntent = 'BUY'
+$quoteBuyer.clientFaction = 'FACTION_LOWER_LEVEL'
+$quoteBuyer.CanExposeChem = $true
+$quoteBuyer.clientBlackTagList.Add('CONTRABAND')
+$clientInstanceType.GetField('storeClient',$inst).SetValue($holder,$quoteBuyer)
+$previousClient = [PlayerStore]::Instance.currentClientInstance
+try {
+    [PlayerStore]::Instance.currentClientInstance = $holder
+    $offeredDose = Item 'PE_immunivax'
+    CallBrand 'MarkOutput' @($offeredDose)
+    CallItemAdapter 'Set' @($offeredDose,'INJECTOR_SERIAL','1234567')
+    CallBrand 'Stamp' @($offeredDose,'pastel',$false,$false)
+    $badStamp = $offeredDose.FindItemFeatureByID($brand.GetField('FeatureId',$static).GetRawConstantValue())
+    Check ($badStamp.GetCurrentValueMod() -eq 0) 'Unexposed wrong branding carries no public discount'
+    $badStamp.SetExposed($true)
+    $mod.GetType('MedicineCraftingbyKuon.CustomerExposedMedicine').GetMethod('Postfix',$static).Invoke($null,@($offeredDose))
+    $pending = $offeredDose.FindItemFeatureByID($brand.GetField('PendingFeatureId',$static).GetRawConstantValue())
+    Check ($pending.GetCurrentValueMod() -eq -25 -and $quoteBuyer.IsClientRefusingItem($offeredDose,$false)) 'After exposure the analyzer requotes the real dose while the same buyer can still refuse contraband'
+} finally { [PlayerStore]::Instance.currentClientInstance = $previousClient }
 
 # #2 Checkpoint rollback sets spriteChanged when reverting converted pills
 $spriteChangedProp=[GameItem].GetProperty('spriteChanged',$inst)

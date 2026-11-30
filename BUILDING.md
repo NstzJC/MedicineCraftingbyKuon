@@ -55,7 +55,7 @@ pwsh -NoProfile -File ./tests/WaterQuality.ps1 -GameRoot $env:PROBABLY_STOLEN_DI
 
 ### 独立规则与官方扫描验收
 
-用 .NET 10 SDK 从仓库根目录运行纯 C# 用例。测试工程直接编译 `src/Core/` 的五个源文件，只依赖 .NET 标准库。
+用 .NET 10 SDK 从仓库根目录运行纯 C# 用例。测试工程直接编译 `src/Core/` 中的源码，只依赖 .NET 标准库。
 
 ```powershell
 dotnet run --project ./tests/CoreRules/CoreRules.csproj -c Release
@@ -66,6 +66,23 @@ dotnet run --project ./tests/CoreRules/CoreRules.csproj -c Release
 `CertificationDisplayAndDose.ps1` 通过原版 `SaveItemNode.OnAfterDeserialize` 读取 2026 年 11 月 28 日旧档中的药品、认证机和芯片 Tag 样例，并用一组自定义数值比对按钮、模组悬停及实际扣费。
 
 冷启动回归包含资源晚于开局药品、同语言注册表缺项、切换语言、禁用再启用。经营测试使用真实 ModHook 和存档回执，替代 Unity 计时与货架放置服务，统计空闲帧读取次数，并检验满柜赠书、周一芯片续放、换档取消重试和损坏回执保护。
+
+### 按玩法查找代码
+
+| 要维护的功能 | 从这里开始 |
+|---|---|
+| 启用、进局、切语言、停用 | [Entry](src/Entry.cs) 列出订阅与执行顺序。[SessionItems](src/Runtime/SessionItems.cs) 在读档 Normal 暂存纯度，Late 按实物统一恢复。[StorePatches](src/Runtime/StorePatches.cs) 集中列出原版补丁目标与安装时机。 |
+| 药品身份、凭证、拆堆与用药 | [MedicineCatalog](src/Core/MedicineCatalog.cs) 定义身份和存档键。[MedicineItemAdapter](src/Medicine/MedicineItemAdapter.cs) 读取实物凭证，[BrandCertification](src/Medicine/BrandCertification.cs) 盖章、揭标并同步词条。[Medicine](src/Medicine/) 同时收纳堆叠、实物成分与自用入口。 |
+| 瓶内反应和成型 | [ReactionRules](src/Core/ReactionRules.cs) 计算反应步进，[BottleReaction](src/Chemistry/BottleReaction.cs) 读写液量与批次 Tag。[ChemistryRegistry](src/Chemistry/ChemistryRegistry.cs) 对齐原版液体与配方表。成型机接点在 [FinisherHooks](src/Chemistry/FinisherHooks.cs)。 |
+| 离心机、认证机、芯片 | [MachineRatings](src/Core/MachineRatings.cs) 计算能力、耗材和进度。两台机器的窗口分别调用 [CentrifugeAdapter](src/Machines/CentrifugeAdapter.cs) 和 [CertifierBatchAdapter](src/Machines/CertifierBatchAdapter.cs) 读取槽位、预览并执行。点击时重新读取实物，扣电失败在操作处回滚。 |
+| 顾客验货、报价与对话 | [TradeRules](src/Core/TradeRules.cs) 决定收购路径、识破与折价。[TradeAdapter](src/Trade/TradeAdapter.cs) 管理参考样品，并调用原版检查实际药品的纯度与顾客偏好。柜台揭标后按新的实物状态重新求值。 |
+| 售出药品反馈与索赔 | [AfterSaleAdapter](src/AfterSales/AfterSaleAdapter.cs) 读取成交时的缺陷和实付金额。[CertificationClaims](src/AfterSales/CertificationClaims.cs) 通过已有回执重建来访、防止重复扣款。[FeedbackHooks](src/AfterSales/FeedbackHooks.cs) 连接原版抽选、反馈与退款决策。 |
+| 化学家、博士和走私贩供货 | [SupplyRules](src/Core/SupplyRules.cs) 处理每日供货资格和未交付数量。[Supply](src/Supply/) 分管人脉、来访和各个供货方。[SupplyCounterAdapter](src/Supply/SupplyCounterAdapter.cs) 处理真实柜台和空位，[SupplySave](src/Supply/SupplySave.cs) 读写回执。 |
+| 手册、悬停、动画和高亮 | [Presentation](src/Presentation/) 包含指南、药品标题、机器读数、动画和高亮。机器自己的按钮及其状态文案和窗口放在 [Machines](src/Machines/) 中。 |
+
+原版更新时，先在对应功能的适配器核对游戏方法提供的数据和时机。认证售后的成交标记、抽选、反馈与退款五个接点按一组安装。若原版退款方法的结构改变，该组会撤销已挂接点，已有索赔回执保留，其他已安装的玩法继续运行。会话进入库存阶段时会重试缺失的组。走私贩货池使用自己的安装组。
+
+`WaterQuality.ps1` 在游戏自带的 Mono 中模拟退款接点失配与恢复，也会让一笔错厂标免疫宁交易经过成交记录、索赔来访和读档重建，验证旧决定与重建后的对话共用同一份防重回执。
 
 ### 调平衡数值
 

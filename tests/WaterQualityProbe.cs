@@ -125,9 +125,12 @@ public static class WaterQualityChecks
             Console.WriteLine(scan);
             Check(System.Xml.Linq.XDocument.Load(Path.Combine(releasePackage, "manifest.xml")).Root.Element("GameVersions")
                 .Elements("Version").Single().Value == "1.0.0", "Release manifest covers the 1.0.0 revision family");
-            var futureRules = scan.Split('\n').Where(line => line.IndexOf("from December 10, 2026", StringComparison.OrdinalIgnoreCase) >= 0);
-            Check(futureRules.All(line => line.TrimEnd().EndsWith(": none", StringComparison.OrdinalIgnoreCase)),
-                "The installed official scanner reports no December 10 findings");
+            var futureRules = scan.Split('\n').Where(line => line.IndexOf("from December 10, 2026", StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
+            if (futureRules.Length > 0)
+                Check(futureRules.All(line => line.TrimEnd().EndsWith(": none", StringComparison.OrdinalIgnoreCase)),
+                    "The official scanner's December 10 list is empty");
+            else
+                Console.WriteLine("INFO  This scanner does not report the December 10 list; check it on 100-Rev14.");
             Check(!scan.Contains("DEPRECATED") && !scan.Contains("ERROR:") &&
                 scan.Contains("declared: none") && scan.Contains("detected: none") &&
                 !scan.Contains("HARD FLAGS") && !scan.Contains("UNDECLARED") && !scan.Contains("scan error"),
@@ -509,6 +512,12 @@ public static class WaterQualityChecks
         }
     }
 
+    private static readonly List<Action> claimButtons = new List<Action>();
+    private static void RememberClaimDecision(Action __result)
+    {
+        if (__result != null) claimButtons.Add(__result);
+    }
+
     // The native claim visitor creates a display item for the dialogue in a scene.
     private static bool ClaimDisplayItem(string __0, ref GameItem __result)
     {
@@ -529,6 +538,8 @@ public static class WaterQualityChecks
         {
             scene.Patch(AccessTools.Method(typeof(DirectoryMaster), nameof(DirectoryMaster.Item), new[] { typeof(string), typeof(bool) }),
                 prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(ClaimDisplayItem)));
+            scene.Patch(AccessTools.Method(claims, "GuardDecision"),
+                postfix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(RememberClaimDecision)));
             var player = StandIn<PlayerStore>();
             player.modData = new Dictionary<string, string>();
             player.storeClientManager = new StoreClientManager();
@@ -572,12 +583,15 @@ public static class WaterQualityChecks
             string saved = player.modData[key];
             player.modData = new Dictionary<string, string> { { key, saved } };
             player.storeClientManager.chemicalFeedbackStack.Clear();
+            claimButtons.Clear();
             var restore = AccessTools.Method(claims, "Restore");
             restore.Invoke(null, null);
             restore.Invoke(null, null);
             Check(player.storeClientManager.chemicalFeedbackStack.Count == 1 && player.modData[key] == saved,
                 "Reload reconstructs the return visit exactly once from the existing receipt");
+            Check(claimButtons.Count > 0, "The restored native dialogue binds its decision callbacks to the saved refund");
             firstDecision();
+            foreach (var decide in claimButtons) decide();
             firstDecision();
             restore.Invoke(null, null);
             Check(paid == 4 && !player.modData.ContainsKey(key), "The seven-credit sale refunds four credits once across reload and repeated decisions");
@@ -585,6 +599,7 @@ public static class WaterQualityChecks
         finally
         {
             AccessTools.Method(afterSale, "EndFeedback").Invoke(null, null);
+            claimButtons.Clear();
             scene.UnpatchAll(scene.Id);
             shopField.SetValue(null, previousShop);
             playerField.SetValue(null, previousPlayer);
