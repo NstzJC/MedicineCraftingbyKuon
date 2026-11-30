@@ -497,7 +497,7 @@ try {
     $shape = [GridShapeBuilder]::new().SetDataFill(1,2).Build()
     $null = $gift.SetShape($shape)
     [GameItem].GetField('<modifiedShape>k__BackingField',$inst).SetValue($gift,$shape)
-    $choose = $mod.GetType('MedicineCraftingbyKuon.Progress').GetMethod('SelectGiftSlot',$static)
+    $choose = $mod.GetType('MedicineCraftingbyKuon.SupplyCounterAdapter').GetMethod('SelectGiftSlot',$static)
     $native = $bag.TryFindOneValidInventorySlot($gift)
     Check ($null -ne $native -and [object]::ReferenceEquals($native,$choose.Invoke($null,@($bag,$gift,$native)))) 'A valid native direct placement is retained'
     $suggestion = [SlotMarker]::new()
@@ -738,7 +738,7 @@ foreach ($stack in $stacks) { CallBrand 'Stamp' @($stack,'pastel',$true,$false) 
 Check ((IsotopeCost 3) -eq 0) 'Network-only upgrade does not consume isotope'
 $guideFile = Join-Path $ModFolder 'Books/certification_guide.json'
 $guide = [ModHelper]::ParsePaperBook((Get-Content -LiteralPath $guideFile -Raw -Encoding UTF8))
-$guideId = $mod.GetType('MedicineCraftingbyKuon.PharmaGuide').GetField('ItemId',$static).GetRawConstantValue()
+$guideId = $mod.GetType('MedicineCraftingbyKuon.MedicineCatalog').GetField('GuideItem',$static).GetRawConstantValue()
 Check ($guide.item.id -ceq $guideId -and $guide.item.name -ceq '专利药制作及认证指南' -and $guide.item.value -eq 50 -and
     ($guide.pages.name -join '|') -ceq '专利药与厂牌|同位素与联网登记|分离、成型与认证') 'The guide has the replacement price and three reference pages'
 $buttons = @($guide.chrome | Where-Object IsButton)

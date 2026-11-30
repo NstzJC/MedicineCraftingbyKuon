@@ -33,6 +33,7 @@ namespace MedicineCraftingbyKuon
 
     internal static class MedicineCatalog
     {
+        internal const string ModId = "MedicineCraftingbyKuon", GuideBook = "certification_guide", GuideItem = ModId + "_" + GuideBook;
         internal const string LoosePill = "unlicensed_phagimycin_pill", LicensedPill = "phagimycin_pill",
             Pink = "pink_injector", Black = "black_injector", Salve = "salve",
             Immunivax = "PE_immunivax", NativeImmunivax = "large_purple_injector";

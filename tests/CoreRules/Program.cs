@@ -17,6 +17,7 @@ internal static class Program
     private static void Main()
     {
         TradeMatrix();
+        Supply();
         MachineLimits();
         Chemistry();
         Console.WriteLine($"OK  {checks} independent core assertions");
@@ -87,6 +88,18 @@ internal static class Program
             var sample = new DrugSnapshot("PE_immunivax", true, true, null, null, null);
             Check(TradeRules.Evaluate(sample, buyer, trade, offered: false, contraband: true).Route == PurchaseRoute.Vanilla, "Sample recursion guard");
         }
+    }
+
+    private static void Supply()
+    {
+        var black = MedicineCatalog.Black;
+        var plate = MedicineCatalog.PastelPlate;
+        Check(SupplyRules.Remaining(new[] { plate, black, black, black }, new[] { black, "old_receipt", black })
+            .SequenceEqual(new[] { plate, black }), "Receipts remove each supplied unit once and tolerate retired item IDs");
+        Check(SupplyRules.OfferMondayChip(8, 1) && !SupplyRules.OfferMondayChip(8, 8) && !SupplyRules.OfferMondayChip(9, 8),
+            "Monday chip follows the day and placement receipt");
+        Check(!SupplyRules.PlateUnlocked(plate, 3) && SupplyRules.PlateUnlocked(plate, 4) &&
+            SupplyRules.PlateUnlocked(MedicineCatalog.CarmichealPlate, 2), "Both plates follow their chemist tiers");
     }
 
     private static void MachineLimits()

@@ -35,8 +35,8 @@ Check (![PlayerStore]::HasInstance) 'Enabling the mod does not create a store'
 foreach ($name in 'OnModItemDirectoryInit','OnModAssetsLoaded','OnGameLoadedInit','OnDifficultyApplied','OnNewGameStarted','OnPaperOpened') {
     Check ($null -ne (Hook $name)) "Subscribed to $name"
 }
-Check ((Hook 'OnPlaceInventorInventoryItemEarly').Method.Name -ceq 'DoctorMachineStock' -and
-    (Hook 'OnPlaceInventorInventoryItemLate').Method.Name -ceq 'DoctorStock') 'Both machines get early stock slots and supplies use the late hook'
+Check ((Hook 'OnPlaceInventorInventoryItemEarly').Method.Name -ceq 'PlaceMachines' -and
+    (Hook 'OnPlaceInventorInventoryItemLate').Method.Name -ceq 'PlaceStock') 'Both machines get early stock slots and supplies use the late hook'
 $onLoad = Hook 'OnGameLoadedInit'
 $onLoad.Invoke()
 Check (![PlayerStore]::HasInstance) 'Upgrade registration waits for a store'
@@ -58,8 +58,11 @@ Check ($manifest.Mod.ID -ceq $id -and $manifest.Mod.Assemblies.Assembly -ceq "$i
     $mod.GetName().Name -ceq $id) 'Manifest, entry, namespace and DLL use the same ID'
 $store.modData = [System.Collections.Generic.Dictionary[string,string]]::new()
 $progress = $mod.GetType("$id.Progress", $true)
-$read = $progress.GetMethod('Read', $static)
-$save = $progress.GetMethod('Save', $static)
+$saves = $mod.GetType("$id.SupplySave", $true)
+$upgrades = $mod.GetType("$id.ChemistUpgrades", $true)
+$counterAdapter = $mod.GetType("$id.SupplyCounterAdapter", $true)
+$read = $saves.GetMethod('Read', $static)
+$save = $saves.GetMethod('Save', $static)
 $state = $read.Invoke($null, $null)
 Check ($store.modData.Count -eq 0 -and $null -ne $state) 'An empty slot starts without writing progress'
 $state.CertifierSale.Day = 7
@@ -80,20 +83,20 @@ Check ($read.Invoke($null,$null).CertificationGuideDelivered -and $store.modData
 $store.networkUpgrade['RETIRED_CHEMIST'] = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([NetworkUpgrade])
 $store.networkUpgrade['RETIRED_CHEMIST'].state = 2
 $store.networkUpgrade[$ids[0]].state = 2
-$unlock = $progress.GetMethod('IsRecipeUnlocked', $static)
+$unlock = $upgrades.GetMethod('IsRecipeUnlocked', $static)
 Check ($unlock.Invoke($null,@('pink_injector')) -and $unlock.Invoke($null,@('unlicensed_phagimycin_pill')) -and !$unlock.Invoke($null,@('PE_immunivax'))) 'Tier II unlocks its recipes without requiring an item'
 $store.networkUpgrade[$ids[1]].state = 2
 Check ($unlock.Invoke($null,@('salve')) -and $unlock.Invoke($null,@('PE_immunivax')) -and !$unlock.Invoke($null,@('black_injector'))) 'Tier III unlocks salve and Immunivax'
 $store.networkUpgrade[$ids[2]].state = 2
 Check ($unlock.Invoke($null,@('black_injector')) -and $unlock.Invoke($null,@('PE_immunivax'))) 'Tier IV retains earlier recipes and adds Synaprest'
-$tierNumber = $progress.GetProperty('Tier',$static)
+$tierNumber = $upgrades.GetProperty('Tier',$static)
 $store.networkUpgrade[$ids[0]].state = 0
 Check ($tierNumber.GetValue($null) -eq 1) 'A save with levels III and IV but no level II only grants level I'
 $store.networkUpgrade[$ids[0]].state = 2
 $store.networkUpgrade['RETIRED_CHEMIST'].state = 0
 Check ($tierNumber.GetValue($null) -eq 0) 'Extra upgrades require the native chemist referral'
 $store.networkUpgrade['RETIRED_CHEMIST'].state = 2
-$visits = $progress.GetProperty('VisitCount',$static)
+$visits = $counterAdapter.GetProperty('VisitCount',$static)
 Check ($visits.GetValue($null) -eq 0) 'Old stores without a client tracker begin at visit zero'
 $manager = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([StoreClientManager])
 $manager.permanentClientTracker = [Collections.Generic.Dictionary[string,int]]::new()
@@ -140,8 +143,8 @@ $chemistVisit = [Activator]::CreateInstance($mod.GetType("$id.Progress+Visit"),$
 $beginStock = $progress.GetMethod('BeginStock',$static)
 $fillCounter = $progress.GetMethod('FillChemistCounter',$static)
 $snapshot = $read.Invoke($null,$null)
-$snapshot.StockDay = $progress.GetProperty('Day',$static).GetValue($null)
-$snapshot.StockVisit = $progress.GetProperty('VisitCount',$static).GetValue($null)
+$snapshot.StockDay = $counterAdapter.GetProperty('Day',$static).GetValue($null)
+$snapshot.StockVisit = $counterAdapter.GetProperty('VisitCount',$static).GetValue($null)
 $snapshot.StockTier = 4
 $snapshot.StockDone = $true
 $save.Invoke($null,@($snapshot))
@@ -253,7 +256,7 @@ function New-TestItem([string]$identifier) {
     [GameItemElement].GetField('validateLock',$inst).SetValue($item,$true)
     return $item
 }
-$stockGuide = $guideType.GetMethod('ShouldStock',$static)
+$stockGuide = $counterAdapter.GetMethod('ShouldStockGuide',$static)
 $empty = [Collections.Generic.List[GameItem]]::new()
 $one = [Collections.Generic.List[GameItem]]::new()
 $one.Add((New-TestItem $guide.item.id))

@@ -1,0 +1,94 @@
+using System.Collections.Generic;
+using System.Linq;
+using static MedicineCraftingbyKuon.SupplyCounterAdapter;
+using static MedicineCraftingbyKuon.SupplySave;
+using static MedicineCraftingbyKuon.SupplyRetry;
+
+namespace MedicineCraftingbyKuon
+{
+    internal static class DoctorStock
+    {
+        internal static bool AtDoctor => Active && PlayerStore.Instance.playerLocation == PlayerStore.PlayerLocation.INVENTOR;
+
+        internal static void PlaceMachines(List<GameItem> playerItems)
+        {
+            if (!AtDoctor) return;
+            SupplyReceipt state = Read();
+            if (state != null) StockMachines(state, playerItems);
+        }
+
+        internal static void Arrived(string location)
+        {
+            if (location == AfterhourLocation.DR_JACKSON) ResumeDoctorStock();
+        }
+
+        internal static void PlaceStock(List<GameItem> playerItems)
+        {
+            if (!AtDoctor || EmporiumEntry.Instance?.frontInvinvElement == null) return;
+            var state = Read();
+            if (state == null) return;
+            DoctorGuidePending = state.CertificationGuideDelivered &&
+                ShouldStockGuide(ChemistUpgrades.Tier, playerItems ?? OwnedItems(), EmporiumEntry.Instance.frontInvinvElement.childItems);
+            RestockDoctor(state);
+        }
+
+        private static void ResumeDoctorStock()
+        {
+            if (!AtDoctor || EmporiumEntry.Instance?.frontInvinvElement == null) return;
+            var state = Read();
+            if (state != null) RestockDoctor(state);
+        }
+
+        private static void StockMachines(SupplyReceipt state, List<GameItem> playerItems)
+        {
+            var counter = EmporiumEntry.Instance?.frontInvinvElement;
+            if (counter == null) return;
+            int day = Day;
+            HashSet<string> owned = null;
+            bool Stock(DoctorMachineOffer offer, string id, int width, int height, int seed)
+            {
+                bool newDay = offer.Day != day;
+                if (newDay)
+                {
+                    owned ??= new HashSet<string>(OwnedItems().Concat(playerItems ?? Enumerable.Empty<GameItem>())
+                        .Where(i => i != null).Select(i => i.identifier));
+                    offer.Prepare(day, owned.Contains(id), PlayerStore.Instance.saveSlotId, seed);
+                }
+                bool placed = TryPlaceMachine(offer, counter, id, width, height, out bool blocked);
+                if (blocked) RetryWhenSpaceOpens(ResumeDoctorStock);
+                return placed || newDay;
+            }
+            bool changed = Stock(state.CentrifugeSale ??= new DoctorMachineOffer(), Centrifuge.Id, 4, 3, 0x435446);
+            changed |= Stock(state.CertifierSale ??= new DoctorMachineOffer(), CertificateMachine.ItemId, 3, 3, 0x434552);
+            if (changed) Save(state);
+        }
+
+        private static void RestockDoctor(SupplyReceipt state)
+        {
+            bool guidePending = DoctorGuidePending;
+            CancelRetry();
+            StockMachines(state, null);
+            var counter = EmporiumEntry.Instance.frontInvinvElement;
+            if (guidePending && ShouldStockGuide(ChemistUpgrades.Tier, OwnedItems(), counter.childItems))
+            {
+                TryOfferItem(MedicineCatalog.GuideItem, out DoctorGuidePending);
+                if (DoctorGuidePending) RetryWhenSpaceOpens(ResumeDoctorStock);
+            }
+            if (!SupplyRules.OfferMondayChip(Day, state.ChipOfferedDay)) return;
+            if (!HasCounterSpace(counter, CertificationSupplies.ChipCells, CertificationSupplies.ChipCells))
+            {
+                RetryWhenSpaceOpens(ResumeDoctorStock);
+                return;
+            }
+            var chip = CertificationSupplies.CreateChip();
+            GeneralHelper.SetItemOwned(chip, false);
+            if (PlayerStore.Instance.TryAddDirectSellingItemToTable(chip))
+            {
+                state.ChipOfferedDay = Day;
+                Save(state);
+            }
+            else if (chip.parentInventory == null) chip.Destroy();
+        }
+
+    }
+}

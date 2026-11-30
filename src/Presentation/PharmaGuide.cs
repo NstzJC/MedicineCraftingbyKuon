@@ -5,14 +5,8 @@ namespace MedicineCraftingbyKuon
 {
     internal static class PharmaGuide
     {
-        private const string BookId = "certification_guide";
-        internal const string ItemId = Entry.Id + "_" + BookId;
+        private const string BookId = MedicineCatalog.GuideBook;
         private const string Template = "medicine_recipe";
-        internal static bool HasGuide(IEnumerable<GameItem> items) => items.Any(item => item?.identifier == ItemId);
-
-        internal static bool ShouldStock(int tier, IEnumerable<GameItem> owned, IEnumerable<GameItem> counter) =>
-            tier >= 2 && !HasGuide(owned) && !HasGuide(counter);
-
         internal static void Opened(string fullId, PaperUI ui)
         {
             if (fullId == Entry.Id + ":" + BookId) Refresh(ui);
@@ -24,7 +18,7 @@ namespace MedicineCraftingbyKuon
         {
             if (ui?.Data == null) return;
             var source = ui.Data;
-            var edition = Edition(source, Progress.Tier);
+            var edition = Edition(source, ChemistUpgrades.Tier);
             if (edition == source) return;
 
             // Keep the current topic when an open copy gains pages at a new tier.
