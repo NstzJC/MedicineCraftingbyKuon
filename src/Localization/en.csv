@@ -12,9 +12,6 @@ liq_salve,Nightingale Salve
 liq_immunivax,Immunivax Base
 liq_synaprest,Synaprest
 liq_oxymo,Oxymo
-liq_antibiotic_precursor,Pharma Precursor
-liq_fanta,Analgesic Base
-liq_nomore,Oxymor Base
 liq_unknown,Unknown
 
 drug_phagimycin_short,Phagimycin
@@ -26,27 +23,7 @@ item_immunivax_desc,Temporarily suppresses Sentinel Collapse Syndrome. Usable at
 immunivax_self_batch,Self-Crafted
 
 # Legacy Supplies & Notes (Old Save Compatibility)
-supply_reducing_name,Reducing Agent Refill
-supply_reducing_desc,General chemical reaction reagent.
-supply_caffeine_name,Caffeine Solution
-supply_stabilizer_name,Stabilizer Solution
-supply_fanta_name,Fanta Solution
-supply_fat_name,Medical Lipids
-supply_bottle_desc,{1} mL of {0}, ready for synthesis.
-raw_bottle_desc,Purity depends on actual contents; fillers allowed, finisher samples proportionally.
-archived_note_title,Chemist's Old Formula Note
-archived_note_body,Recipes have been moved into the Patent Medicine & Certification Guide.
-archived_note_author,Chemist
 
-tooltip_raw_summary,{0} mL mixture with {1} mL active {2} ({3}%).
-tooltip_raw_immunivax_use,Used to craft Immunivax and Synaprest.
-tooltip_raw_forming_note,Finisher samples proportionally per dose; 0% active still produces a fake dose.
-tooltip_precursor_antibiotic,Filter residue and dry to press Unlicensed Phagimycin Pills. Certify with a master plate.
-tooltip_supply_caffeine,Contains {0} mL Caffeine for Immunivax and vanilla formulas.
-tooltip_supply_reducing,Contains {0} mL Reducing Agent for vanilla formulas and Fanta synthesis.
-tooltip_supply_stabilizer,{1} mL of {0} for vanilla formulas.
-tooltip_supply_fanta,Contains {0} mL Fanta for Synaprest synthesis.
-tooltip_supply_fat,Contains {0} mL Fat.
 
 # Network Upgrades & Progression
 channel_chemist,Chemist

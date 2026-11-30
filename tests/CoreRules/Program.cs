@@ -93,7 +93,7 @@ internal static class Program
     {
         var gates = new Dictionary<Drug, DrugTuning>();
         foreach (var pair in new[] { (Drug.Phagimycin, 0), (Drug.Oxymo, 50), (Drug.Immunivax, 100), (Drug.Synaprest, 200) })
-            gates[pair.Item1] = new DrugTuning(0, 0, 0, 0, 0, pair.Item2, 0);
+            gates[pair.Item1] = new DrugTuning(0, 0, pair.Item2, 0);
         var balance = new BalanceTuning(default, trade, new CertifierTuning(12, 10, 50, 20, 20, 10, 150),
             new CentrifugeTuning(20000, 200, 200, 2, 12), null, gates, null,
             new Dictionary<string, int> { ["carmicheal"] = 100, ["pastel"] = 240 });

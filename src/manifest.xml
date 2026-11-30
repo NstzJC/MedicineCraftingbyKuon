@@ -6,5 +6,6 @@
   <ModVersion>2026.11.29.2</ModVersion>
   <Description>扩展原版制药玩法，可自制免疫宁、塞纳普斯等专利药并经认证合规出售。 / Expands medicine crafting with Immunivax, Synaprest, Centrifuge, and corporate brand certification. / Производите Иммунивакс, Синапрест и другие лекарства, сертифицируйте партии и продавайте их покупателям.</Description>
   <Assemblies><Assembly>MedicineCraftingbyKuon.dll</Assembly></Assemblies>
+  <GameVersions><Version>1.0.0</Version></GameVersions>
   <Capabilities />
 </Mod>

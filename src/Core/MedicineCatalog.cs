@@ -9,18 +9,17 @@ namespace MedicineCraftingbyKuon
     internal readonly struct MedicineIdentity
     {
         internal readonly Drug Drug;
-        internal readonly string Id, ReferenceId, Ingredient, Company, Factory;
+        internal readonly string Id, ReferenceId, Ingredient, Company;
         internal readonly int Tier, PendingLevel;
 
         internal MedicineIdentity(Drug drug, string id, string ingredient, int tier, string company = null,
-            string referenceId = null, string factory = null, int pendingLevel = 2)
+            string referenceId = null, int pendingLevel = 2)
         {
             Drug = drug;
             Id = id;
             Ingredient = ingredient;
             ReferenceId = referenceId ?? id;
             Company = company;
-            Factory = factory;
             Tier = tier;
             PendingLevel = company == null ? 0 : pendingLevel;
         }
@@ -42,17 +41,6 @@ namespace MedicineCraftingbyKuon
         internal const string Chip = "PE_network_registration_chip";
         internal const string Certifier = "PE_pharma_certifier_2026_11_07";
         internal const string Centrifuge = "PE_centrifuge";
-        internal const string RawImmunivax = "PE_raw_pe_immunivax";
-        internal const string ReducingBottle = "PE_reducing_agent";
-        internal const string CaffeineBottle = "PE_caffeine_solution";
-        internal const string StabilizerBottle = "PE_stabilizer_solution";
-        internal const string FantaBottle = "PE_fanta_solution";
-        internal const string FatBottle = "PE_fat_solution";
-        internal const string RawPrefix = "PE_raw_";
-        internal const string BookII = "PE_book_2";
-        internal const string BookIII = "PE_book_3";
-        internal const string BookIV = "PE_book_4";
-        internal const string OxymoFormula = "PE_oxymo_formula";
         internal const string UpgradeII = "PE_RETIRED_CHEMIST_II";
         internal const string UpgradeIII = "PE_RETIRED_CHEMIST_III";
         internal const string UpgradeIV = "PE_RETIRED_CHEMIST_IV";
@@ -68,14 +56,15 @@ namespace MedicineCraftingbyKuon
 
         // The finisher's registration order is independent of the order in the handbook.
         internal static readonly IReadOnlyList<MedicineIdentity> Recipes = Array.AsReadOnly(new[] {
-            new MedicineIdentity(Drug.Phagimycin, LoosePill, Liquids.Antibiotic, 2, Carmicheal, factory: "UnlicensedPhagimycinPill"),
-            new MedicineIdentity(Drug.Phagimycin, LicensedPill, Liquids.Antibiotic, 3, Carmicheal, factory: "PhagimycinPill"),
-            new MedicineIdentity(Drug.Salve, Salve, Liquids.Salve, 3, factory: "HealingSalve"),
-            new MedicineIdentity(Drug.Synaprest, Black, Liquids.Synaprest, 4, Pastel, factory: "SynaprestInjector", pendingLevel: 3),
+            new MedicineIdentity(Drug.Phagimycin, LoosePill, Liquids.Antibiotic, 2, Carmicheal),
+            new MedicineIdentity(Drug.Salve, Salve, Liquids.Salve, 3),
+            new MedicineIdentity(Drug.Synaprest, Black, Liquids.Synaprest, 4, Pastel, pendingLevel: 3),
             new MedicineIdentity(Drug.Oxymo, Pink, Liquids.Oxymo, 2, Carmicheal),
             new MedicineIdentity(Drug.Immunivax, Immunivax, Liquids.Immunivax, 3, Carmicheal, NativeImmunivax)
         });
+        internal static readonly MedicineIdentity LicensedMedicine = new MedicineIdentity(Drug.Phagimycin, LicensedPill, Liquids.Antibiotic, 3, Carmicheal);
         private static readonly Dictionary<string, MedicineIdentity> items = Recipes.Concat(new[] {
+            LicensedMedicine,
             new MedicineIdentity(Drug.Immunivax, NativeImmunivax, Liquids.Immunivax, 3, Carmicheal)
         }).ToDictionary(item => item.Id, StringComparer.Ordinal);
 

@@ -12,9 +12,6 @@ liq_salve,Сестринская мазь
 liq_immunivax,Основа Иммунивакса
 liq_synaprest,Синапрест
 liq_oxymo,Оксимор
-liq_antibiotic_precursor,Фармацевтический прекурсор
-liq_fanta,Фента
-liq_nomore,Оксинет
 liq_unknown,Неизвестное вещество
 
 drug_phagimycin_short,Фагимицин
@@ -26,27 +23,7 @@ item_immunivax_desc,Временно снимает симптомы синдр�
 immunivax_self_batch,Самодельная партия
 
 # Припасы и записки из старых сохранений
-supply_reducing_name,Флакон восстановителя
-supply_reducing_desc,Реагент для химических реакций.
-supply_caffeine_name,Раствор кофеина
-supply_stabilizer_name,Раствор стабилизатора
-supply_fanta_name,Раствор фенты
-supply_fat_name,Медицинские липиды
-supply_bottle_desc,{0}, {1} мл. Можно сразу использовать для синтеза.
-raw_bottle_desc,Чистота зависит от состава смеси. Наполнители допустимы: доля каждого вещества в дозе та же, что и во флаконе.
-archived_note_title,Старые рецепты химика
-archived_note_body,Теперь рецепты собраны в справочнике по производству и сертификации лекарств.
-archived_note_author,Химик
 
-tooltip_raw_summary,Объём смеси: {0} мл. Действующее вещество: {2}, {1} мл ({3}%).
-tooltip_raw_immunivax_use,Подходит для изготовления Иммунивакса и Синапреста.
-tooltip_raw_forming_note,Состав дозы повторяет состав смеси. Из смеси без действующего вещества тоже получится доза, но поддельная.
-tooltip_precursor_antibiotic,Отфильтруйте осадок и выпарите жидкость. Спрессуйте таблетки самодельного фагимицина. Для сертификации нужна фирменная матрица.
-tooltip_supply_caffeine,{0} мл кофеина для Иммунивакса и других рецептов.
-tooltip_supply_reducing,{0} мл восстановителя для обычных рецептов и синтеза фенты.
-tooltip_supply_stabilizer,{0}, {1} мл. Подходит для обычных рецептов.
-tooltip_supply_fanta,{0} мл фенты для синтеза Синапреста.
-tooltip_supply_fat,{0} мл жира.
 
 # Связи и рецепты
 channel_chemist,Химик

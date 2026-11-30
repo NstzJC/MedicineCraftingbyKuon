@@ -156,7 +156,7 @@ public static class WaterQualityChecks
         var register = (Action<ModItemDirectory>)AccessTools.Field(typeof(ModHook), "OnModItemDirectoryInit").GetValue(null);
         register(directory);
         register(directory);
-        Check(factories.ContainsKey("PE_immunivax") && factories.ContainsKey("PE_raw_pe_immunivax"), "Directory registers drug factories before starting a game");
+        Check(factories.ContainsKey("PE_immunivax") && !factories.ContainsKey("PE_raw_pe_immunivax") && !factories.ContainsKey("PE_book_2"), "Directory registers drug factories before starting a game");
         if (language == "en") { Ready = true; SelectLanguage(language); }
         Check(recipeLookups == 0 && liquidLookups == 0, "Menu, asset, directory and menu-language callbacks leave both game tables cold");
         Check(harmony.GetPatchedMethods().Select(m => m.DeclaringType).OrderBy(t => t.Name)
@@ -182,7 +182,7 @@ public static class WaterQualityChecks
         Check(harmony.GetPatchedMethods().Count() == (Ready ? 42 : 39), "Difficulty installs gameplay before initial items or decoding");
         var balance = AccessTools.Field(mod.GetType(ModId + ".Settings"), "Current").GetValue(null);
         var prices = AccessTools.Field(balance.GetType(), "Prices").GetValue(balance);
-        Check((int)AccessTools.Field(prices.GetType(), "CaffeinePrice").GetValue(prices) == 71,
+        Check((int)AccessTools.Field(prices.GetType(), "CentrifugePrice").GetValue(prices) == 71,
             "Difficulty uses the configured balance even when the package asset event is late");
         Check(Harmony.GetPatchInfo(AccessTools.Method(typeof(MedsItemDirectory), "Injector")).Owners.Contains(Owner) &&
             Harmony.GetPatchInfo(AccessTools.Method(typeof(ChemFinisherRecipe), "CanOutput")).Owners.Contains(Owner) &&
@@ -377,9 +377,8 @@ public static class WaterQualityChecks
             var legacyRecipe = catalog.Invoke(null, new object[] { "PE_immunivax" });
             var speed = AccessTools.Property(legacyRecipe.GetType(), "Reaction").GetValue(legacyRecipe, null);
             Check(Dose() == 4200 && (int)AccessTools.Field(speed.GetType(), "PercentPerTick").GetValue(speed) == 8 &&
-                (int)AccessTools.Property(legacyRecipe.GetType(), "RawPrice").GetValue(legacyRecipe, null) == 350 &&
                 ((IReadOnlyList<int>)AccessTools.Field(legacy.GetType(), "UpgradeCosts").GetValue(legacy))[1] == 1750,
-                "Revision 18 preserves custom dose, reaction speed, raw price and upgrade cost");
+                "Revision 18 preserves custom dose, reaction speed and upgrade cost");
             Reload("{\"Certifier\":{\"EfficiencyStep\":0},\"Drugs\":{\"Immunivax\":{\"DoseUL\":7000}}}");
             Check(Dose() == 4000, "Invalid division step rejects entire configuration");
             Reload("{\"Drugs\":{\"Immunivax\":{\"DoseUL\":7000}},\"Certifier\":{\"IrradiationUL\":29,\"ExtractionUL\":31},\"Trade\":{\"AnalyzerPricePercent\":83},\"Reactions\":{\"Oxymo\":{\"FastTemperature\":57,\"FastPercent\":17},\"Phagimycin\":{\"CatalystPermille\":135}}}");

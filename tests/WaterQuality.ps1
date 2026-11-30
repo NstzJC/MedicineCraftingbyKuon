@@ -29,7 +29,7 @@ try {
     $legacy.UpgradeCosts[1] = 1750
     $legacy | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $dir 'Balance.Revision18.json')
     $balance = Get-Content -LiteralPath (Join-Path $package 'Balance.json') -Raw | ConvertFrom-Json -AsHashtable
-    $balance['Prices']['CaffeinePrice'] = 71
+    $balance['Prices']['CentrifugePrice'] = 71
     $balance | ConvertTo-Json -Depth 16 | Set-Content -LiteralPath (Join-Path $dir 'Balance.json')
     Copy-Item -LiteralPath (Join-Path $package 'Localization') -Destination $dir -Recurse
     Copy-Item -LiteralPath (Join-Path $package 'Books/certification_guide.json') -Destination $dir

@@ -30,20 +30,11 @@ namespace MedicineCraftingbyKuon
 
     internal readonly struct PricesTuning
     {
-        internal readonly int CaffeinePrice, StabilizerPrice, FantaPrice, FatPrice, ReducingAgentPrice,
-            ReducingAgentVolumeUL, SupplyVolumeUL, CertificateMachinePrice, CentrifugePrice, ChipPrice,
+        internal readonly int CertificateMachinePrice, CentrifugePrice, ChipPrice,
             CarmichealPlatePrice, PastelPlatePrice, LicensedPillValue;
-        internal PricesTuning(int caffeinePrice, int stabilizerPrice, int fantaPrice, int fatPrice,
-            int reducingAgentPrice, int reducingAgentVolumeUL, int supplyVolumeUL, int certificateMachinePrice,
+        internal PricesTuning(int certificateMachinePrice,
             int centrifugePrice, int chipPrice, int carmichealPlatePrice, int pastelPlatePrice, int licensedPillValue)
         {
-            CaffeinePrice = caffeinePrice;
-            StabilizerPrice = stabilizerPrice;
-            FantaPrice = fantaPrice;
-            FatPrice = fatPrice;
-            ReducingAgentPrice = reducingAgentPrice;
-            ReducingAgentVolumeUL = reducingAgentVolumeUL;
-            SupplyVolumeUL = supplyVolumeUL;
             CertificateMachinePrice = certificateMachinePrice;
             CentrifugePrice = centrifugePrice;
             ChipPrice = chipPrice;
@@ -96,15 +87,12 @@ namespace MedicineCraftingbyKuon
 
     internal readonly struct DrugTuning
     {
-        internal readonly int DoseUL, RawVolumeUL, RawPrice, RawContraband, Value, CertificationQuality;
+        internal readonly int DoseUL, Value, CertificationQuality;
         internal readonly double MinimumPurity;
-        internal DrugTuning(int doseUL, int rawVolumeUL, int rawPrice, int rawContraband, int value,
+        internal DrugTuning(int doseUL, int value,
             int certificationQuality, double minimumPurity)
         {
             DoseUL = doseUL;
-            RawVolumeUL = rawVolumeUL;
-            RawPrice = rawPrice;
-            RawContraband = rawContraband;
             Value = value;
             CertificationQuality = certificationQuality;
             MinimumPurity = minimumPurity;

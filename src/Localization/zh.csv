@@ -12,9 +12,6 @@ liq_salve,南丁格尔软膏
 liq_immunivax,伊缪宁维克
 liq_synaprest,塞纳普斯
 liq_oxymo,奥克西莫
-liq_antibiotic_precursor,医药原料
-liq_fanta,镇痛原液
-liq_nomore,奥克莫吸原液
 liq_unknown,未知成分
 
 drug_phagimycin_short,噬菌霉素片
@@ -26,27 +23,7 @@ item_immunivax_desc,暂时抑制哨兵崩溃综合征的症状。真实纯度达
 immunivax_self_batch,自制批次
 
 # 历史补给瓶与旧笔记（旧存档兼容）
-supply_reducing_name,还原剂补充瓶
-supply_reducing_desc,化学反应通用试剂。
-supply_caffeine_name,咖啡因原液
-supply_stabilizer_name,稳定剂原液
-supply_fanta_name,镇痛原液
-supply_fat_name,医用油脂
-supply_bottle_desc,{1}毫升{0}，可直接配用。
-raw_bottle_desc,浓度与杂质以瓶内实际成分为准；可混入填料，成型按总混液占比取样。
-archived_note_title,化学家的旧配方笔记
-archived_note_body,配方已收录于《专利药制作及认证指南》。
-archived_note_author,化学家
 
-tooltip_raw_summary,{0}毫升混液，含{1}毫升{2}有效成分（{3}%）。
-tooltip_raw_immunivax_use,可用于制作免疫宁和塞纳普斯。
-tooltip_raw_forming_note,成型按每份总混液取样；活性成分仅决定纯度和药效，0%也可做假药。
-tooltip_precursor_antibiotic,滤去残渣，蒸干后可压成无证噬菌霉素片。要做正规药片，再用母版认证。
-tooltip_supply_caffeine,内含 {0} mL 咖啡因，可用于免疫宁和原版配方。
-tooltip_supply_reducing,内含 {0} mL 还原剂，可用于奥克莫吸等原版配方，也可制备塞纳普斯所需的芬太。
-tooltip_supply_stabilizer,{0}{1}毫升，可用于原版配方。
-tooltip_supply_fanta,内含{0}毫升芬太，可用于配制塞纳普斯。
-tooltip_supply_fat,内含{0}毫升脂肪。
 
 # 人脉与进度
 channel_chemist,化学家

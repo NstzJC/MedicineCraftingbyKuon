@@ -9,9 +9,8 @@ namespace MedicineCraftingbyKuon
     // Defaults used when Newtonsoft populated a Revision 18 recipe with omitted numeric fields.
     internal sealed class Revision18Recipe
     {
-        public int ReagentDivisor = 1, RawVolume = 20000, PrecursorVolume = 20000, WaterVolume = 5000;
         public double MinTemperature = 40, MaxTemperature = 200;
-        public int YieldPercent = 100, ReactionPerSecond = 1000;
+        public int ReactionPerSecond = 1000;
     }
 
     // The embedded and editable documents are compiled/copied from the same source file.
@@ -63,9 +62,7 @@ namespace MedicineCraftingbyKuon
             converted["Drugs"] = drugs;
             converted["Reactions"] = reactions;
             Copy(old, converted, "UpgradeCosts");
-            foreach (var key in new[] { "ReducingAgentPrice", "CaffeinePrice", "StabilizerPrice",
-                "FantaPrice", "FatPrice", "CertificateMachinePrice" }) Copy(old, prices, key);
-            Copy(old, prices, "ReducingAgentVolume", "ReducingAgentVolumeUL");
+            Copy(old, prices, "CertificateMachinePrice");
             foreach (var source in (JArray)old["Recipes"] ?? new JArray())
             {
                 if (!MedicineCatalog.TryGetItem((string)source["Id"], out var item) ||
@@ -73,9 +70,6 @@ namespace MedicineCraftingbyKuon
                 var drug = new JObject();
                 drugs[item.Drug.ToString()] = drug;
                 Copy(source, drug, "Volume", "DoseUL");
-                Copy(source, drug, "RawVolume", "RawVolumeUL");
-                Copy(source, drug, "RawPrice");
-                Copy(source, drug, "Contraband", "RawContraband");
                 if (item.Drug == Drug.Immunivax) Copy(source, drug, "Value");
                 var reaction = new JObject();
                 if (item.Drug == Drug.Phagimycin || item.Drug == Drug.Immunivax || item.Drug == Drug.Salve)
@@ -119,9 +113,7 @@ namespace MedicineCraftingbyKuon
         {
             var p = root["Prices"];
             int Price(string key) => Number(p[key], 1);
-            var prices = new PricesTuning(Price("CaffeinePrice"), Price("StabilizerPrice"), Price("FantaPrice"), Price("FatPrice"),
-                Price("ReducingAgentPrice"), Number(p["ReducingAgentVolumeUL"], 100, 250000), Number(p["SupplyVolumeUL"], 1, 250000),
-                Price("CertificateMachinePrice"), Price("CentrifugePrice"), Price("ChipPrice"), Price("CarmichealPlatePrice"),
+            var prices = new PricesTuning(Price("CertificateMachinePrice"), Price("CentrifugePrice"), Price("ChipPrice"), Price("CarmichealPlatePrice"),
                 Price("PastelPlatePrice"), Price("LicensedPillValue"));
             var t = root["Trade"];
             var trade = new TradeTuning(Number(t["PendingPricePercent"], 0, 100), Number(t["AnalyzerPricePercent"], 0, 100),
@@ -143,8 +135,7 @@ namespace MedicineCraftingbyKuon
             foreach (var item in MedicineCatalog.Guide)
             {
                 var d = root["Drugs"][item.Drug.ToString()];
-                drugs.Add(item.Drug, new DrugTuning(Number(d["DoseUL"], 100, 50000), Number(d["RawVolumeUL"], 100, 250000),
-                    Number(d["RawPrice"], item.Drug == Drug.Oxymo ? 0 : 1), Number(d["RawContraband"] ?? 0, 0, 3), Number(d["Value"] ?? 0, item.Drug == Drug.Immunivax ? 1 : 0),
+                drugs.Add(item.Drug, new DrugTuning(Number(d["DoseUL"], 100, 50000), Number(d["Value"] ?? 0, item.Drug == Drug.Immunivax ? 1 : 0),
                     Number(d["CertificationQuality"] ?? 0), Real(d["MinimumPurity"] ?? 0, 0, 100)));
                 if (item.Drug == Drug.Synaprest) { reactions.Add(item.Drug, default); continue; }
                 var r = root["Reactions"][item.Drug.ToString()];
@@ -174,9 +165,6 @@ namespace MedicineCraftingbyKuon
         public int Tier => Item.Tier;
         public int Volume => Numbers.DoseUL;
         internal bool Original => Id != MedicineCatalog.Immunivax;
-        internal int RawPrice => Numbers.RawPrice;
-        internal int RawVolume => Numbers.RawVolumeUL;
-        internal int Contraband => Numbers.RawContraband;
         internal int Value => Numbers.Value;
         internal string Name => Id switch {
             MedicineCatalog.LoosePill => "无证噬菌霉素片", MedicineCatalog.LicensedPill => "正规药认证",

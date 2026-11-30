@@ -1513,7 +1513,7 @@ try {
             pink_injector { $mod.GetType('MedicineCraftingbyKuon.Oxymo').GetMethod('Postfix',$static).Invoke($null,@($sample,$id)) }
             default {
                 $method=[MedsItemDirectory].GetMethod($factories[$id],$inst)
-                $mod.GetType('MedicineCraftingbyKuon.NativeDrugFactories').GetMethod('Postfix',$static).Invoke($null,@($method,$sample))
+                $mod.GetType('MedicineCraftingbyKuon.NativeDrugFactories').GetMethod('Postfix',$static).Invoke($null,@($sample))
             }
         }
         Check (![ChemicalProductHelper]::HasChemicalPurity($sample) -and !$sample.IsTag('NARCOTIC') -and $null -eq $sample.onLoaded) "$id reference factory hooks skip the mod's added chemistry and classifications"
@@ -1719,12 +1719,12 @@ Check ($modeFor.Invoke($vms,@($simCert)) -ceq '静态贴图') 'Broken certifier 
 $blackMethod=[MedsItemDirectory].GetMethod('SynaprestInjector',$inst)
 $nativeFactoryClass=$mod.GetType('MedicineCraftingbyKuon.NativeDrugFactories').GetMethod('Postfix',$static)
 $freshBlack=Item 'black_injector'
-$nativeFactoryClass.Invoke($null,@($blackMethod,$freshBlack))
+$nativeFactoryClass.Invoke($null,@($freshBlack))
 Check (!$freshBlack.IsGameItemType('NARCOTIC') -and !$freshBlack.IsTag('NARCOTIC')) 'Native black injector factory no longer adds NARCOTIC'
 $decoding.SetValue($null,$true)
 try {
     $decodingPill=Item 'phagimycin_pill'
-    $nativeFactoryClass.Invoke($null,@([MedsItemDirectory].GetMethod('PhagimycinPill',$inst),$decodingPill))
+    $nativeFactoryClass.Invoke($null,@($decodingPill))
     Check ($decodingPill.IsTag('CHEM_ITEM_TAG') -and ![ChemicalProductHelper]::HasChemicalPurity($decodingPill)) 'NativeDrugFactories skips composition fill while SaveManager.IsDecoding is true'
 } finally { $decoding.SetValue($null,$false) }
 $legacyBlack=Item 'black_injector'

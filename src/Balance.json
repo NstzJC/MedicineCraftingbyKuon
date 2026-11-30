@@ -1,12 +1,11 @@
 {
   "Prices": {
-    "CaffeinePrice": 60,
-    "StabilizerPrice": 80,
-    "FantaPrice": 100,
-    "FatPrice": 40,
-    "ReducingAgentPrice": 10,
-    "ReducingAgentVolumeUL": 20000,
-    "SupplyVolumeUL": 20000,
+
+
+
+
+
+
     "CertificateMachinePrice": 300,
     "CentrifugePrice": 400,
     "ChipPrice": 3000,
@@ -48,33 +47,28 @@
   "Drugs": {
     "Phagimycin": {
       "DoseUL": 1000,
-      "RawVolumeUL": 16000,
-      "RawPrice": 40,
+
       "CertificationQuality": 0
     },
     "Oxymo": {
       "DoseUL": 4000,
-      "RawVolumeUL": 20000,
-      "RawPrice": 0,
+
       "CertificationQuality": 50
     },
     "Salve": {
       "DoseUL": 5000,
-      "RawVolumeUL": 16000,
       "RawPrice": 82
     },
     "Immunivax": {
       "DoseUL": 4000,
-      "RawVolumeUL": 13000,
-      "RawPrice": 300,
+
       "Value": 160,
       "CertificationQuality": 100,
       "MinimumPurity": 60
     },
     "Synaprest": {
       "DoseUL": 4000,
-      "RawVolumeUL": 4000,
-      "RawPrice": 200,
+
       "CertificationQuality": 200,
       "MinimumPurity": 30
     }

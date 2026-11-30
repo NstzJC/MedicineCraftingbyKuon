@@ -118,11 +118,9 @@ try {
 
 $recipeType = $mod.GetType("$id.Revision18Recipe")
 $defaults = [Newtonsoft.Json.JsonConvert]::DeserializeObject('{}',$recipeType)
-Check ($defaults.ReagentDivisor -eq 1 -and $defaults.RawVolume -eq 20000 -and $defaults.PrecursorVolume -eq 20000 -and
-    $defaults.WaterVolume -eq 5000 -and $defaults.MinTemperature -eq 40 -and $defaults.MaxTemperature -eq 200 -and
-    $defaults.YieldPercent -eq 100 -and $defaults.ReactionPerSecond -eq 1000) 'Missing legacy recipe fields retain all eight nonzero initializer defaults'
-$custom = [Newtonsoft.Json.JsonConvert]::DeserializeObject('{"RawVolume":750,"WaterVolume":0,"MinTemperature":-5}',$recipeType)
-Check ($custom.RawVolume -eq 750 -and $custom.WaterVolume -eq 0 -and $custom.MinTemperature -eq -5 -and $custom.YieldPercent -eq 100) 'Explicit legacy field values, including zero, survive recipe deserialization'
+Check ($defaults.MinTemperature -eq 40 -and $defaults.MaxTemperature -eq 200 -and $defaults.ReactionPerSecond -eq 1000) 'Missing effective Revision 18 reaction parameters retain their defaults'
+$custom = [Newtonsoft.Json.JsonConvert]::DeserializeObject('{"RawVolume":750,"MinTemperature":-5}',$recipeType)
+Check ($custom.MinTemperature -eq -5 -and $custom.ReactionPerSecond -eq 1000) 'Removed bottle fields do not affect supported legacy reaction settings'
 $chemistStock = $progress.GetField('ChemistStock',$static).GetValue($null)
 $shouldStockItem = $progress.GetMethod('ShouldStockItem',$static)
 Check ($chemistStock -cnotcontains 'PE_raw_pe_immunivax' -and !$shouldStockItem.Invoke($null,@('PE_raw_pe_immunivax',4))) 'New visits and pending tier IV orders both exclude bottled Immunivax'

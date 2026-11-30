@@ -45,7 +45,9 @@ namespace MedicineCraftingbyKuon
 		}
 
 		internal static readonly RecipeSpec[] All = MedicineCatalog.Recipes.Select(item => new RecipeSpec(item)).ToArray();
-		private static readonly Dictionary<string, RecipeSpec> byId = All.ToDictionary(r => r.Id);
+		private static readonly Dictionary<string, RecipeSpec> byId = All.Concat(new[] {
+			new RecipeSpec(MedicineCatalog.LicensedMedicine)
+		}).ToDictionary(r => r.Id);
 		internal static RecipeSpec Find(string id) => id != null && byId.TryGetValue(id, out var recipe) ? recipe : null;
 
 		internal static void InstallChemistry()
@@ -181,85 +183,11 @@ namespace MedicineCraftingbyKuon
 			};
 		}
 
-		private static string LiquidName(string id)
-		{
-			if (id == "pe_antibiotic_precursor")
-			{
-				return L.T("liq_antibiotic_precursor", "医药原料");
-			}
-			if (id == "fanta")
-			{
-				return L.T("liq_fanta", "镇痛原液");
-			}
-			if (id == "nomore")
-			{
-				return L.T("liq_nomore", "奥克莫吸原液");
-			}
-			RecipeSpec recipeSpec = All.FirstOrDefault((RecipeSpec r) => r.Ingredient == id);
-			object obj;
-			if (recipeSpec == null)
-			{
-				obj = Liquid.GetLiquidFromId(id)?.displayName;
-				if (obj == null)
-				{
-					return id;
-				}
-			}
-			else
-			{
-				obj = IngredientName(recipeSpec);
-			}
-			return (string)obj;
-		}
-
-		internal static string RawItemId(RecipeSpec r)
-		{
-			return MedicineCatalog.RawPrefix + r.Ingredient;
-		}
-
 		internal static void Register(ModItemDirectory directory)
 		{
 			if (!directory.Has(CertificationSupplies.ChipId)) directory.Add(CertificationSupplies.ChipId, CertificationSupplies.CreateChip);
 			if (!directory.Has(Centrifuge.Id)) directory.Add(Centrifuge.Id,Centrifuge.Create);
-			foreach (RecipeSpec item in All.Where((RecipeSpec x) => !x.Original))
-			{
-				RecipeSpec spec = item;
-				if (!directory.Has(spec.Id))
-				{
-					directory.Add(spec.Id, () => Immunivax.Create(Find(spec.Id)));
-				}
-			}
-			foreach (RecipeSpec item3 in from x in All
-				where x.RawPrice > 0
-				group x by x.Ingredient into g
-				select g.First())
-			{
-				RecipeSpec spec3 = item3;
-				if (!directory.Has(RawItemId(spec3)))
-				{
-					directory.Add(RawItemId(spec3), () => RawBottle(Find(spec3.Id)));
-				}
-			}
-			if (!directory.Has(MedicineCatalog.ReducingBottle))
-			{
-				directory.Add(MedicineCatalog.ReducingBottle, ReducingBottle);
-			}
-			if (!directory.Has(MedicineCatalog.CaffeineBottle))
-			{
-				directory.Add(MedicineCatalog.CaffeineBottle, () => SupplyBottle("caffeine", L.T("supply_caffeine_name", "咖啡因原液"), Settings.Current.Prices.CaffeinePrice));
-			}
-			if (!directory.Has(MedicineCatalog.StabilizerBottle))
-			{
-				directory.Add(MedicineCatalog.StabilizerBottle, () => SupplyBottle("stabilizing_agent", L.T("supply_stabilizer_name", "稳定剂原液"), Settings.Current.Prices.StabilizerPrice));
-			}
-			if (!directory.Has(MedicineCatalog.FantaBottle))
-			{
-				directory.Add(MedicineCatalog.FantaBottle, () => SupplyBottle("fanta", L.T("supply_fanta_name", "镇痛原液"), Settings.Current.Prices.FantaPrice, 3));
-			}
-			if (!directory.Has(MedicineCatalog.FatBottle))
-			{
-				directory.Add(MedicineCatalog.FatBottle, () => SupplyBottle("fat", L.T("supply_fat_name", "医用油脂"), Settings.Current.Prices.FatPrice));
-			}
+			if (!directory.Has(Immunivax.ItemId)) directory.Add(Immunivax.ItemId, () => Immunivax.Create(Find(Immunivax.ItemId)));
 			if (!directory.Has(MedicineCatalog.CarmichealPlate))
 			{
 				directory.Add(MedicineCatalog.CarmichealPlate, PharmaCertificate.CreateDocument);
@@ -270,12 +198,7 @@ namespace MedicineCraftingbyKuon
 			{
 				directory.Add(MedicineCatalog.Certifier, CertificateMachine.Create);
 			}
-			// Existing handnotes keep their saved text. New games use the native paper item.
-			foreach (string noteId in new[] { MedicineCatalog.BookII, MedicineCatalog.BookIII, MedicineCatalog.BookIV, MedicineCatalog.OxymoFormula })
-			{
-				if (!directory.Has(noteId))
-					directory.Add(noteId, () => ArchivedNote(noteId));
-			}
+
 		}
 
 		internal static void InitializeComposition(GameItem item, RecipeSpec r)
@@ -337,139 +260,6 @@ namespace MedicineCraftingbyKuon
 			item.ModifyTag("ACTIVATE_INGREDIENT_TAG", tag => tag.Enable().SetString(recipe.Ingredient));
 		}
 
-		private static GameItem ReducingBottle()
-		{
-			GameItem gameItem = DirectoryMaster.Item("mini_bottle");
-			ChemicalHelper.RemoveAllLiquid(gameItem);
-			WaterHelper.AddLiquid(gameItem, "reducing_agent", Settings.Current.Prices.ReducingAgentVolumeUL);
-			gameItem.name = L.T("supply_reducing_name", "还原剂补充瓶");
-			gameItem.shortDescription = L.T("supply_reducing_desc", "化学反应通用试剂。");
-			gameItem.unitValue = Settings.Current.Prices.ReducingAgentPrice;
-			gameItem.SetGameItemType("CHEMICAL");
-			WaterFeatureHelper.OnLiquidChanged(gameItem, exposeFeature: true);
-			ModHelper.SetSource(gameItem, Entry.Id, Entry.DisplayName);
-			return gameItem;
-		}
-
-		private static GameItem SupplyBottle(string ingredient, string name, int price, int contraband = 0)
-		{
-			GameItem gameItem = DirectoryMaster.Item("mini_bottle");
-			ChemicalHelper.RemoveAllLiquid(gameItem);
-			WaterHelper.AddLiquid(gameItem, ingredient, Settings.Current.Prices.SupplyVolumeUL);
-			gameItem.name = name;
-			gameItem.shortDescription = L.T("supply_bottle_desc", "{1}毫升{0}，可直接配用。", LiquidName(ingredient), (Settings.Current.Prices.SupplyVolumeUL / 1000m).ToString("g", L.NumberCulture));
-			gameItem.unitValue = price;
-			gameItem.SetGameItemType("CHEMICAL");
-			if (contraband > 0)
-			{
-				ContrabandHelper.InitContrabandItem(gameItem, contraband);
-			}
-			WaterFeatureHelper.OnLiquidChanged(gameItem, exposeFeature: true);
-			ModHelper.SetSource(gameItem, Entry.Id, Entry.DisplayName);
-			return gameItem;
-		}
-
-		private static GameItem RawBottle(RecipeSpec r)
-		{
-			// An external mod can invoke this registered factory before difficulty is applied.
-			EnsureChemistry();
-			GameItem gameItem = DirectoryMaster.Item("mini_bottle");
-			ChemicalHelper.RemoveAllLiquid(gameItem);
-			if (r.Id == MedicineCatalog.Immunivax)
-			{
-				int waterVolume = r.RawVolume / 13;
-				ChemFinisherRecipe.SetCompositionByPurity(gameItem, 72, 87, r.RawVolume - waterVolume, r.Ingredient);
-				WaterHelper.AddLiquid(gameItem, "water", waterVolume);
-				gameItem.mayStackItemFunc = (GameItem _, GameItem __) => false;
-			}
-			else
-			{
-				WaterHelper.AddLiquid(gameItem, r.Ingredient, r.RawVolume);
-			}
-			gameItem.name = IngredientName(r);
-			if (r.Ingredient == Liquids.Salve)
-			{
-				gameItem.onLoaded += loaded =>
-				{
-					if (loaded.name == "药膏原液") loaded.name = IngredientName(r);
-				};
-			}
-			gameItem.shortDescription = L.T("raw_bottle_desc", "浓度与杂质以瓶内实际成分为准；可混入填料，成型按总混液占比取样。");
-			gameItem.unitValue = r.RawPrice;
-			gameItem.SetGameItemType("CHEMICAL");
-			if (r.Contraband > 0)
-			{
-				ContrabandHelper.InitContrabandItem(gameItem, r.Contraband);
-			}
-			WaterFeatureHelper.OnLiquidChanged(gameItem, exposeFeature: true);
-			if (r.Id == MedicineCatalog.Immunivax)
-			{
-				gameItem.unitValue = r.RawPrice;
-			}
-			ModHelper.SetSource(gameItem, Entry.Id, Entry.DisplayName);
-			return gameItem;
-		}
-
-		private static GameItem ArchivedNote(string id)
-		{
-			string title = L.T("archived_note_title", "化学家的旧配方笔记");
-			var note = PreBuiltItemHelper.CreateHandnote(L.T("archived_note_body", "配方已收录于《专利药制作及认证指南》。"), title, L.T("archived_note_author", "化学家"));
-			note.identifier = id;
-			note.name = title;
-			note.unitValue = 0;
-			note.EnableTag("IMPORTANT_TAG");
-			ModHelper.SetSource(note, Entry.Id, Entry.DisplayName);
-			return note;
-		}
-
-		internal static bool SupplyTooltip(RichTextBuilder builder, GameItem item)
-		{
-			if (item == null)
-			{
-				return false;
-			}
-			RecipeSpec recipeSpec = All.FirstOrDefault((RecipeSpec r) => r.RawPrice > 0 && RawItemId(r) == item.identifier);
-			if (recipeSpec != null)
-			{
-				int totalVolume = WaterHelper.GetTotalVolume(item);
-				int num = item.GetTagReadonly(Liquid.GetCurrentPartFromId(recipeSpec.Ingredient)).GetInt();
-				builder.AddLine(L.T("tooltip_raw_summary", "{0}毫升混液，含{1}毫升{2}有效成分（{3}%）。",
-					((double)totalVolume / 1000.0).ToString("0.###", L.NumberCulture),
-					((double)num / 1000.0).ToString("0.###", L.NumberCulture),
-					IngredientName(recipeSpec),
-					((totalVolume > 0) ? ((double)num * 100.0 / (double)totalVolume) : 0.0).ToString("0.##", L.NumberCulture)));
-				if (recipeSpec.Id == Immunivax.ItemId) builder.AddLine(L.T("tooltip_raw_immunivax_use", "可用于制作免疫宁和塞纳普斯。"), color: RenderHandler.ColorPalette.VeryLightCyan);
-				builder.AddLine(L.T("tooltip_raw_forming_note", "成型按每份总混液取样；活性成分仅决定纯度和药效，0%也可做假药。"));
-				return true;
-			}
-			string text;
-			switch (item.identifier)
-			{
-			case "PE_bottle_pe_antibiotic_precursor":
-				text = L.T("tooltip_precursor_antibiotic", "滤去残渣，蒸干后可压成无证噬菌霉素片。要做正规药片，再用母版认证。");
-				break;
-			case MedicineCatalog.CaffeineBottle:
-				text = L.T("tooltip_supply_caffeine", "内含 {0} mL 咖啡因，可用于免疫宁和原版配方。", (Settings.Current.Prices.SupplyVolumeUL / 1000m).ToString("g", L.NumberCulture));
-				break;
-			case MedicineCatalog.ReducingBottle:
-				text = L.T("tooltip_supply_reducing", "内含 {0} mL 还原剂，可用于奥克莫吸等原版配方，也可制备塞纳普斯所需的芬太。", (Settings.Current.Prices.ReducingAgentVolumeUL / 1000m).ToString("g", L.NumberCulture));
-				break;
-			case MedicineCatalog.StabilizerBottle:
-				text = L.T("tooltip_supply_stabilizer", "{0}{1}毫升，可用于原版配方。", LiquidName("stabilizing_agent"), (Settings.Current.Prices.SupplyVolumeUL / 1000m).ToString("g", L.NumberCulture));
-				break;
-			case MedicineCatalog.FantaBottle:
-				text = L.T("tooltip_supply_fanta", "内含{0}毫升芬太，可用于配制塞纳普斯。", (Settings.Current.Prices.SupplyVolumeUL / 1000m).ToString("g", L.NumberCulture));
-				break;
-			case MedicineCatalog.FatBottle:
-				text = L.T("tooltip_supply_fat", "内含{0}毫升脂肪。", (Settings.Current.Prices.SupplyVolumeUL / 1000m).ToString("g", L.NumberCulture));
-				break;
-			default:
-				return false;
-			}
-			builder.AddLine(text, color: RenderHandler.ColorPalette.VeryLightCyan);
-			return true;
-		}
-
 		internal static string Roman(int tier)
 		{
 			return tier switch
@@ -483,19 +273,19 @@ namespace MedicineCraftingbyKuon
 	}
 	internal static class NativeDrugFactories
 	{
-		private static readonly Dictionary<string, string> ids = MedicineCatalog.Recipes
-			.Where(item => item.Factory != null).ToDictionary(item => item.Factory, item => item.Id);
-
 		internal static IEnumerable<MethodBase> TargetMethods()
 		{
-			return ids.Keys.Select(name => AccessTools.Method(typeof(MedsItemDirectory), name));
+			yield return AccessTools.Method(typeof(MedsItemDirectory), "UnlicensedPhagimycinPill");
+			yield return AccessTools.Method(typeof(MedsItemDirectory), "PhagimycinPill");
+			yield return AccessTools.Method(typeof(MedsItemDirectory), "HealingSalve");
+			yield return AccessTools.Method(typeof(MedsItemDirectory), "SynaprestInjector");
 		}
 
-		private static void Postfix(MethodBase __originalMethod, GameItem __result)
+		private static void Postfix(GameItem __result)
 		{
 			if (Entry.Enabled && !MedicineBuyer.CreatingReference && __result != null)
 			{
-				RecipeSpec recipeSpec = Catalog.Find(ids[__originalMethod.Name]);
+				RecipeSpec recipeSpec = Catalog.Find(__result.identifier);
 				Catalog.InitializeComposition(__result, recipeSpec);
 			}
 		}
@@ -824,7 +614,6 @@ namespace MedicineCraftingbyKuon
 			SynaprestPurity.Tooltip(builder, item);
 			if (item?.identifier == CertificationSupplies.ChipId) CertificationSupplies.AddChipTooltip(builder, item);
 			if (item?.identifier == CertificateMachine.ItemId) CertificateMachine.AddTrayTooltip(builder, item);
-			if (item != null) Catalog.SupplyTooltip(builder, item);
 		}
 
 		public static bool IsRecipeUnlocked(string itemId)
@@ -888,8 +677,6 @@ namespace MedicineCraftingbyKuon
 		internal const string NativeItemId = MedicineCatalog.NativeImmunivax;
 
 		internal const string Ingredient = Liquids.Immunivax;
-
-		internal const string SupplyId = MedicineCatalog.RawImmunivax;
 
 		private static double MinimumPurity => Settings.Current.Drugs[Drug.Immunivax].MinimumPurity;
 
@@ -1568,7 +1355,6 @@ namespace MedicineCraftingbyKuon
 		internal static bool IsRecipeUnlocked(string id)
 		{
 			if (id == MedicineCatalog.LicensedPill) return false;
-			if (id == "pink_alt_injector") return true;
 			var recipe = Catalog.Find(id);
 			return recipe == null || Tier >= recipe.Tier;
 		}
