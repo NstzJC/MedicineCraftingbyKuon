@@ -125,7 +125,10 @@ public static class WaterQualityChecks
             Console.WriteLine(scan);
             Check(System.Xml.Linq.XDocument.Load(Path.Combine(releasePackage, "manifest.xml")).Root.Element("GameVersions")
                 .Elements("Version").Single().Value == "1.0.0", "Release manifest covers the 1.0.0 revision family");
-            Check(!scan.Contains("DEPRECATED") && !scan.Contains("ERROR:") && !scan.Contains("(from December 10, 2026)") &&
+            var futureRules = scan.Split('\n').Where(line => line.IndexOf("from December 10, 2026", StringComparison.OrdinalIgnoreCase) >= 0);
+            Check(futureRules.All(line => line.TrimEnd().EndsWith(": none", StringComparison.OrdinalIgnoreCase)),
+                "The installed official scanner reports no December 10 findings");
+            Check(!scan.Contains("DEPRECATED") && !scan.Contains("ERROR:") &&
                 scan.Contains("declared: none") && scan.Contains("detected: none") &&
                 !scan.Contains("HARD FLAGS") && !scan.Contains("UNDECLARED") && !scan.Contains("scan error"),
                 "Official mod-scan accepts the Release package");
@@ -195,9 +198,8 @@ public static class WaterQualityChecks
         {
             var native = NewItem("large_purple_injector");
             native.uniqueId = 713;
-            native.ModifyTag("CHEMICAL_PRODUCT_PURITY_TAG", tag => tag.Enable().SetDouble(70), true);
-            AccessTools.Method(mod.GetType(ModId + ".Immunivax"), "EnsureNativeComposition").Invoke(null, new object[] { native });
-            Check(ChemicalHelper.GetTotalVolume(native) == 4000 && Liquid.LiquidDict.ContainsKey("pe_immunivax") &&
+            AccessTools.Method(mod.GetType(ModId + ".Immunivax"), "Postfix").Invoke(null, new object[] { native });
+            Check(ChemicalHelper.GetTotalVolume(native) == 4000 && ChemicalProductHelper.GetPurity(native) == 60 && Liquid.LiquidDict.ContainsKey("pe_immunivax") &&
                 ChemFinisherRecipe.GetRecipeById("PE_immunivax") == null, "Starting dose gets numeric chemistry before asset recipes");
         }
         var tickType = mod.GetType(ModId + ".ExpansionTick", true);
@@ -207,7 +209,7 @@ public static class WaterQualityChecks
         var newGame = (Action<string>)AccessTools.Field(typeof(ModHook), "OnNewGameStarted").GetValue(null);
         Action startGame = delegate { newGame("probe"); };
         (language == "zh" ? loaded : startGame)();
-        Check(harmony.GetPatchedMethods().Count() == (Ready ? 50 : 47), "Shop inventory installs eight presentation and interaction targets");
+        Check(harmony.GetPatchedMethods().Count() == (Ready ? 49 : 46), "Shop inventory installs seven presentation and interaction targets");
         tick();
         Check(earlyGradeLookups == 0, "Loading waits for Unity localization");
         if (language != Locale)
@@ -225,7 +227,7 @@ public static class WaterQualityChecks
             loadAssets();
         }
         else SelectLanguage(language);
-        Check(harmony.GetPatchedMethods().Count() == 50, "All targets installed when the saved locale and inventory are ready");
+        Check(harmony.GetPatchedMethods().Count() == 49, "All targets installed when the saved locale and inventory are ready");
         CheckFinisherNames(stockRecipes, package);
         var ownedRow = ChemFinisherRecipe.GetRecipeById("PE_immunivax");
         var lostLiquid = Liquid.LiquidDict["pe_salve"];
@@ -244,7 +246,7 @@ public static class WaterQualityChecks
         difficulty.Invoke(null, new object[] { "normal" });
         (language == "zh" ? startGame : loaded)();
         tick();
-        Check(harmony.GetPatchedMethods().Count() == 50 && harmony.GetPatchedMethods().All(target => {
+        Check(harmony.GetPatchedMethods().Count() == 49 && harmony.GetPatchedMethods().All(target => {
             var patches = Harmony.GetPatchInfo(target);
             return patches.Prefixes.Concat(patches.Postfixes).Concat(patches.Transpilers).Concat(patches.Finalizers)
                 .Where(p => p.owner == Owner).GroupBy(p => p.PatchMethod).All(g => g.Count() == 1);
@@ -265,7 +267,12 @@ public static class WaterQualityChecks
         CheckAfterLoad(mod, translations);
         CheckGuideAndReadout(mod, translations);
         CheckBalanceFiles(mod);
-        if (language == "zh") CheckTrayExpansion(mod, headless);
+        if (language == "zh")
+        {
+            CheckTrayExpansion(mod, headless);
+            CheckStockEvents(mod, tick);
+            CheckMotionWakeup(mod, tick);
+        }
         string nextLanguage = language == "ru" ? "en" : "ru";
         SelectLanguage(nextLanguage);
         CheckFinisherNames(stockRecipes, package);
@@ -281,6 +288,18 @@ public static class WaterQualityChecks
         SelectLanguage("ru");
         Check(manifest.Name == "专利药制作与认证" && otherMod.Manifest.Name == "Other MOD",
             "Disabling restores the packaged title and later language changes leave it intact");
+        // Mirror the loader removing this Harmony owner after the disable hook.
+        harmony.UnpatchAll(Owner);
+        harmony.PatchAll(mod);
+        entry.OnEnable();
+        WantedLocale = Locale;
+        ((Action<LoadedMod>)AccessTools.Field(typeof(ModHook), "OnModAssetsLoaded").GetValue(null))(package);
+        difficulty.Invoke(null, new object[] { "normal" });
+        ((Action)AccessTools.Field(typeof(ModHook), "OnGameLoadedLate").GetValue(null))();
+        Check(harmony.GetPatchedMethods().Count() == 49 && Liquid.Liquids.Count(l => l.identifier == "pe_immunivax") == 1 &&
+            ChemFinisherRecipe.chemFinisherRecipes.Count(r => r.identifier == "PE_immunivax") == 1,
+            "A fresh enable restores a single registration after removing this owner's resources and hooks");
+        entry.OnDisable();
         return 0;
     }
 
@@ -425,6 +444,195 @@ public static class WaterQualityChecks
         if (value is UnityEngine.Object)
             AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(value, new IntPtr(1));
         return value;
+    }
+
+    private static void CheckMotionWakeup(Assembly mod, Action frame)
+    {
+        var motion = mod.GetType(ModId + ".MachineMotion");
+        var settingField = AccessTools.Field(motion, "setting");
+        var oldSetting = settingField.GetValue(null);
+        var setting = StandIn<ConfigEntry<string>>();
+        settingField.SetValue(null, setting);
+        var changeMode = AccessTools.Method(typeof(ConfigEntry<string>), "ApplyValue");
+        AccessTools.Method(motion, "WatchConfig").Invoke(null, null);
+        var machine = NewItem("PE_centrifuge");
+        AccessTools.Field(typeof(GameItemElement), "<handler>k__BackingField").SetValue(machine, StandIn<TreeNodeRender>());
+        try
+        {
+            AccessTools.Method(motion, "Track").Invoke(null, new object[] { machine });
+            bool Awake() => (bool)AccessTools.Property(motion, "NeedsUpdate").GetValue(null, null);
+            Check(Awake(), "Creating a live machine registers its animation view");
+            void Select(string mode) { changeMode.Invoke(setting, new object[] { mode }); frame(); }
+            Select("静态贴图");
+            Check(!Awake(), "A tracked static machine puts the visual driver to sleep");
+            Select("常态播放");
+            Check(Awake(), "Changing the stored mode wakes a continuously animated machine");
+            Select("成功操作时播放");
+            Check(!Awake(), "On-use mode sleeps between operations");
+            AccessTools.Method(motion, "Play").Invoke(null, new object[] { machine });
+            Check(Awake(), "An operation wakes animation without validating inventory slots");
+            Select("跟随原版机器运行动画");
+            Check(Awake(), "Follow mode without the companion mod keeps its continuous playback fallback");
+        }
+        finally
+        {
+            AccessTools.Method(motion, "Clear").Invoke(null, null);
+            settingField.SetValue(null, oldSetting);
+        }
+    }
+
+    private static int progressReads, scheduled, chipsPlaced;
+    private static Action pendingDelivery;
+    private static GameGridInventory freeGiftInventory;
+    private static int guidesPlaced;
+    private static bool MakeGuide(string __0, ref GameItem __result)
+    {
+        if (__0 != ModId + "_certification_guide") return true;
+        __result = NewItem(__0);
+        AccessTools.Field(typeof(GameItemElement), "<handler>k__BackingField").SetValue(__result, StandIn<TreeNodeRender>());
+        return false;
+    }
+    private static bool GiftSlot(GameGridInventory __instance, GameItem __0, ref SlotMarker __result)
+    {
+        if (__0.identifier != ModId + "_certification_guide") return true;
+        __result = __instance == freeGiftInventory ? new SlotMarker { inventory = __instance, item = __0, numTransfer = 1 } : null;
+        return false;
+    }
+    private static bool AcceptGuide(SlotMarker __instance, ref int __result)
+    {
+        if (__instance.item?.identifier != ModId + "_certification_guide") return true;
+        AccessTools.Property(typeof(GameItem), "parentInventory").SetValue(__instance.item, __instance.inventory, null);
+        guidesPlaced++;
+        __result = 1;
+        return false;
+    }
+    private static void ReadProgress(string __1) { if (__1 == "chemist_progress_2026_11_06") progressReads++; }
+    private static bool CaptureDelay(float __1, Action __2, ref UnityEngine.Coroutine __result)
+    {
+        if (__1 != 0.5f) throw new Exception("Unexpected stock retry interval");
+        scheduled++;
+        pendingDelivery = __2;
+        __result = StandIn<UnityEngine.Coroutine>();
+        GC.SuppressFinalize(__result);
+        return false;
+    }
+    private static bool MakeChip(ref GameItem __result) { __result = NewItem("PE_network_registration_chip"); return false; }
+    private static bool PlaceChip(GameItem __0, ref bool __result)
+    {
+        if (__0.identifier != "PE_network_registration_chip") throw new Exception("Unexpected doctor stock");
+        chipsPlaced++;
+        __result = true;
+        return false;
+    }
+
+    private static void CheckStockEvents(Assembly mod, Action frame)
+    {
+        var hooks = new Harmony("test.stock.scene");
+        var shopField = AccessTools.Field(typeof(EmporiumEntry), "<Instance>k__BackingField");
+        var dayField = AccessTools.Field(typeof(StoreStation), "instance");
+        var playerField = AccessTools.Field(typeof(PlayerStore), "instance");
+        var previousShop = shopField.GetValue(null);
+        var previousDay = dayField.GetValue(null);
+        var previousPlayer = playerField.GetValue(null);
+        try
+        {
+            void Before(MethodBase target, string handler) => hooks.Patch(target, prefix: new HarmonyMethod(typeof(WaterQualityChecks), handler));
+            Before(AccessTools.Method(typeof(ModHelper), "GetModData"), "ReadProgress");
+            Before(AccessTools.Method(typeof(ModHelper), "Delay"), "CaptureDelay");
+            Before(typeof(DirectoryMaster).GetMethods().Single(m => m.Name == "Create" && m.GetGenericArguments().Length == 1)
+                .MakeGenericMethod(typeof(GameItem)), "MakeGuide");
+            Before(AccessTools.Method(typeof(GameGridInventory), "TryFindOneValidInventorySlot", new[] { typeof(GameItem), typeof(bool) }), "GiftSlot");
+            Before(AccessTools.Method(typeof(SlotMarker), "TryAcceptOnce"), "AcceptGuide");
+            Before(AccessTools.Method(typeof(ModHelper), "StopCoroutine"), "SkipRendering");
+            Before(AccessTools.Method(mod.GetType(ModId + ".CertificationSupplies"), "CreateChip"), "MakeChip");
+            Before(typeof(PlayerStore).GetMethods().Single(m => m.Name == "TryAddDirectSellingItemToTable" && m.GetParameters()[0].ParameterType == typeof(GameItem)), "PlaceChip");
+
+            var player = StandIn<PlayerStore>();
+            player.modData = new Dictionary<string,string>();
+            playerField.SetValue(null, player);
+            var day = StandIn<StoreStation>();
+            day.dayCounter = 1;
+            dayField.SetValue(null, day);
+            var shop = StandIn<EmporiumEntry>();
+            shopField.SetValue(null, shop);
+            var grid = StandIn<GameGridInventory>();
+            AccessTools.Field(typeof(GameGridInventory), "items").SetValue(grid, new List<GameItem>());
+            AccessTools.Field(typeof(EmporiumEntry), "<frontInvinvElement>k__BackingField").SetValue(shop, grid);
+            grid.SetShape(1, 1);
+            player.playerLocation = PlayerStore.PlayerLocation.IN_STORE;
+            int readsBefore = progressReads;
+            for (int i = 0; i < 240; i++) frame();
+            Check(progressReads == readsBefore && scheduled == 0, "240 idle store frames make zero receipt reads and schedule no retries");
+
+            var opened = (Action)AccessTools.Field(typeof(ModHook), "OnShutterOpenedLate").GetValue(null);
+            string key = ModId + ":chemist_progress_2026_11_06";
+            player.modData[key] = "{broken";
+            opened();
+            Check(player.modData[key] == "{broken" && scheduled == 0, "Unreadable receipt survives the real shutter event without a delivery");
+            player.modData[key] = "{\"CentrifugeSale\":{\"Day\":1,\"Placed\":true},\"CertifierSale\":{\"Day\":1,\"Placed\":true}}";
+            player.playerLocation = PlayerStore.PlayerLocation.INVENTOR;
+            var late = (Action<List<GameItem>>)AccessTools.Field(typeof(ModHook), "OnPlaceInventorInventoryItemLate").GetValue(null);
+            var arrive = (Action<string>)AccessTools.Field(typeof(ModHook), "OnAfterhourArriveLate").GetValue(null);
+            var leave = (Action<string>)AccessTools.Field(typeof(ModHook), "OnAfterhourLeaveEarly").GetValue(null);
+            late(new List<GameItem>());
+            Check(scheduled == 1 && chipsPlaced == 0, "A full Monday counter arms one delayed delivery");
+            var stale = pendingDelivery;
+            leave(AfterhourLocation.DR_JACKSON);
+            readsBefore = progressReads;
+            stale();
+            Check(progressReads == readsBefore && chipsPlaced == 0, "A callback delivered after leaving cannot read or stock the old counter");
+            arrive(AfterhourLocation.DR_JACKSON);
+            Check(scheduled == 2 && chipsPlaced == 0, "Returning to the doctor resumes the unfulfilled Monday receipt");
+            grid.SetShape(2, 2);
+            pendingDelivery();
+            Check(chipsPlaced == 1 && scheduled == 2, "The first fitting slot delivers the Monday chip and stops the retry");
+            arrive(AfterhourLocation.DR_JACKSON);
+            late(new List<GameItem>());
+            readsBefore = progressReads;
+            for (int i = 0; i < 240; i++) frame();
+            Check(progressReads == readsBefore && chipsPlaced == 1 && scheduled == 2, "Sold stock stays sold and 240 idle doctor frames do no receipt I/O");
+
+            player.playerLocation = PlayerStore.PlayerLocation.IN_STORE;
+            player.networkUpgrade = new Dictionary<string, NetworkUpgrade>();
+            foreach (string upgradeId in new[] { "RETIRED_CHEMIST", "PE_RETIRED_CHEMIST_II" })
+            {
+                var upgrade = StandIn<NetworkUpgrade>();
+                upgrade.state = 2;
+                player.networkUpgrade.Add(upgradeId, upgrade);
+            }
+            var back = StandIn<GameGridInventory>();
+            AccessTools.Field(typeof(GameGridInventory), "items").SetValue(back, new List<GameItem>());
+            AccessTools.Field(typeof(EmporiumEntry), "<backInvinvElement>k__BackingField").SetValue(shop, back);
+            AccessTools.Field(typeof(EmporiumEntry), "<invElement>k__BackingField").SetValue(shop, grid);
+            int beforeGift = scheduled;
+            opened();
+            Check(scheduled == beforeGift + 1 && guidesPlaced == 0, "Full back counter and inventory keep the free guide pending");
+            freeGiftInventory = back;
+            pendingDelivery();
+            opened();
+            Check(guidesPlaced == 1 && scheduled == beforeGift + 1 && player.modData[key].Contains("\"CertificationGuideDelivered\":true"),
+                "Freeing a direct gift slot delivers once and persists the guide receipt");
+            player.playerLocation = PlayerStore.PlayerLocation.INVENTOR;
+            foreach (int slot in new[] { 1, 1, 2 })
+            {
+                player.saveSlotId = slot;
+                player.modData[key] = "{}";
+                grid.SetShape(1, 1);
+                late(new List<GameItem>());
+                var previousCallback = pendingDelivery;
+                AccessTools.Method(typeof(ModHook), "FireOnDifficultyApplied").Invoke(null, new object[] { "normal" });
+                readsBefore = progressReads;
+                previousCallback();
+                Check(progressReads == readsBefore && chipsPlaced == 1, "A fresh load invalidates retries even when the save slot repeats (" + slot + ")");
+            }
+        }
+        finally
+        {
+            hooks.UnpatchAll(hooks.Id);
+            shopField.SetValue(null, previousShop);
+            dayField.SetValue(null, previousDay);
+            playerField.SetValue(null, previousPlayer);
+        }
     }
 
     private static void CheckTrayExpansion(Assembly mod, Harmony headless)

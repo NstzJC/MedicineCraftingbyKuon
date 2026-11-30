@@ -61,7 +61,7 @@ $progress = $mod.GetType("$id.Progress", $true)
 $read = $progress.GetMethod('Read', $static)
 $save = $progress.GetMethod('Save', $static)
 $state = $read.Invoke($null, $null)
-Check ($store.modData.Count -eq 0 -and !$state.Invalid) 'An empty slot starts without writing progress'
+Check ($store.modData.Count -eq 0 -and $null -ne $state) 'An empty slot starts without writing progress'
 $state.CertifierSale.Day = 7
 $state.CertifierSale.Placed = $true
 $save.Invoke($null,@($state))
@@ -73,7 +73,7 @@ $old.BooksDelivered = @($false,$false,$true,$true,$false)
 $old.BooksUnlocked = @($false,$false,$true,$true,$false)
 $store.modData[$savedKey] = $old | ConvertTo-Json -Depth 8
 $restored = $read.Invoke($null,$null)
-Check (!$restored.Invalid -and !$restored.CertificationGuideDelivered) 'A save that predates the guide can still receive its first copy'
+Check ($null -ne $restored -and !$restored.CertificationGuideDelivered) 'A save that predates the guide can still receive its first copy'
 $restored.CertificationGuideDelivered = $true
 $save.Invoke($null,@($restored))
 Check ($read.Invoke($null,$null).CertificationGuideDelivered -and $store.modData[$savedKey] -notmatch 'BooksUnlocked|BooksDelivered') 'Only one guide delivery receipt is kept'

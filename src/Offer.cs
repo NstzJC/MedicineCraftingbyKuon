@@ -9,8 +9,6 @@ namespace MedicineCraftingbyKuon
         public bool Offer;
         public bool Placed;
 
-        internal DoctorMachineOffer Clone() => new DoctorMachineOffer { Day = Day, Offer = Offer, Placed = Placed };
-
         internal void Prepare(int day, bool owned, int slotId, int machineSeed)
         {
             if (Day == day) return;
@@ -20,12 +18,13 @@ namespace MedicineCraftingbyKuon
             Placed = false;
             Day = day;
         }
-        internal bool TryPlace(GameGridInventory counter, string id, int width, int height)
+        internal bool TryPlace(GameGridInventory counter, string id, int width, int height, out bool blocked)
         {
+            blocked = false;
             if (!Offer || Placed) return false;
             if (counter.childItems.Any(i => i.identifier == id && !GeneralHelper.IsItemOwned(i)))
             { Placed = true; return true; }
-            if (!HasCounterSpace(counter, width, height)) return false;
+            if (!HasCounterSpace(counter, width, height)) { blocked = true; return false; }
             if (!PlayerStore.Instance.TryAddDirectSellingItemToTable(id)) return false;
             Placed = true;
             return true;

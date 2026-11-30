@@ -11,7 +11,6 @@ using DoseAction = System.Action<GameItem, GameInventory, SlotMarker>;
 using HarmonyLib;
 
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Localization.Settings;
@@ -37,7 +36,8 @@ namespace MedicineCraftingbyKuon
 	{
 		private static readonly List<ChemFinisherRecipe> ownedRecipes = new List<ChemFinisherRecipe>();
 
-		private static string previousSynaprestName;
+		private static Liquid nativeSynaprest;
+		private static string previousSynaprestName, appliedSynaprestName;
 		private static string syncedLocale;
 		private static readonly List<Liquid> ownedLiquids = new List<Liquid>();
 		private static List<ChemFinisherRecipe> syncedRecipes;
@@ -67,8 +67,12 @@ namespace MedicineCraftingbyKuon
 				var liquid = EnsureLiquid(spec.Ingredient);
 				if (spec.Ingredient == Liquids.Synaprest)
 				{
-					previousSynaprestName ??= liquid.displayName;
-					liquid.displayName = L.IsChinese ? IngredientName(spec) : previousSynaprestName;
+					if (!ReferenceEquals(nativeSynaprest, liquid))
+					{
+						nativeSynaprest = liquid;
+						previousSynaprestName = liquid.displayName;
+					}
+					liquid.displayName = appliedSynaprestName = IngredientName(spec);
 				}
 				else liquid.displayName = IngredientName(spec);
 
@@ -114,12 +118,10 @@ namespace MedicineCraftingbyKuon
 		{
 			foreach (var recipe in ownedRecipes) ChemFinisherRecipe.chemFinisherRecipes.Remove(recipe);
 			ownedRecipes.Clear();
-			if (previousSynaprestName != null)
-			{
-				var liquid = Liquid.GetLiquidFromId(Liquids.Synaprest);
-				if (liquid?.displayName == "塞纳普斯" || liquid?.displayName == L.T("liq_synaprest", "塞纳普斯")) liquid.displayName = previousSynaprestName;
-			}
-			previousSynaprestName = null;
+			if (nativeSynaprest != null && nativeSynaprest.displayName == appliedSynaprestName)
+				nativeSynaprest.displayName = previousSynaprestName;
+			nativeSynaprest = null;
+			previousSynaprestName = appliedSynaprestName = null;
 			foreach (var liquid in ownedLiquids)
 			{
 				Liquid.Liquids.Remove(liquid);
@@ -197,7 +199,6 @@ namespace MedicineCraftingbyKuon
 			{
 				directory.Add(MedicineCatalog.Certifier, CertificateMachine.Create);
 			}
-
 		}
 
 		internal static void InitializeComposition(GameItem item, RecipeSpec r)
@@ -234,7 +235,7 @@ namespace MedicineCraftingbyKuon
 			}
 			// The vanilla grade table localizes itself on first use. Starting items
 			// can arrive earlier; session projection attaches their grade after that point.
-			if (StorePatches.WaitingForLocale)
+			if (syncedRecipes == null || StorePatches.WaitingForLocale)
 			{
 				int volume = ChemicalHelper.GetTotalVolume(item);
 				if (volume > 0)
@@ -419,6 +420,7 @@ namespace MedicineCraftingbyKuon
 			{
 				Enabled = true;
 				Settings.Load();
+				MachineMotion.WatchConfig();
 				ModHook.OnModItemDirectoryInit += Catalog.Register;
 				ModHook.OnGameLoadedInit += Progress.RegisterUpgrades;
 				ModHook.OnDifficultyApplied += DifficultyApplied;
@@ -431,10 +433,15 @@ namespace MedicineCraftingbyKuon
 				ModHook.OnReturningStoreLate += Progress.Opened;
 				ModHook.OnWakingUpLate += Progress.Opened;
 				ModHook.OnModAssetsLoaded += AssetsLoaded;
+				ModHook.OnModConfigApplied += MachineMotion.ConfigApplied;
 				ModHook.OnCreateTooltipLate += Tooltip;
 				ModHook.OnPaperOpened += PharmaGuide.Opened;
 				ModHook.OnPlaceInventorInventoryItemEarly += Progress.DoctorMachineStock;
 				ModHook.OnPlaceInventorInventoryItemLate += Progress.DoctorStock;
+				ModHook.OnAfterhourArriveLate += Progress.Arrived;
+				ModHook.OnAfterhourLeaveEarly += Progress.LeavingAfterhour;
+				ModHook.OnLeavingStoreEarly += Progress.CancelRetry;
+				ModHook.OnShutterClosedEarly += Progress.CancelRetry;
 			}
 		}
 
@@ -469,10 +476,15 @@ namespace MedicineCraftingbyKuon
 			ModHook.OnReturningStoreLate -= Progress.Opened;
 			ModHook.OnWakingUpLate -= Progress.Opened;
 			ModHook.OnModAssetsLoaded -= AssetsLoaded;
+			ModHook.OnModConfigApplied -= MachineMotion.ConfigApplied;
 			ModHook.OnCreateTooltipLate -= Tooltip;
 			ModHook.OnPaperOpened -= PharmaGuide.Opened;
 			ModHook.OnPlaceInventorInventoryItemEarly -= Progress.DoctorMachineStock;
 			ModHook.OnPlaceInventorInventoryItemLate -= Progress.DoctorStock;
+			ModHook.OnAfterhourArriveLate -= Progress.Arrived;
+			ModHook.OnAfterhourLeaveEarly -= Progress.LeavingAfterhour;
+			ModHook.OnLeavingStoreEarly -= Progress.CancelRetry;
+			ModHook.OnShutterClosedEarly -= Progress.CancelRetry;
 			ChannelPresentation.RestoreNativeRuntime();
 			ModHelper.RemoveNetworkUpgrades(Id);
 			Catalog.Cleanup();
@@ -488,6 +500,7 @@ namespace MedicineCraftingbyKuon
 			sessionReady = sessionPending = false;
 			savedPurity = null;
 			Progress.ResetSession();
+			MachineMotion.ResetViews();
 			StorePatches.OnDifficultyApplied();
 			WatchLocale();
 		}
@@ -502,13 +515,12 @@ namespace MedicineCraftingbyKuon
 		private void OnSessionReady()
 		{
 			if (!Enabled || sessionReady) return;
-			StorePatches.OnInventoryReady();
+			if (!sessionPending) StorePatches.OnInventoryReady();
 			sessionPending = true;
 			if (localizedManifest == null || StorePatches.WaitingForLocale) return;
 
 			Catalog.EnsureChemistrySynced();
 			sessionPending = false;
-			sessionReady = true;
 			IsotopeHighlights.Clear();
 			MedicineBuyer.ClearReferences();
 			Progress.Loaded();
@@ -517,6 +529,7 @@ namespace MedicineCraftingbyKuon
 			ReprojectAllManagedItems();
 			if (ModHook.Instance != null && ModHook.Instance.GetComponent<ExpansionTick>() == null)
 				ModHook.Instance.gameObject.AddComponent<ExpansionTick>();
+			sessionReady = true;
 		}
 
 		private static void RememberSavedPurity()
@@ -567,12 +580,24 @@ namespace MedicineCraftingbyKuon
 			BrandCertification.Restore(item);
 			switch (item.identifier)
 			{
-				case MedicineCatalog.Certifier: CertificationSupplies.SetContraband(item, 2); break;
+				case MedicineCatalog.Certifier:
+					CertificationSupplies.SetContraband(item, 2);
+					break;
 				case MedicineCatalog.Chip:
 				case MedicineCatalog.CarmichealPlate:
 				case MedicineCatalog.PastelPlate: CertificationSupplies.SetContraband(item, 3); break;
 			}
-			MachineMotion.Track(item);
+			if (item.identifier == MedicineCatalog.Certifier || item.identifier == MedicineCatalog.Centrifuge)
+			{
+				var modules = MachineHelper.GetModuleInv(item);
+				if (modules != null)
+				{
+					ModuleEffectHelper.ComputeAllModuleTempStat(modules.childItems);
+					ModuleHelper.ComputeModuleEffect(modules.childItems, item);
+					ModuleHelper.ApplyBasicModuleEffect(modules, null, item);
+				}
+				MachineMotion.Track(item);
+			}
 		}
 
 		private static void RefreshAppearance(GameItem item)
@@ -669,22 +694,13 @@ namespace MedicineCraftingbyKuon
 	}
 	internal sealed class ExpansionTick : MonoBehaviour
 	{
-		private float next;
-
 		private void Update()
 		{
-			if (Entry.Enabled)
-			{
-				MachineMotion.Tick();
-				IsotopeHighlights.Tick();
-			}
-			if (Entry.Enabled && !(Time.unscaledTime < next))
-			{
-				next = Time.unscaledTime + 0.5f;
-				Progress.Tick();
-				Progress.TickDoctorStock();
-			}
+			if (!Entry.Enabled) return;
+			if (MachineMotion.NeedsUpdate) MachineMotion.Tick();
+			IsotopeHighlights.Tick();
 		}
+
 	}
 	internal static class RetiredChemistExpansion
 	{
@@ -986,29 +1002,11 @@ namespace MedicineCraftingbyKuon
 			public List<string> StockOfferedIds = new List<string>();
 
 			public bool StockDone;
-
-			[JsonIgnore]
-			public bool Invalid;
-
-			internal State Clone() => new State
-			{
-				CertificationGuideDelivered = CertificationGuideDelivered,
-				CentrifugeSale = CentrifugeSale?.Clone() ?? new DoctorMachineOffer(),
-				CertifierSale = CertifierSale?.Clone() ?? new DoctorMachineOffer(),
-				ChipOfferedDay = ChipOfferedDay,
-				StockDay = StockDay,
-				StockVisit = StockVisit,
-				StockTier = StockTier,
-				StockItemIds = StockItemIds != null ? new List<string>(StockItemIds) : new List<string>(),
-				StockOfferedIds = StockOfferedIds != null ? new List<string>(StockOfferedIds) : new List<string>(),
-				StockDone = StockDone,
-				Invalid = Invalid
-			};
 		}
 
 		private sealed class Visit
 		{
-			public bool Started;
+			public int Session = -1;
 		}
 
 		internal const string StateKey = SaveKeys.ChemistProgress;
@@ -1019,18 +1017,40 @@ namespace MedicineCraftingbyKuon
 
 		private static readonly string[] Roman = new string[5] { "", "I", "II", "III", "IV" };
 
-		private static ConditionalWeakTable<StoreClient, Visit> visits = new ConditionalWeakTable<StoreClient, Visit>();
+		private static readonly ConditionalWeakTable<StoreClient, Visit> visits = new ConditionalWeakTable<StoreClient, Visit>();
 
-		private static bool ticking;
+		private static bool stocking;
 
-		private static string lastInvalidState;
-		private static string cachedRaw;
-		private static State cachedState;
+		private static Coroutine retry;
+		private static int retryVersion, sessionNumber;
+		private static bool doctorGuidePending, reportedUnreadable;
+
+		internal static void CancelRetry()
+		{
+			retryVersion++;
+			if (retry != null) ModHelper.StopCoroutine(Entry.Id, retry);
+			retry = null;
+			doctorGuidePending = false;
+		}
 
 		internal static void ResetSession()
 		{
-			cachedRaw = lastInvalidState = null;
-			cachedState = null;
+			CancelRetry();
+			sessionNumber++;
+			reportedUnreadable = false;
+		}
+
+		private static void RetryWhenSpaceOpens(Action attempt)
+		{
+			if (retry != null) return;
+			// A callback already dispatched by Unity may outlive cancellation or a slot change.
+			int version = retryVersion;
+			retry = ModHelper.Delay(Entry.Id, 0.5f, () =>
+			{
+				if (version != retryVersion) return;
+				retry = null;
+				if (Active) attempt();
+			});
 		}
 
 		private static bool Active
@@ -1095,66 +1115,27 @@ namespace MedicineCraftingbyKuon
 
 		private static State Read()
 		{
-			string data = ModHelper.GetModData(Entry.Id, StateKey);
-			if (data == null)
-			{
-				cachedRaw = null;
-				cachedState = null;
-				return new State();
-			}
-			if (cachedState != null && string.Equals(data, cachedRaw, StringComparison.Ordinal))
-			{
-				return cachedState.Clone();
-			}
-			State parsed = ParseState(data);
-			cachedRaw = data;
-			cachedState = parsed;
-			return parsed.Clone();
-		}
-
-		private static State ParseState(string modData)
-		{
-			State state = null;
+			string json = ModHelper.GetModData(Entry.Id, StateKey);
+			if (json == null) return new State();
 			try
 			{
-				JObject document = JObject.Parse(modData);
-				if (new string[]
-				{
-					"StockDay", "StockVisit", "StockTier",
-					"StockItemIds", "StockOfferedIds", "StockDone"
-				}.All((string name) => document.Property(name) != null))
-				{
-					state = document.ToObject<State>();
-				}
+				var state = JsonConvert.DeserializeObject<State>(json);
+				if (state == null) throw new JsonSerializationException("Empty progress record");
+				state.StockItemIds ??= new List<string>();
+				state.StockOfferedIds ??= new List<string>();
+				reportedUnreadable = false;
+				return state;
 			}
-			catch (Exception)
+			catch (JsonException error)
 			{
+				if (!reportedUnreadable) Entry.Warn("进度记录无法读取，已保留原记录：" + error.Message);
+				reportedUnreadable = true;
+				return null;
 			}
-			if (state == null || state.StockItemIds == null || state.StockOfferedIds == null || state.StockItemIds.Any(string.IsNullOrEmpty) || state.StockOfferedIds.Any((string id) => !state.StockItemIds.Contains(id)))
-			{
-				if (lastInvalidState != modData)
-				{
-					Entry.Warn("进度记录无法读取，已保留原记录并暂停交付与收费。");
-				}
-				lastInvalidState = modData;
-				return new State
-				{
-					Invalid = true
-				};
-			}
-			return state;
 		}
 
-		private static void Save(State state)
-		{
-			if (!state.Invalid)
-			{
-				string json = JsonConvert.SerializeObject(state);
-				ModHelper.SetModData(Entry.Id, StateKey, json);
-				cachedRaw = json;
-				cachedState = state.Clone();
-			}
-		}
+		private static void Save(State state) =>
+			ModHelper.SetModData(Entry.Id, StateKey, JsonConvert.SerializeObject(state));
 
 		private static bool HasUpgrade(string id)
 		{
@@ -1197,12 +1178,13 @@ namespace MedicineCraftingbyKuon
 			{
 				ConfigureClient(current);
 				State state = Read();
-				if (!state.Invalid && (current.isIntroduced || current.mainDialogue.isEndActionExecuted || (state.StockDay == Day && state.StockVisit == VisitCount)))
+				if (state != null && (current.isIntroduced || current.mainDialogue?.isEndActionExecuted == true || (state.StockDay == Day && state.StockVisit == VisitCount)))
 				{
 					BeginStock(visits.GetValue(current, (StoreClient _) => new Visit()));
 				}
 			}
-			Tick();
+			if (AtDoctor) DoctorStock(null);
+			else Opened();
 		}
 
 		private static string UpgradeDescription(int tier)
@@ -1220,35 +1202,28 @@ namespace MedicineCraftingbyKuon
 			if (Active && id != NativeUpgrade && ChemistUpgrades.Contains(id))
 			{
 				PharmaGuide.RefreshOpen();
-				Tick();
+				Opened();
 			}
 		}
 
 		internal static void Opened()
 		{
-			if (Active)
-			{
-				Tick();
-			}
-		}
-
-		internal static void Tick()
-		{
-			if (!Active || ticking || EmporiumEntry.Instance?.frontInvinvElement == null || PlayerStore.Instance.playerLocation != PlayerStore.PlayerLocation.IN_STORE)
+			if (!Active || stocking || EmporiumEntry.Instance?.frontInvinvElement == null || PlayerStore.Instance.playerLocation != PlayerStore.PlayerLocation.IN_STORE)
 			{
 				return;
 			}
-			ticking = true;
+			CancelRetry();
+			stocking = true;
 			try
 			{
 				State state = Read();
-				if (state.Invalid) return;
+				if (state == null) return;
 				int tier = Tier;
 				DeliverGuide(state, tier);
 				if (PlayerStore.Instance.storeState == PlayerStore.StoreState.OPEN)
 				{
 					StoreClient current = Current;
-					if (current?.identifier == "retired_chemist" && visits.TryGetValue(current, out var value) && value.Started)
+					if (current?.identifier == "retired_chemist" && visits.TryGetValue(current, out var value) && value.Session == sessionNumber)
 					{
 						OfferStock(current, state);
 					}
@@ -1256,7 +1231,7 @@ namespace MedicineCraftingbyKuon
 			}
 			finally
 			{
-				ticking = false;
+				stocking = false;
 			}
 		}
 
@@ -1267,24 +1242,27 @@ namespace MedicineCraftingbyKuon
 			if (needsGift)
 			{
 				var guide = DirectoryMaster.Create<GameItem>(PharmaGuide.ItemId);
-				if (guide == null || !DeliverDurableGift(guide)) return;
+				if (guide == null) return;
+				GeneralHelper.SetItemOwned(guide);
+				var store = EmporiumEntry.Instance;
+				bool blocked = false;
+				if (!TryPlaceGift(store.backInvinvElement, guide, ref blocked) && !TryPlaceGift(store.invElement, guide, ref blocked))
+				{
+					if (guide.parentInventory == null) guide.Destroy();
+					if (blocked) RetryWhenSpaceOpens(Opened);
+					return;
+				}
 			}
 			state.CertificationGuideDelivered = true;
 			Save(state);
 			if (needsGift) StoreUIManager.Instance?.Notify(L.T("notify_guide_delivered", "《专利药制作及认证指南》已送达，请查看后柜或随身库存。"), "sec");
 		}
 
-		private static bool PlaceDurableGift(GameItem item)
-		{
-			var store = EmporiumEntry.Instance;
-			return TryPlaceGift(store.backInvinvElement, item) || TryPlaceGift(store.invElement, item);
-		}
-
-		private static bool TryPlaceGift(GameGridInventory inventory, GameItem gift)
+		private static bool TryPlaceGift(GameGridInventory inventory, GameItem gift, ref bool blocked)
 		{
 			if (inventory == null) return false;
 			var slot = SelectGiftSlot(inventory, gift, inventory.TryFindOneValidInventorySlot(gift));
-			if (slot == null) return false;
+			if (slot == null) { blocked = true; return false; }
 			try
 			{
 				slot.TryAcceptOnce(1);
@@ -1322,36 +1300,37 @@ namespace MedicineCraftingbyKuon
 			}
 		}
 
-		private static bool DeliverDurableGift(GameItem item)
-		{
-			GeneralHelper.SetItemOwned(item);
-			if (PlaceDurableGift(item))
-			{
-				return true;
-			}
-			item.Destroy();
-			return false;
-		}
-
 		private static bool AtDoctor => Active && PlayerStore.Instance.playerLocation == PlayerStore.PlayerLocation.INVENTOR;
 
 		internal static void DoctorMachineStock(List<GameItem> playerItems)
 		{
 			if (!AtDoctor) return;
 			State state = Read();
-			if (!state.Invalid) StockMachines(state, playerItems);
+			if (state != null) StockMachines(state, playerItems);
 		}
+
+		internal static void Arrived(string location)
+		{
+			if (location == AfterhourLocation.DR_JACKSON) ResumeDoctorStock();
+		}
+
+		internal static void LeavingAfterhour(string _) => CancelRetry();
 
 		internal static void DoctorStock(List<GameItem> playerItems)
 		{
-			if (!AtDoctor) return;
-			var counter = EmporiumEntry.Instance?.frontInvinvElement;
-			if (counter == null) return;
-			State state = Read();
-			if (!state.Invalid && state.CertificationGuideDelivered &&
-				PharmaGuide.ShouldStock(Tier, playerItems ?? Enumerable.Empty<GameItem>(), counter.childItems))
-				PlayerStore.Instance.TryAddDirectSellingItemToTable(PharmaGuide.ItemId);
-			TickDoctorStock();
+			if (!AtDoctor || EmporiumEntry.Instance?.frontInvinvElement == null) return;
+			var state = Read();
+			if (state == null) return;
+			doctorGuidePending = state.CertificationGuideDelivered &&
+				PharmaGuide.ShouldStock(Tier, playerItems ?? OwnedItems(), EmporiumEntry.Instance.frontInvinvElement.childItems);
+			RestockDoctor(state);
+		}
+
+		private static void ResumeDoctorStock()
+		{
+			if (!AtDoctor || EmporiumEntry.Instance?.frontInvinvElement == null) return;
+			var state = Read();
+			if (state != null) RestockDoctor(state);
 		}
 
 		private static void StockMachines(State state, List<GameItem> playerItems)
@@ -1369,35 +1348,40 @@ namespace MedicineCraftingbyKuon
 						.Where(i => i != null).Select(i => i.identifier));
 					offer.Prepare(day, owned.Contains(id), PlayerStore.Instance.saveSlotId, seed);
 				}
-				return offer.TryPlace(counter, id, width, height) || newDay;
+				bool placed = offer.TryPlace(counter, id, width, height, out bool blocked);
+				if (blocked) RetryWhenSpaceOpens(ResumeDoctorStock);
+				return placed || newDay;
 			}
 			bool changed = Stock(state.CentrifugeSale ??= new DoctorMachineOffer(), Centrifuge.Id, 4, 3, 0x435446);
 			changed |= Stock(state.CertifierSale ??= new DoctorMachineOffer(), CertificateMachine.ItemId, 3, 3, 0x434552);
 			if (changed) Save(state);
 		}
 
-        internal static void TickDoctorStock()
+		private static void RestockDoctor(State state)
 		{
-			if (!AtDoctor || EmporiumEntry.Instance?.frontInvinvElement == null)
+			bool guidePending = doctorGuidePending;
+			CancelRetry();
+			StockMachines(state, null);
+			var counter = EmporiumEntry.Instance.frontInvinvElement;
+			if (guidePending && PharmaGuide.ShouldStock(Tier, OwnedItems(), counter.childItems))
 			{
+				TryOfferItem(PharmaGuide.ItemId, out doctorGuidePending);
+				if (doctorGuidePending) RetryWhenSpaceOpens(ResumeDoctorStock);
+			}
+			if (Day % 7 != 1 || state.ChipOfferedDay == Day) return;
+			if (!DoctorMachineOffer.HasCounterSpace(counter, CertificationSupplies.ChipCells, CertificationSupplies.ChipCells))
+			{
+				RetryWhenSpaceOpens(ResumeDoctorStock);
 				return;
 			}
-			State state = Read();
-			if (state.Invalid) return;
-			StockMachines(state, null);
-			if (Day % 7 == 1 && state.ChipOfferedDay != Day &&
-				DoctorMachineOffer.HasCounterSpace(EmporiumEntry.Instance.frontInvinvElement, CertificationSupplies.ChipCells, CertificationSupplies.ChipCells))
-            {
-                var chip = CertificationSupplies.CreateChip();
-                GeneralHelper.SetItemOwned(chip, false);
-                if (PlayerStore.Instance.TryAddDirectSellingItemToTable(chip))
-                {
-                    state.ChipOfferedDay = Day;
-                    Save(state);
-                }
-                else if (chip.parentInventory == null) chip.Destroy();
-            }
-
+			var chip = CertificationSupplies.CreateChip();
+			GeneralHelper.SetItemOwned(chip, false);
+			if (PlayerStore.Instance.TryAddDirectSellingItemToTable(chip))
+			{
+				state.ChipOfferedDay = Day;
+				Save(state);
+			}
+			else if (chip.parentInventory == null) chip.Destroy();
 		}
 
 		internal static bool IsRecipeUnlocked(string id)
@@ -1445,6 +1429,11 @@ namespace MedicineCraftingbyKuon
 			Visit visit = new Visit();
 			visits.Add(client, visit);
 			client.clientIntent = StoreClient.ClientIntent.SELLNBUY;
+			client.OnDismiss += () =>
+			{
+				visit.Session = -1;
+				if (Current == client) { CancelRetry(); Opened(); }
+			};
 			Dialogue dialogue = client.mainDialogue;
 			while (dialogue.nextDialogue != null)
 			{
@@ -1456,7 +1445,7 @@ namespace MedicineCraftingbyKuon
 				if (Active && Current == client)
 				{
 					BeginStock(visit);
-					OfferStock(client);
+					Opened();
 				}
 			});
 		}
@@ -1478,11 +1467,11 @@ namespace MedicineCraftingbyKuon
 		private static void BeginStock(Visit visit)
 		{
 			State state = Read();
-			if (state.Invalid)
+			if (state == null)
 			{
 				return;
 			}
-			visit.Started = true;
+			visit.Session = sessionNumber;
 			bool changed = state.StockDay != Day || state.StockVisit != VisitCount;
 			if (changed)
 			{
@@ -1502,14 +1491,15 @@ namespace MedicineCraftingbyKuon
 			if (changed) Save(state);
 		}
 
-		private static bool TryOfferChemistItem(string id, int tier)
+		private static bool TryOfferItem(string id, out bool blocked)
 		{
-			if (!ShouldStockItem(id, tier)) return true;
+			blocked = false;
 			var item = DirectoryMaster.Item(id);
 			if (item == null) return false;
 			GeneralHelper.SetItemOwned(item, own: false);
 			if (!GraphUtils.CanAccept(EmporiumEntry.Instance.frontInvinvElement, item))
 			{
+				blocked = true;
 				item.Destroy();
 				return false;
 			}
@@ -1518,18 +1508,23 @@ namespace MedicineCraftingbyKuon
 			return placed;
 		}
 
-		private static void OfferStock(StoreClient client, State state = null)
+		private static void OfferStock(StoreClient client, State state)
 		{
 			if (!Active || Current != client || PlayerStore.Instance.storeState != PlayerStore.StoreState.OPEN)
 			{
 				return;
 			}
-			state ??= Read();
-			if (state.Invalid || state.StockDone || state.StockTier < 2 || state.StockDay != Day || state.StockVisit != VisitCount)
+			if (state == null || state.StockDone || state.StockTier < 2 || state.StockDay != Day || state.StockVisit != VisitCount)
 			{
 				return;
 			}
-			FillChemistCounter(state, TryOfferChemistItem);
+			FillChemistCounter(state, (id, tier) =>
+			{
+				if (!ShouldStockItem(id, tier)) return true;
+				bool placed = TryOfferItem(id, out bool blocked);
+				if (blocked) RetryWhenSpaceOpens(Opened);
+				return placed;
+			});
 		}
 
 		private static void FillChemistCounter(State state, Func<string, int, bool> offer)

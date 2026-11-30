@@ -523,6 +523,38 @@ foreach ($case in @(@('PE_pharma_certifier_2026_11_07',2,'MID'),@('PE_pharma_cer
     $lateMedicine.Invoke($null,@($eq))
     Check ([ContrabandHelper]::IsContraband($eq) -and $eq.GetTagReadonly('CONTRABAND_LEVEL').GetString() -ceq $expectedLevel) "Saved equipment recovers its contraband grade ($($case[0]))"
 }
+# LoadGame may put both a translated snapshot and the wrong brand feature back on an item.
+foreach ($case in @(
+    @('PE_centrifuge','离心机','pe_centrifuge'), @('PE_pharma_certifier_2026_11_07','药品认证机','pe_labeler_2026_11_08'),
+    @('PE_pharma_certificate_2026_11_07','卡迈克尔制药认证母版','pe_master_carmicheal_c'),
+    @('PE_pastel_certificate_master','帕斯泰尔公司认证母版','pe_master_pastel_d'),
+    @('PE_network_registration_chip','网络入侵芯片','pe_network_chip'), @('PE_immunivax','免疫宁注射器','injector_purple_large'))) {
+    $savedItem=Item $case[0]
+    $savedItem.name='stale saved name'
+    $savedItem.shortDescription='stale saved description'
+    $savedItem.SetSprite('obsolete','old_sprite')
+    $lateMedicine.Invoke($null,@($savedItem))
+    Check ($savedItem.name -ceq $case[1] -and $savedItem.shortDescription -cne 'stale saved description' -and $savedItem.spritePath -ceq $case[2]) "Late projection replaces the saved text and sprite on $($case[0])"
+}
+$otherPlate=Item 'other_mod_plate'
+$null=$otherPlate.EnableTag('PE_PHARMA_CERTIFICATE_TEMPLATE')
+$otherPlate.name='Third-party master'
+$otherPlate.shortDescription='Custom instructions'
+$lateMedicine.Invoke($null,@($otherPlate))
+Check ($otherPlate.name -ceq 'Third-party master' -and $otherPlate.shortDescription -ceq 'Custom instructions') 'A third-party master keeps its authored display'
+$dirty=Item 'pink_injector'
+$dirty.name='玩家命名'
+$dirty.shortDescription='原版说明'
+CallBrand 'MarkOutput' @($dirty)
+$dirty.RemoveAllFeature()
+$badFeature=[ItemFeature]::new('PE_PHARMA_BRAND_AUTHENTICITY')
+$badFeature.identifier='PE_PHARMA_CERTIFIED_LABEL'
+$dirty.itemFeatures.Add($badFeature)
+[ContrabandHelper]::RemoveContrabandStatus($dirty)
+foreach ($pass in 1..2) { $lateMedicine.Invoke($null,@($dirty)) }
+Check ($dirty.name -ceq '玩家命名' -and $dirty.shortDescription -ceq '原版说明' -and [ContrabandHelper]::IsContraband($dirty) -and
+    $null -eq $dirty.FindItemFeatureByID('PE_PHARMA_CERTIFIED_LABEL') -and
+    @($dirty.itemFeatures | Where-Object identifier -ceq 'PE_PHARMA_UNCERTIFIED_PRICE').Count -eq 1) 'Core credential tags override stale loaded status without touching a vanilla name or description'
 $oldChip=Item 'PE_network_registration_chip'
 $supplies.GetMethod('ChipAppearance',$static).Invoke($null,@($oldChip))
 Check ($oldChip.getItemSpriteModifierForItemFunc.Method.Name -ceq 'Layers' -and !$oldChip.customText -and
@@ -1520,7 +1552,6 @@ try {
             large_purple_injector { $nativeFactoryHook.Invoke($null,@($sample)) }
             pink_injector { $mod.GetType('MedicineCraftingbyKuon.Oxymo').GetMethod('Postfix',$static).Invoke($null,@($sample,$id)) }
             default {
-                $method=[MedsItemDirectory].GetMethod($factories[$id],$inst)
                 $mod.GetType('MedicineCraftingbyKuon.NativeDrugFactories').GetMethod('Postfix',$static).Invoke($null,@($sample))
             }
         }
@@ -1724,7 +1755,6 @@ $vmsType.GetField('useCycles',$inst).SetValue($vms,$true)
 Check ($modeFor.Invoke($vms,@($simCert)) -ceq '静态贴图') 'Broken certifier stays still in cycle mode'
 
 # #6 & #7 NativeDrugFactories skips Init during decoding & black_injector drops NARCOTIC
-$blackMethod=[MedsItemDirectory].GetMethod('SynaprestInjector',$inst)
 $nativeFactoryClass=$mod.GetType('MedicineCraftingbyKuon.NativeDrugFactories').GetMethod('Postfix',$static)
 $freshBlack=Item 'black_injector'
 $nativeFactoryClass.Invoke($null,@($freshBlack))
@@ -1878,7 +1908,15 @@ $finisherSlot=[Runtime.Serialization.FormatterServices]::GetUninitializedObject(
 [GameSlotInventory].GetField('currentItem',$inst).SetValue($finisherSlot,$reagentBottle)
 Check ([MachineChemFinisher]::CanOutput($finisherStub,$finisherSlot)) 'Vanilla MachineChemFinisher.CanOutput succeeds for mod recipe without Inspecting contentWindow'
 $null=$finisherStub.ModifyTag('SELECTED_CHEM_ID_TAG',[Action[TagState]]{param($t) $null=$t.Enable().SetString('phagimycin_pill')})
-Check (![MachineChemFinisher]::CanOutput($finisherStub,$finisherSlot)) 'FinisherRecipeGuard still blocks phagimycin_pill inside vanilla CanOutput'
+Check (![MachineChemFinisher]::CanOutput($finisherStub,$finisherSlot)) 'Saved licensed pill selection cannot produce directly'
+$foreignRecipe=[ChemFinisherRecipe]::new()
+$foreignRecipe.identifier='phagimycin_pill'
+$foreignRecipe.activeIngredientId='pe_antibiotic'
+$foreignRecipe.requiredVolume=1000
+[ChemFinisherRecipe]::chemFinisherRecipes.Add($foreignRecipe)
+try {
+    Check (![MachineChemFinisher]::CanOutput($finisherStub,$finisherSlot) -and !$entry.GetType().GetMethod('IsRecipeUnlocked').Invoke($null,@('phagimycin_pill'))) 'An externally supplied licensed pill row remains locked in the UI and real machine'
+} finally { $null=[ChemFinisherRecipe]::chemFinisherRecipes.Remove($foreignRecipe) }
 $null=$finisherStub.ModifyTag('SELECTED_CHEM_ID_TAG',[Action[TagState]]{param($t) $null=$t.Enable().SetString('salve')})
 [ChemicalHelper]::SetChemContentUL($reagentBottle,'pe_salve',5000)
 Check (![MachineChemFinisher]::CanOutput($finisherStub,$finisherSlot)) 'FinisherRecipeGuard blocks locked Tier III salve at Tier II'

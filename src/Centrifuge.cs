@@ -62,12 +62,6 @@ namespace MedicineCraftingbyKuon
             var text = forecast.rectTransform.GetComponentInChildren<TextMeshProUGUI>(true);
             text.gameObject.AddComponent<CentrifugeLinks>().Bind(text, OptionAt, SelectComponent);
             start.SetCallback(Run);
-            machine.onLoaded += _ => {
-                ModuleEffectHelper.ComputeAllModuleTempStat(modules.childItems);
-                ModuleHelper.ComputeModuleEffect(modules.childItems, machine);
-                ModuleHelper.ApplyBasicModuleEffect(modules, null, machine);
-                Refresh();
-            };
             window.openCallback += Refresh;
             machine.onOneSecondItemFunc += (_, __, ___) => Refresh();
             ModHelper.SetSource(machine, Entry.Id, Entry.DisplayName);
@@ -262,6 +256,8 @@ namespace MedicineCraftingbyKuon
 
         private void Refresh()
         {
+            if (SaveManager.IsDecoding) return;
+            MachineMotion.MachineChanged(machine);
             if (!ready || busy || !machine.contentWindow.IsVisible()) return;
             string readout = UpdateForecast(ReadRatings());
             if (forecast.GetText() != readout) forecast.SetText(readout);

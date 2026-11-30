@@ -11,21 +11,21 @@ namespace MedicineCraftingbyKuon
     internal static class StorePatches
     {
         private static bool gameplayInstalled, inventoryInstalled, localizedInstalled;
-        private static string targetLocale;
-        internal static bool WaitingForLocale => targetLocale != null;
+        internal static bool WaitingForLocale { get; private set; }
         private static Harmony Owner => ModLoader.Mods?.Find(mod => mod.Manifest?.ID == Entry.Id && mod.IsEnabled)?.HarmonyInstance;
 
         internal static void OnDifficultyApplied()
         {
             Install(ref gameplayInstalled, RegisterGameplay);
             if (localizedInstalled) return;
-            targetLocale = LocHelper.ResolveStartupLocale();
+            WaitingForLocale = true;
             TryInstallLocalized();
         }
 
         internal static void OnInventoryReady()
         {
             Install(ref gameplayInstalled, RegisterGameplay); // Retry before restoring inventory.
+            TryInstallLocalized();
             Install(ref inventoryInstalled, RegisterInventory);
             var ui = ChemFinisherUIManager.Instance;
             if (ui != null && ui.UIPanel != null && ui.UIPanel.activeSelf)
@@ -34,18 +34,17 @@ namespace MedicineCraftingbyKuon
 
         internal static void TryInstallLocalized()
         {
-            if (targetLocale == null || !LocalizationSettings.InitializationOperation.IsDone) return;
-            targetLocale = LocHelper.ResolveStartupLocale();
-            if (!string.Equals(LocHelper.GetCurrentLocaleCode(), targetLocale, StringComparison.OrdinalIgnoreCase)) return;
-            Install(ref localizedInstalled, RegisterLocalized);
-            if (localizedInstalled) targetLocale = null;
+            if (!gameplayInstalled || localizedInstalled) return;
+            WaitingForLocale = !LocalizationSettings.InitializationOperation.IsDone ||
+                !string.Equals(LocHelper.GetCurrentLocaleCode(), LocHelper.ResolveStartupLocale(), StringComparison.OrdinalIgnoreCase);
+            if (!WaitingForLocale) Install(ref localizedInstalled, RegisterLocalized);
         }
 
         internal static void Reset()
         {
             // The loader removes this owner's patches after OnDisable.
             gameplayInstalled = inventoryInstalled = localizedInstalled = false;
-            targetLocale = null;
+            WaitingForLocale = false;
         }
 
         private static void RegisterGameplay(PatchBatch batch)
@@ -96,7 +95,6 @@ namespace MedicineCraftingbyKuon
             batch.Add(typeof(InspectionUIManager), "CanOpenConfrontPanel", typeof(ImmunivaxInspection), hooks: Hooks.Prefix);
             batch.Add(typeof(LabelerHelper), "CanEditLabel", typeof(CertificateLabelProtection), hooks: Hooks.Prefix);
             batch.Add(typeof(ChemFinisherUIManager), "OpenUI", typeof(FinisherOptionsGuard));
-            batch.Add(typeof(GameItemElement), "ValidateSelectLocked", typeof(InventoryItemAppearance));
         }
 
         private static void RegisterLocalized(PatchBatch batch)

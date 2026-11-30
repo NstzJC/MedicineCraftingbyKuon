@@ -150,6 +150,7 @@ namespace MedicineCraftingbyKuon
                 feature = new ItemFeature(Category) { identifier = id };
                 item.AddItemFeature(feature);
             }
+            feature.category = Category;
             feature.valueStage = ItemFeature.ValueStage.Final;
             feature.isDisabled = false;
             string certYes = L.T("cert_public_yes", "已认证");
@@ -159,6 +160,7 @@ namespace MedicineCraftingbyKuon
                 feature.isExposable = false;
                 feature.isFeatureMatch = true;
                 feature.SetActualDisplay(certYes).SetPublicDisplay(certYes);
+                feature.SetPreExposedValueMod(0).SetValueModifier(0);
                 return;
             }
             if (status == Certification.Pending)
@@ -170,7 +172,6 @@ namespace MedicineCraftingbyKuon
                 return;
             }
             feature.isExposable = true;
-            feature.category = Category;
             string defectDisplay = status == Certification.Poor ? L.T("cert_defect_poor", "仅有图案")
                 : status == Certification.WrongIsotope ? L.T("cert_defect_wrong_iso", "同位素与专利厂牌不符")
                 : status == Certification.Flawed ? L.T("cert_defect_flawed", "认证记录不全")

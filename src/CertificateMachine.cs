@@ -183,12 +183,6 @@ namespace MedicineCraftingbyKuon
                 inventory.onSlotRemoveItemEndFunc += (_, __, ___) => Refresh();
             }
             machine.onLoaded += ResizeTray;
-            machine.onLoaded += _ => {
-                ModuleEffectHelper.ComputeAllModuleTempStat(modules.childItems);
-                ModuleHelper.ComputeModuleEffect(modules.childItems, machine);
-                ModuleHelper.ApplyBasicModuleEffect(modules, null, machine);
-                Refresh();
-            };
             machine.onCycleEndSlotItemFunc += (_, __, ___) => Night();
             window.openCallback += Refresh;
             IsotopeHighlights.Register(window, this);
@@ -412,6 +406,8 @@ namespace MedicineCraftingbyKuon
             batch.ExtractedUL.Select(pair => CompanyPlates.CompanyName(pair.Key) + " " + L.T("volume_ul", "{0} µL", pair.Value)));
         private void Refresh()
         {
+            if (SaveManager.IsDecoding) return;
+            MachineMotion.MachineChanged(machine);
             if (busy || machine?.contentWindow?.IsVisible() != true) return;
             var company = CompanyPlates.Company(plate.childItem);
             string issuer = CompanyPlates.CompanyName(company, plate.childItem);

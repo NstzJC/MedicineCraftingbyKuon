@@ -61,9 +61,11 @@ pwsh -NoProfile -File ./tests/WaterQuality.ps1 -GameRoot $env:PROBABLY_STOLEN_DI
 dotnet run --project ./tests/CoreRules/CoreRules.csproj -c Release
 ```
 
-`WaterQuality.ps1` 还会在游戏自带的 Mono 中运行官方控制台命令 `mod-scan MedicineCraftingbyKuon` 的处理方法，扫描传入的 Release 包。测试使用游戏加载器从实际安装目录收集程序集，检查清单和扫描结果中的能力均为空、没有拒绝项；随后用临时配置验证三语手册和 Revision 18 兼容。实机可在 F8 控制台运行同一命令。
+`WaterQuality.ps1` 还会在游戏自带的 Mono 中运行官方控制台命令 `mod-scan MedicineCraftingbyKuon` 的处理方法，扫描传入的 Release 包。测试使用游戏加载器从实际安装目录收集程序集，检查清单和扫描结果中的能力均为空、没有拒绝项；随后用临时配置验证三语手册和 Revision 18 兼容。实机打开 F8 控制台运行同一命令，核对输出指纹与待发包一致。验收要求 `declared: none`、`detected: none`，没有 `DEPRECATED`、未声明能力、拒绝标记或扫描错误。在 100-Rev14 上还要核对 `from December 10, 2026` 没有发现，且 `game versions` 中的 `1.0.0` 匹配当前修订版，模组详情显示绿色。只输出旧版本号 `0.46D` 的安装可用于当前规则扫描，Rev14 项目需在相应游戏版本上另验。
 
 `CertificationDisplayAndDose.ps1` 通过原版 `SaveItemNode.OnAfterDeserialize` 读取 2026 年 11 月 28 日旧档中的药品、认证机和芯片 Tag 样例，并用一组自定义数值比对按钮、模组悬停及实际扣费。
+
+冷启动回归包含资源晚于开局药品、同语言注册表缺项、切换语言、禁用再启用。经营测试使用真实 ModHook 和存档回执，替代 Unity 计时与货架放置服务，统计空闲帧读取次数，并检验满柜赠书、周一芯片续放、换档取消重试和损坏回执保护。
 
 ### 调平衡数值
 

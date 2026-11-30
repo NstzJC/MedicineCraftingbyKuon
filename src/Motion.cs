@@ -5,16 +5,6 @@ using UnityEngine;
 
 namespace MedicineCraftingbyKuon
 {
-    internal static class InventoryItemAppearance
-    {
-        private static void Postfix(GameItemElement __instance)
-        {
-            if (!Entry.Enabled) return;
-            MachineMotion.Track(__instance);
-            IsotopeHighlights.RefreshItem(__instance);
-        }
-    }
-
     [HarmonyPatch(typeof(ModConfigWindow), nameof(ModConfigWindow.Open))]
     internal static class MachineMotionConfigWindow
     {
@@ -75,6 +65,34 @@ namespace MedicineCraftingbyKuon
         private static readonly Dictionary<GameItemElement, View> views = new Dictionary<GameItemElement, View>();
         private static readonly List<GameItemElement> removed = new List<GameItemElement>();
 
+        internal static bool NeedsUpdate { get; private set; }
+
+        internal static void ConfigApplied(string modId)
+        {
+            if (modId != Entry.Id && modId != VanillaMotionSettings.ModId) return;
+            nextRuleCheck = 0;
+            NeedsUpdate = views.Count != 0;
+        }
+
+        internal static void WatchConfig()
+        {
+            if (setting != null) setting.OnChanged += ModeChanged;
+        }
+
+        private static void ModeChanged(string _) => ConfigApplied(Entry.Id);
+
+        internal static void MachineChanged(GameItem item)
+        {
+            if (!NeedsUpdate && lastSetting == Follow && item is GameItemElement machine &&
+                views.TryGetValue(machine, out var view) && view.Mode != followed.ModeFor(machine))
+            {
+                nextRuleCheck = 0;
+                NeedsUpdate = true;
+            }
+        }
+
+        internal static void Forget(GameItemElement item) => views.Remove(item);
+
         internal static void Configure()
         {
             if (setting != null) return;
@@ -111,12 +129,7 @@ namespace MedicineCraftingbyKuon
             if (key == null || !(item is GameItemElement view) || views.ContainsKey(view) ||
                 view.state == null || view.IsDestroyed() || GeneralHelper.IsDisplayOnly(view)) return;
             views.Add(view, new View { Key = key });
-        }
-
-        internal static void TrackLoaded()
-        {
-            if (EmporiumEntry.Instance == null) return;
-            foreach (var item in EmporiumEntry.Instance.GetAllItems()) Track(item);
+            NeedsUpdate = true;
         }
 
         private static void SetMode(GameItemElement item, View view, string requested, string mode, double now)
@@ -140,6 +153,7 @@ namespace MedicineCraftingbyKuon
             string mode = NormalizeMode(setting?.Value);
             if (mode == Follow)
             {
+                NeedsUpdate = true;
                 view.LastOperation = now;
                 nextRuleCheck = 0;
                 return;
@@ -148,6 +162,7 @@ namespace MedicineCraftingbyKuon
             SetMode(machine, view, mode, mode, now);
             if (view.Cycles == 0) view.Start = now;
             view.Cycles++;
+            NeedsUpdate = true;
         }
 
         internal static Rect FrameRect(int frame, int width, int height, Rect sheet)
@@ -204,6 +219,7 @@ namespace MedicineCraftingbyKuon
                 nextFrameUpdate = Math.Max(now, nextFrameUpdate + 1.0 / 30.0);
             }
             else nextFrameUpdate = 0;
+            NeedsUpdate = false;
             foreach (var pair in views)
             {
                 var item = pair.Key;
@@ -219,6 +235,7 @@ namespace MedicineCraftingbyKuon
                         ? double.IsNegativeInfinity(view.LastOperation) : view.Cycles == 0))) continue;
                     if (view.Clip == null)
                     {
+                        NeedsUpdate = true;
                         if (now < view.RetryAfter) continue;
                         view.RetryAfter = now + 1;
                         view.Clip = Load(view.Key);
@@ -234,6 +251,7 @@ namespace MedicineCraftingbyKuon
                         view.Last = null;
                         continue;
                     }
+                    NeedsUpdate = true;
                     int frame = (int)(elapsed * 1000 / clip.FrameMs % clip.Frames.Length);
                     if (followed.LowFrameRate) frame -= frame % 2;
                     Sprite sprite = clip.Frames[frame];
@@ -253,18 +271,25 @@ namespace MedicineCraftingbyKuon
             removed.Clear();
         }
 
-        internal static void Clear()
+        internal static void ResetViews()
         {
             foreach (var pair in views)
                 if (!pair.Key.IsDestroyed() && pair.Value.Last != null) pair.Key.ApplyAnimationFrame(pair.Value.Clip.Idle);
             views.Clear();
+            NeedsUpdate = false;
             removed.Clear();
+            lastSetting = null;
+            nextRuleCheck = nextFrameUpdate = 0;
+        }
+
+        internal static void Clear()
+        {
+            if (setting != null) setting.OnChanged -= ModeChanged;
+            ResetViews();
             foreach (var clip in clips.Values)
                 foreach (var sprite in clip.Frames) UnityEngine.Object.Destroy(sprite);
             clips.Clear();
             followed = default;
-            lastSetting = null;
-            nextRuleCheck = nextFrameUpdate = 0;
         }
     }
 }

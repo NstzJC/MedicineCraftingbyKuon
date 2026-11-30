@@ -3,7 +3,7 @@ namespace MedicineCraftingbyKuon
     // The game owns these registered entries. Read their current values without registering or saving them.
     internal readonly struct VanillaMotionSettings
     {
-        private const string ModId = "sfi.vanillamachineanimations";
+        internal const string ModId = "sfi.vanillamachineanimations";
         internal readonly bool Active, LowFrameRate;
         private readonly bool useCycles, ignoreModules, checkPower;
 

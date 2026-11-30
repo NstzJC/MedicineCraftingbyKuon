@@ -47,15 +47,18 @@ try {
         'UnityEngine.CoreModule' = @{
             'Application' = 'get_dataPath','get_isEditor'
             'Debug' = 'Log','LogWarning'
-            'Object' = 'Destroy'
+            'Object' = 'Destroy','SetName'
+            'Sprite' = 'get_rect_Injected','get_pixelsPerUnit','get_texture','get_pivot_Injected'
             'Component' = 'get_gameObject'
             'Time' = 'get_unscaledTime','get_unscaledTimeAsDouble'
             'ColorUtility' = 'DoTryParseHtmlColor'
-            'GameObject' = 'SetActive','get_activeSelf','get_transform'
+            'Random' = 'RandomRangeInt'
+            'GameObject' = 'SetActive','get_activeSelf','get_transform','Find','Internal_CreateGameObject'
             'Transform' = 'get_childCount','GetChild'
-            'RectTransform' = 'get_anchoredPosition_Injected','set_anchoredPosition_Injected','set_sizeDelta_Injected'
-            'Behaviour' = 'set_enabled'
+            'RectTransform' = 'get_sizeDelta_Injected','get_anchoredPosition_Injected','set_anchoredPosition_Injected','set_sizeDelta_Injected'
+            'Behaviour' = 'set_enabled','get_enabled'
         }
+        'UnityEngine.UIModule' = @{ 'Canvas' = 'get_scaleFactor' }
         'UnityEngine.AudioModule' = @{ 'AudioSource' = 'PlayHelper' }
     }
     foreach ($dll in @('Assembly-CSharp','Unity.Localization','Unity.ResourceManager') + $nativeServices.Keys) {
@@ -124,6 +127,16 @@ try {
                             $method.ImplAttributes = [Mono.Cecil.MethodImplAttributes]::IL
                             $method.Body = [Mono.Cecil.Cil.MethodBody]::new($method)
                             $il = $method.Body.GetILProcessor()
+                            if ($method.Name -eq 'get_scaleFactor') {
+                                $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldc_R4, [single]1)
+                                $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
+                                continue
+                            }
+                            if ($method.Name -eq 'RandomRangeInt') {
+                                $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
+                                $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
+                                continue
+                            }
                             if ($method.Name -eq 'get_dataPath') {
                                 # Supply Unity's actual installation path to the console command in this scene-free process.
                                 $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldsfld, $module.ImportReference(($checks.Fields | Where-Object Name -eq 'GameDataFolder')))

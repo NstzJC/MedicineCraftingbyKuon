@@ -1,11 +1,5 @@
 {
   "Prices": {
-
-
-
-
-
-
     "CertificateMachinePrice": 300,
     "CentrifugePrice": 400,
     "ChipPrice": 3000,
@@ -47,28 +41,23 @@
   "Drugs": {
     "Phagimycin": {
       "DoseUL": 1000,
-
       "CertificationQuality": 0
     },
     "Oxymo": {
       "DoseUL": 4000,
-
       "CertificationQuality": 50
     },
     "Salve": {
-      "DoseUL": 5000,
-      "RawPrice": 82
+      "DoseUL": 5000
     },
     "Immunivax": {
       "DoseUL": 4000,
-
       "Value": 160,
       "CertificationQuality": 100,
       "MinimumPurity": 60
     },
     "Synaprest": {
       "DoseUL": 4000,
-
       "CertificationQuality": 200,
       "MinimumPurity": 30
     }

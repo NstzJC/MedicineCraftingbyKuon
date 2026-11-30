@@ -330,7 +330,11 @@ namespace MedicineCraftingbyKuon
 
     internal static class RemoveIsotopeFrame
     {
-        private static void Postfix(GameItemElement __instance) => IsotopeHighlights.Remove(__instance);
+        private static void Postfix(GameItemElement __instance)
+        {
+            IsotopeHighlights.Remove(__instance);
+            MachineMotion.Forget(__instance);
+        }
     }
 
     internal sealed class IsotopeFrame : MaskableGraphic
