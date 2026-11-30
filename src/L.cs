@@ -5,7 +5,7 @@ namespace MedicineCraftingbyKuon
 {
     internal static class L
     {
-        private static string LocaleCode
+        internal static string LocaleCode
         {
             get
             {

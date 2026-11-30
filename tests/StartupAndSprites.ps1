@@ -7,6 +7,9 @@ $gameRoot = (Resolve-Path -LiteralPath $GameRoot).Path
 if (!$ModFolder) { $ModFolder = Join-Path $PSScriptRoot '../src/bin/MedicineCraftingbyKuon' }
 $ModFolder = (Resolve-Path $ModFolder).Path
 $null = [Reflection.Assembly]::LoadFrom((Join-Path $gameRoot 'Probably Stolen_Data/Managed/0Harmony.dll'))
+foreach ($dependency in 'UnityEngine.CoreModule','Unity.ResourceManager','Unity.Localization') {
+    $null = [Reflection.Assembly]::LoadFrom((Join-Path $gameRoot "Probably Stolen_Data/Managed/$dependency.dll"))
+}
 $game = [Reflection.Assembly]::LoadFrom((Join-Path $gameRoot 'Probably Stolen_Data/Managed/Assembly-CSharp.dll'))
 $mod = [Reflection.Assembly]::LoadFrom((Join-Path $ModFolder 'MedicineCraftingbyKuon.dll'))
 $static = [Reflection.BindingFlags]'Static,NonPublic,Public'
@@ -20,6 +23,13 @@ function Hook([string]$name) {
 }
 
 Check (![PlayerStore]::HasInstance) 'Cold start has no store'
+$package = [LoadedMod]::new()
+$package.Manifest = [ModManifest]::new()
+$package.Manifest.ID = 'MedicineCraftingbyKuon'
+$package.FolderPath = (Resolve-Path $ModFolder).Path
+$package.Assembly = $mod
+$package.IsEnabled = $true
+[ModLoader].GetField('mods',$static).GetValue($null).Add($package)
 $entry.OnEnable()
 Check (![PlayerStore]::HasInstance) 'Enabling the mod does not create a store'
 foreach ($name in 'OnModItemDirectoryInit','OnModAssetsLoaded','OnGameLoadedInit','OnDifficultyApplied','OnNewGameStarted','OnPaperOpened') {

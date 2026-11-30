@@ -12,17 +12,15 @@ namespace MedicineCraftingbyKuon
     {
         private static bool gameplayInstalled, inventoryInstalled, localizedInstalled;
         private static string targetLocale;
+        internal static bool WaitingForLocale => targetLocale != null;
         private static Harmony Owner => ModLoader.Mods?.Find(mod => mod.Manifest?.ID == Entry.Id && mod.IsEnabled)?.HarmonyInstance;
 
         internal static void OnDifficultyApplied()
         {
             Install(ref gameplayInstalled, RegisterGameplay);
-            Catalog.InstallChemistry();
-            if (!localizedInstalled)
-            {
-                targetLocale = LocHelper.ResolveStartupLocale();
-                TryInstallLocalized(namesAlreadyRefreshed: true);
-            }
+            if (localizedInstalled) return;
+            targetLocale = LocHelper.ResolveStartupLocale();
+            TryInstallLocalized();
         }
 
         internal static void OnInventoryReady()
@@ -34,30 +32,13 @@ namespace MedicineCraftingbyKuon
                 ProductionGuards.RefreshChoices(ui);
         }
 
-        internal static void OnLocaleChanged()
+        internal static void TryInstallLocalized()
         {
-            if (targetLocale == null)
-            {
-                if (Catalog.ChemistryInstalled) Catalog.RefreshFinisherNames();
-                return;
-            }
-            // The player may have chosen another saved language while initialization was pending.
+            if (targetLocale == null || !LocalizationSettings.InitializationOperation.IsDone) return;
             targetLocale = LocHelper.ResolveStartupLocale();
-            TryInstallLocalized();
-        }
-
-        internal static void TryInstallLocalized(bool namesAlreadyRefreshed = false)
-        {
-            // Compiling these wrappers initializes vanilla water-grade names.
-            if (targetLocale == null || !LocalizationSettings.InitializationOperation.IsDone ||
-                !string.Equals(LocHelper.GetCurrentLocaleCode(), targetLocale, StringComparison.OrdinalIgnoreCase)) return;
-
-            var owner = Owner;
-            if (owner == null) return;
-            targetLocale = null;
-            Install(ref localizedInstalled, RegisterLocalized, owner);
-            // Unity can finish initializing without firing another SelectedLocaleChanged event.
-            if (!namesAlreadyRefreshed && Catalog.ChemistryInstalled) Catalog.RefreshFinisherNames();
+            if (!string.Equals(LocHelper.GetCurrentLocaleCode(), targetLocale, StringComparison.OrdinalIgnoreCase)) return;
+            Install(ref localizedInstalled, RegisterLocalized);
+            if (localizedInstalled) targetLocale = null;
         }
 
         internal static void Reset()

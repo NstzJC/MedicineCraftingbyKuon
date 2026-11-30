@@ -15,6 +15,7 @@ using Newtonsoft.Json.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Localization.Settings;
+using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.UI;
 
 [assembly: TargetFramework(".NETStandard,Version=v2.1")]
@@ -37,12 +38,9 @@ namespace MedicineCraftingbyKuon
 		private static readonly List<ChemFinisherRecipe> ownedRecipes = new List<ChemFinisherRecipe>();
 
 		private static string previousSynaprestName;
-		internal static bool ChemistryInstalled { get; private set; }
-
-		internal static void EnsureChemistry()
-		{
-			if (!ChemistryInstalled) InstallChemistry();
-		}
+		private static string syncedLocale;
+		private static readonly List<Liquid> ownedLiquids = new List<Liquid>();
+		private static List<ChemFinisherRecipe> syncedRecipes;
 
 		internal static readonly RecipeSpec[] All = MedicineCatalog.Recipes.Select(item => new RecipeSpec(item)).ToArray();
 		private static readonly Dictionary<string, RecipeSpec> byId = All.Concat(new[] {
@@ -50,48 +48,43 @@ namespace MedicineCraftingbyKuon
 		}).ToDictionary(r => r.Id);
 		internal static RecipeSpec Find(string id) => id != null && byId.TryGetValue(id, out var recipe) ? recipe : null;
 
-		internal static void InstallChemistry()
+		// A starting dose may precede the asynchronous asset notification. Only its
+		// numeric component is needed here. No recipe or translated label is requested.
+		internal static void PrepareDoseIngredient(RecipeSpec recipe)
 		{
-			Liquid liquidFromId = Liquid.GetLiquidFromId(Liquids.Synaprest);
-			if (previousSynaprestName == null)
-			{
-				previousSynaprestName = liquidFromId.displayName;
-			}
-			if (L.IsChinese)
-			{
-				liquidFromId.displayName = L.T("liq_synaprest", "塞纳普斯");
-			}
-			else if (!string.IsNullOrEmpty(previousSynaprestName))
-			{
-				liquidFromId.displayName = previousSynaprestName;
-			}
-			AddLiquid(Liquids.Oxymo, L.T("liq_oxymo", "奥克西莫"), 5, "9f526d");
-			RecipeSpec[] all = All;
-			foreach (RecipeSpec r in all)
-			{
-				AddLiquid(r.Ingredient, IngredientName(r), 5, "a1ac8b");
-				ChemFinisherRecipe chemFinisherRecipe = ChemFinisherRecipe.chemFinisherRecipes.FirstOrDefault((ChemFinisherRecipe x) => x.identifier == r.Id);
-				if (chemFinisherRecipe == null)
-				{
-					chemFinisherRecipe = new ChemFinisherRecipe
-					{
-						identifier = r.Id
-					};
-					ChemFinisherRecipe.chemFinisherRecipes.Add(chemFinisherRecipe);
-					ownedRecipes.Add(chemFinisherRecipe);
-				}
-				if (ownedRecipes.Contains(chemFinisherRecipe))
-				{
-					chemFinisherRecipe.requiredVolume = r.Volume;
-					chemFinisherRecipe.isRequireDry = true;
-					chemFinisherRecipe.activeIngredientId = r.Ingredient;
-				}
-			}
-			RefreshFinisherNames();
-			ChemistryInstalled = true;
+			if (Liquid.LiquidDict.ContainsKey(recipe.Ingredient)) return;
+			EnsureLiquid(recipe.Ingredient);
 		}
 
-		internal static void RefreshFinisherNames()
+		internal static void EnsureChemistrySynced()
+		{
+			var registry = ChemFinisherRecipe.chemFinisherRecipes;
+			string locale = L.LocaleCode;
+			bool refreshNames = syncedLocale != locale || syncedRecipes != registry;
+			ownedRecipes.RemoveAll(row => !registry.Contains(row));
+			foreach (var spec in All)
+			{
+				var liquid = EnsureLiquid(spec.Ingredient);
+				if (spec.Ingredient == Liquids.Synaprest)
+				{
+					previousSynaprestName ??= liquid.displayName;
+					liquid.displayName = L.IsChinese ? IngredientName(spec) : previousSynaprestName;
+				}
+				else liquid.displayName = IngredientName(spec);
+
+				if (registry.Any(row => row.identifier == spec.Id)) continue;
+				var recipe = new ChemFinisherRecipe { identifier = spec.Id, requiredVolume = spec.Volume,
+					isRequireDry = true, activeIngredientId = spec.Ingredient };
+				registry.Add(recipe);
+				ownedRecipes.Add(recipe);
+				refreshNames = true;
+			}
+			if (refreshNames) RefreshFinisherNames();
+			syncedRecipes = registry;
+			syncedLocale = locale;
+		}
+
+		private static void RefreshFinisherNames()
 		{
 			var ui = ChemFinisherUIManager.Instance;
 			var openRows = ui != null && ui.UIPanel != null && ui.UIPanel.activeSelf && ui.LayoutGroup != null
@@ -127,10 +120,18 @@ namespace MedicineCraftingbyKuon
 				if (liquid?.displayName == "塞纳普斯" || liquid?.displayName == L.T("liq_synaprest", "塞纳普斯")) liquid.displayName = previousSynaprestName;
 			}
 			previousSynaprestName = null;
-			ChemistryInstalled = false;
+			foreach (var liquid in ownedLiquids)
+			{
+				Liquid.Liquids.Remove(liquid);
+				if (Liquid.LiquidDict.TryGetValue(liquid.identifier, out var current) && ReferenceEquals(current, liquid))
+					Liquid.LiquidDict.Remove(liquid.identifier);
+			}
+			ownedLiquids.Clear();
+			syncedRecipes = null;
+			syncedLocale = null;
 		}
 
-		private static void AddLiquid(string id, string name, int particleSize, string color)
+		private static Liquid EnsureLiquid(string id)
 		{
 			// The save stores microlitres by currentPart. Keep the same key in both native registries.
 			Liquid liquid = Liquid.Liquids.FirstOrDefault(part => part.identifier == id);
@@ -140,24 +141,22 @@ namespace MedicineCraftingbyKuon
 				liquid = new Liquid
 				{
 					identifier = id,
-					displayName = name,
+					displayName = id,
 					part = "PART_" + id.ToUpperInvariant(),
 					currentPart = Liquids.CurrentPart(id),
-					particleSize = particleSize,
+					particleSize = 5,
 					baseMaxPurityFromMachine = 12,
 					basePurifierRemoveAmount = 4000,
 					filterMinimumPurity = 0.0,
 					filterDurabilityUsage = 2,
 					filterVolumeRemoved = 1000,
-					color = color
+					color = id == Liquids.Oxymo ? "9f526d" : "a1ac8b"
 				};
-			}
-			else if (id.StartsWith("pe_", StringComparison.Ordinal))
-			{
-				liquid.displayName = name;
+				ownedLiquids.Add(liquid);
 			}
 			Liquid.LiquidDict[id] = liquid;
 			if (!Liquid.Liquids.Contains(liquid)) Liquid.Liquids.Add(liquid);
+			return liquid;
 		}
 
 		internal static string DisplayName(RecipeSpec r)
@@ -204,7 +203,7 @@ namespace MedicineCraftingbyKuon
 		internal static void InitializeComposition(GameItem item, RecipeSpec r)
 		{
 			if (item == null || r == null) return;
-			EnsureChemistry();
+			PrepareDoseIngredient(r);
 			// The decoder needs the targeting callbacks now and will replace the factory's tags next.
 			if (SaveManager.IsDecoding)
 				ChemicalHelper.InitChemItem(item, isBlendable: true, isSoluble: true);
@@ -232,6 +231,16 @@ namespace MedicineCraftingbyKuon
 			{
 				active = ingredient;
 				item.ModifyTag("ACTIVATE_INGREDIENT_TAG", tag => tag.Enable().SetString(active));
+			}
+			// The vanilla grade table localizes itself on first use. Starting items
+			// can arrive earlier; session projection attaches their grade after that point.
+			if (StorePatches.WaitingForLocale)
+			{
+				int volume = ChemicalHelper.GetTotalVolume(item);
+				if (volume > 0)
+					item.ModifyTag("CHEMICAL_PRODUCT_PURITY_TAG", tag => tag.Enable().SetDouble(
+						100d * item.GetTagReadonly(Liquids.CurrentPart(active)).GetInt() / volume));
+				return;
 			}
 			var grade = ChemicalProductHelper.GetChemicalFeature(item);
 			var label = grade?.fakeCondition;
@@ -389,6 +398,8 @@ namespace MedicineCraftingbyKuon
 		private static ILookup<int, ItemFeature> savedPurity;
 		private ModManifest localizedManifest;
 		private string defaultName;
+		private bool watchingLocale, sessionPending, sessionReady;
+		private AsyncOperationHandle<LocalizationSettings> localeInit;
 
 		internal static void Warn(string message)
 		{
@@ -407,19 +418,18 @@ namespace MedicineCraftingbyKuon
 			if (!Enabled)
 			{
 				Enabled = true;
+				Settings.Load();
 				ModHook.OnModItemDirectoryInit += Catalog.Register;
 				ModHook.OnGameLoadedInit += Progress.RegisterUpgrades;
 				ModHook.OnDifficultyApplied += DifficultyApplied;
 				ModHook.OnGameLoadedNormal += RememberSavedPurity;
-				ModHook.OnGameLoadedLate += StorePatches.OnInventoryReady;
-				ModHook.OnGameLoadedLate += RestoreStoreMedicine;
-				ModHook.OnGameLoadedLate += Loaded;
+				ModHook.OnGameLoadedLate += OnSessionReady;
 				ModHook.OnNewGameStarted += NewGame;
 				ModHook.OnNetworkUpgradeUnlocked += Progress.Upgraded;
 				ModHook.OnShutterOpenedLate += Progress.Opened;
 				ModHook.OnShutterClosedEarly += MedicineBuyer.ClearReferences;
-				ModHook.OnReturningStoreLate += Returned;
-				ModHook.OnWakingUpLate += Returned;
+				ModHook.OnReturningStoreLate += Progress.Opened;
+				ModHook.OnWakingUpLate += Progress.Opened;
 				ModHook.OnModAssetsLoaded += AssetsLoaded;
 				ModHook.OnCreateTooltipLate += Tooltip;
 				ModHook.OnPaperOpened += PharmaGuide.Opened;
@@ -433,10 +443,15 @@ namespace MedicineCraftingbyKuon
 			Enabled = false;
 			if (localizedManifest != null)
 			{
-				LocalizationSettings.SelectedLocaleChanged -= OnLocaleChanged;
 				localizedManifest.Name = defaultName;
 				localizedManifest = null;
 			}
+			if (watchingLocale) LocalizationSettings.SelectedLocaleChanged -= OnLocaleChanged;
+			if (localeInit.IsValid()) localeInit.Completed -= LocaleInitialized;
+			localeInit = default;
+			watchingLocale = sessionPending = sessionReady = false;
+			savedPurity = null;
+			Progress.ResetSession();
 			StorePatches.Reset();
 			IsotopeHighlights.Clear();
 			ChipReadout.Clear();
@@ -446,16 +461,13 @@ namespace MedicineCraftingbyKuon
 			ModHook.OnGameLoadedInit -= Progress.RegisterUpgrades;
 			ModHook.OnDifficultyApplied -= DifficultyApplied;
 			ModHook.OnGameLoadedNormal -= RememberSavedPurity;
-			ModHook.OnGameLoadedLate -= StorePatches.OnInventoryReady;
-			ModHook.OnGameLoadedLate -= RestoreStoreMedicine;
-			savedPurity = null;
-			ModHook.OnGameLoadedLate -= Loaded;
+			ModHook.OnGameLoadedLate -= OnSessionReady;
 			ModHook.OnNewGameStarted -= NewGame;
 			ModHook.OnNetworkUpgradeUnlocked -= Progress.Upgraded;
 			ModHook.OnShutterOpenedLate -= Progress.Opened;
 			ModHook.OnShutterClosedEarly -= MedicineBuyer.ClearReferences;
-			ModHook.OnReturningStoreLate -= Returned;
-			ModHook.OnWakingUpLate -= Returned;
+			ModHook.OnReturningStoreLate -= Progress.Opened;
+			ModHook.OnWakingUpLate -= Progress.Opened;
 			ModHook.OnModAssetsLoaded -= AssetsLoaded;
 			ModHook.OnCreateTooltipLate -= Tooltip;
 			ModHook.OnPaperOpened -= PharmaGuide.Opened;
@@ -473,36 +485,38 @@ namespace MedicineCraftingbyKuon
 
 		private void DifficultyApplied(string _)
 		{
-			// Balance.json is a package file. Initial items need its settings even if audio is still loading.
-			if (localizedManifest == null) Settings.Load();
+			sessionReady = sessionPending = false;
+			savedPurity = null;
+			Progress.ResetSession();
 			StorePatches.OnDifficultyApplied();
+			WatchLocale();
 		}
 
-		private static void NewGame(string _)
+		private void NewGame(string _)
 		{
-			StorePatches.OnInventoryReady();
 			savedPurity = null;
 			Progress.RegisterUpgrades();
-			RestoreStoreMedicine();
-			Loaded();
+			OnSessionReady();
 		}
 
-		private static void Loaded()
+		private void OnSessionReady()
 		{
-			if (Enabled)
-			{
-				IsotopeHighlights.Clear();
-				MedicineBuyer.ClearReferences();
-				Progress.Loaded();
-				CertificationClaims.Restore();
-				PharmaGuide.RefreshOpen();
-				CertificateMachine.RefreshAppearance();
-				MachineMotion.TrackLoaded();
-				if (ModHook.Instance != null && ModHook.Instance.GetComponent<ExpansionTick>() == null)
-				{
-					ModHook.Instance.gameObject.AddComponent<ExpansionTick>();
-				}
-			}
+			if (!Enabled || sessionReady) return;
+			StorePatches.OnInventoryReady();
+			sessionPending = true;
+			if (localizedManifest == null || StorePatches.WaitingForLocale) return;
+
+			Catalog.EnsureChemistrySynced();
+			sessionPending = false;
+			sessionReady = true;
+			IsotopeHighlights.Clear();
+			MedicineBuyer.ClearReferences();
+			Progress.Loaded();
+			CertificationClaims.Restore();
+			PharmaGuide.RefreshOpen();
+			ReprojectAllManagedItems();
+			if (ModHook.Instance != null && ModHook.Instance.GetComponent<ExpansionTick>() == null)
+				ModHook.Instance.gameObject.AddComponent<ExpansionTick>();
 		}
 
 		private static void RememberSavedPurity()
@@ -513,82 +527,109 @@ namespace MedicineCraftingbyKuon
 				.ToLookup(feature => feature.parentItemUniqueId);
 		}
 
-		private static void RestoreStoreMedicine()
+		private static IEnumerable<GameItem> StoreItems(EmporiumEntry store)
+		{
+			// Vanilla's general inventory walk omits the sold and hireling roots.
+			return store.GetAllItems().Concat(GraphUtils.FindAllChildrenType<GameItem>(store.soldElement))
+				.Concat(GraphUtils.FindAllChildrenType<GameItem>(store.hirelingInv)).Where(item => item != null).Distinct();
+		}
+
+		private static void ReprojectAllManagedItems()
 		{
 			var grades = savedPurity;
 			savedPurity = null;
 			var store = EmporiumEntry.Instance;
 			if (store == null) return;
-			Catalog.EnsureChemistry();
-
-			// LoadGame decodes both inventories, but GetAllItems omits them when reattaching saved features.
-			var extra = GraphUtils.FindAllChildrenType<GameItem>(store.soldElement);
-			extra.AddRange(GraphUtils.FindAllChildrenType<GameItem>(store.hirelingInv));
-			foreach (var item in extra)
+			foreach (var item in StoreItems(store))
 			{
 				var grade = grades?[item.uniqueId].FirstOrDefault();
-				if (grade == null || (item.identifier != Immunivax.NativeItemId && Catalog.Find(item.identifier) == null)) continue;
-				item.RemoveFeatureByCategory(grade.category);
-				item.itemFeatures.Add(grade); // Match LoadGame: attach the saved label without firing activation actions.
-			}
-			var inventory = store.GetAllItems();
-			inventory.AddRange(extra);
-			RestoreMedicineAfterLoad(inventory);
-		}
-
-		// The saved feature list has now replaced the factory and item.onLoaded features.
-		internal static void RestoreMedicineAfterLoad(IEnumerable<GameItem> inventory)
-		{
-			foreach (var item in inventory)
-			{
-				if (item == null) continue;
-				if (item.identifier == "black_injector")
+				if (grade != null && BrandCertification.IsManagedMedicine(item) &&
+					!ReferenceEquals(item.FindItemFeatureByCategory(grade.category), grade))
 				{
-					if (item.IsGameItemType("NARCOTIC") || item.IsTag("NARCOTIC")) item.RemoveGameItemType("NARCOTIC");
-					if (GeneralHelper.IsItemOwned(item)) SynaprestPurity.Bind(item);
+					item.RemoveFeatureByCategory(grade.category);
+					item.itemFeatures.Add(grade);
 				}
-				if (item.identifier == Immunivax.NativeItemId)
-					Immunivax.EnsureNativeComposition(item);
-				else if (item.identifier == "pink_injector")
-					Oxymo.RestoreGrade(item);
-				else if (Catalog.Find(item.identifier) is RecipeSpec recipe)
-					Catalog.RestoreComposition(item, recipe);
+				ReprojectItem(item);
 			}
 		}
 
-		private static void Returned()
+		internal static void ReprojectItem(GameItem item)
 		{
-			if (Enabled)
+			RefreshAppearance(item);
+			if (item.identifier == MedicineCatalog.Black)
 			{
-				Progress.Tick();
+				if (item.IsGameItemType("NARCOTIC") || item.IsTag("NARCOTIC")) item.RemoveGameItemType("NARCOTIC");
+				if (GeneralHelper.IsItemOwned(item)) SynaprestPurity.Bind(item);
+			}
+			if (item.identifier == Immunivax.NativeItemId) Immunivax.EnsureNativeComposition(item);
+			else if (item.identifier == MedicineCatalog.Pink) Oxymo.RestoreGrade(item);
+			else if (Catalog.Find(item.identifier) is RecipeSpec spec) Catalog.RestoreComposition(item, spec);
+			BrandCertification.Restore(item);
+			switch (item.identifier)
+			{
+				case MedicineCatalog.Certifier: CertificationSupplies.SetContraband(item, 2); break;
+				case MedicineCatalog.Chip:
+				case MedicineCatalog.CarmichealPlate:
+				case MedicineCatalog.PastelPlate: CertificationSupplies.SetContraband(item, 3); break;
+			}
+			MachineMotion.Track(item);
+		}
+
+		private static void RefreshAppearance(GameItem item)
+		{
+			switch (item.identifier)
+			{
+				case MedicineCatalog.Certifier: CertificateMachine.Appearance(item); break;
+				case MedicineCatalog.Centrifuge: Centrifuge.Appearance(item); break;
+				case MedicineCatalog.Chip: CertificationSupplies.ChipAppearance(item); break;
+				case MedicineCatalog.CarmichealPlate: CompanyPlates.Appearance(item, CompanyPlates.Carmicheal); break;
+				case MedicineCatalog.PastelPlate: CompanyPlates.Appearance(item, CompanyPlates.Pastel); break;
+				case MedicineCatalog.Immunivax: Immunivax.Appearance(item); break;
 			}
 		}
+
+		private void WatchLocale()
+		{
+			if (watchingLocale) return;
+			watchingLocale = true;
+			LocalizationSettings.SelectedLocaleChanged += OnLocaleChanged;
+			localeInit = LocalizationSettings.InitializationOperation;
+			if (!localeInit.IsDone) localeInit.Completed += LocaleInitialized;
+		}
+
+		private void LocaleInitialized(AsyncOperationHandle<LocalizationSettings> _) => OnLocaleChanged(null);
 
 		private void OnLocaleChanged(UnityEngine.Localization.Locale _)
 		{
-			if (localizedManifest != null) localizedManifest.Name = DisplayName;
-			StorePatches.OnLocaleChanged();
+			if (!Enabled) return;
+			StorePatches.TryInstallLocalized();
+			if (localizedManifest == null) return;
+			localizedManifest.Name = DisplayName;
+			if (sessionPending && !StorePatches.WaitingForLocale) { OnSessionReady(); return; }
+			Catalog.EnsureChemistrySynced();
+			if (!sessionReady || EmporiumEntry.Instance == null) return;
+			foreach (var item in StoreItems(EmporiumEntry.Instance))
+			{
+				RefreshAppearance(item);
+				BrandCertification.RefreshLabel(item);
+			}
+			PharmaGuide.RefreshOpen();
 		}
 
 		private void AssetsLoaded(LoadedMod mod)
 		{
-			if (Enabled && mod?.Manifest?.ID == Id)
+			if (!Enabled || mod?.Manifest?.ID != Id) return;
+			if (localizedManifest == null)
 			{
-				if (localizedManifest == null)
-				{
-					localizedManifest = mod.Manifest;
-					defaultName = localizedManifest.Name;
-					LocalizationSettings.SelectedLocaleChanged += OnLocaleChanged;
-				}
-				localizedManifest.Name = DisplayName;
-				Settings.Load();
-				// Assets can finish after difficulty or after the locale-change notification.
-				if (Catalog.ChemistryInstalled) Catalog.InstallChemistry();
-				StorePatches.TryInstallLocalized(namesAlreadyRefreshed: Catalog.ChemistryInstalled);
-				CompanyPlates.SizeSprites(mod);
-				foreach (var directory in UnityEngine.Object.FindObjectsOfType<ModItemDirectory>())
-					Catalog.Register(directory);
+				localizedManifest = mod.Manifest;
+				defaultName = localizedManifest.Name;
 			}
+			WatchLocale();
+			localizedManifest.Name = DisplayName;
+			CompanyPlates.SizeSprites(mod);
+			StorePatches.TryInstallLocalized();
+			if (sessionPending && !StorePatches.WaitingForLocale) OnSessionReady();
+			else Catalog.EnsureChemistrySynced();
 		}
 
 		internal static Sprite Art(string key)
@@ -634,7 +675,6 @@ namespace MedicineCraftingbyKuon
 		{
 			if (Entry.Enabled)
 			{
-				StorePatches.TryInstallLocalized();
 				MachineMotion.Tick();
 				IsotopeHighlights.Tick();
 			}
@@ -690,7 +730,7 @@ namespace MedicineCraftingbyKuon
 		{
 			if (!Entry.Enabled) return;
 			var recipe = Catalog.Find(ItemId);
-			if (!Liquid.LiquidDict.ContainsKey(recipe.Ingredient)) Catalog.InstallChemistry();
+			Catalog.PrepareDoseIngredient(recipe);
 			if (!item.IsTag("CHEM_ITEM_TAG")) item.EnableTag("CHEM_ITEM_TAG");
 			if (ChemicalHelper.GetTotalVolume(item) <= 0)
 				Catalog.FillMissingDose(item, recipe);
@@ -700,13 +740,7 @@ namespace MedicineCraftingbyKuon
 		internal static GameItem Create(RecipeSpec recipe)
 		{
 			GameItem gameItem = ItemDirectory.CreateEmptyItem(MedicineCatalog.Immunivax).SetSpriteAndShape("Items/items_medical", "injector_purple_large");
-			gameItem.name = L.T("item_immunivax_name", recipe.Name);
-			gameItem.shortDescription = L.T("item_immunivax_desc", "暂时抑制哨兵崩溃综合征的症状。真实纯度达到{0}%时可使用。", MinimumPurity.ToString("g", L.NumberCulture));
-			gameItem.onLoaded += loaded =>
-			{
-				loaded.name = L.T("item_immunivax_name", "免疫宁注射器");
-				loaded.shortDescription = L.T("item_immunivax_desc", "暂时抑制哨兵崩溃综合征的症状。真实纯度达到{0}%时可使用。", MinimumPurity.ToString("g", L.NumberCulture));
-			};
+			if (!SaveManager.IsDecoding) Appearance(gameItem);
 			gameItem.unitValue = recipe.Value;
 			gameItem.SetGameItemType("MEDICAL");
 			AudioHelper.InitInjectorAudio(gameItem);
@@ -741,6 +775,14 @@ namespace MedicineCraftingbyKuon
 
 			ModHelper.SetSource(gameItem, Entry.Id, Entry.DisplayName);
 			return gameItem;
+		}
+
+		internal static void Appearance(GameItem item)
+		{
+			item.name = L.T("item_immunivax_name", "免疫宁注射器");
+			item.shortDescription = L.T("item_immunivax_desc", "暂时抑制哨兵崩溃综合征的症状。真实纯度达到{0}%时可使用。", MinimumPurity.ToString("g", L.NumberCulture));
+			item.useSpriteFromMod = false;
+			item.SetSprite("Items/items_medical", "injector_purple_large");
 		}
 
 		private static bool IsEffective(GameItem item) =>
@@ -984,6 +1026,12 @@ namespace MedicineCraftingbyKuon
 		private static string lastInvalidState;
 		private static string cachedRaw;
 		private static State cachedState;
+
+		internal static void ResetSession()
+		{
+			cachedRaw = lastInvalidState = null;
+			cachedState = null;
+		}
 
 		private static bool Active
 		{

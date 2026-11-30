@@ -44,14 +44,7 @@ namespace MedicineCraftingbyKuon
             var item = ItemDirectory.CreateEmptyItem(company == Carmicheal ? CarmichealPlate : PastelPlate);
             item.SetGameItemType(TypeHelper.TOOL);
             CertificationSupplies.SetContraband(item, 3);
-            item.name = Name(company);
-            item.shortDescription = PlateDescription;
-            item.onLoaded += loaded => {
-                loaded.name = Name(company);
-                loaded.shortDescription = PlateDescription;
-            };
-            item.useSpriteFromMod = true;
-            item.SetSprite(Entry.Id, SpriteKey(company));
+            if (!SaveManager.IsDecoding) Appearance(item, company);
             item.unitValue = Price(company);
             item.EnableTag("NOT_FOR_RESALE");
             item.EnableTag("IMPORTANT_TAG");
@@ -61,6 +54,14 @@ namespace MedicineCraftingbyKuon
             item.SetShape(new GridShapeBuilder().SetDataFill(PlateCells, PlateCells));
             ModHelper.SetSource(item, Entry.Id, Entry.DisplayName);
             return item;
+        }
+
+        internal static void Appearance(GameItem item, string company)
+        {
+            item.name = Name(company);
+            item.shortDescription = PlateDescription;
+            item.useSpriteFromMod = true;
+            item.SetSprite(Entry.Id, SpriteKey(company));
         }
 
         // Unity UI uses rect.width / pixelsPerUnit for both the item and the drag image.

@@ -14,7 +14,7 @@ $resolver = $null
 $probe = $null
 Push-Location -LiteralPath $dir
 try {
-    $refs = 'mscorlib','netstandard','System','System.Core','0Harmony','Assembly-CSharp','UnityEngine.CoreModule','UnityEngine.AudioModule','UnityEngine.UI','Unity.Localization'
+    $refs = 'mscorlib','netstandard','System','System.Core','System.Xml','System.Xml.Linq','0Harmony','Assembly-CSharp','UnityEngine.CoreModule','UnityEngine.AudioModule','UnityEngine.UI','Unity.Localization'
     $refs = $refs | ForEach-Object { '/reference:' + (Join-Path $managed "$_.dll") }
     & dotnet $csc /nologo /noconfig /nostdlib+ /platform:x64 /out:WaterQualityProbe.exe @refs (Join-Path $PSScriptRoot 'WaterQualityProbe.cs')
     if ($LASTEXITCODE) { throw "Could not compile the water quality probe ($LASTEXITCODE)." }
@@ -102,6 +102,14 @@ try {
                     $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
                 }
                 'Unity.ResourceManager' {
+                    # Capture the completion subscription on the scene-free initialization handle.
+                    $completed = $module.GetType('UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle`1').Methods |
+                        Where-Object Name -eq 'add_Completed'
+                    $completed.Body = [Mono.Cecil.Cil.MethodBody]::new($completed)
+                    $il = $completed.Body.GetILProcessor()
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_1)
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Stsfld, $module.ImportReference(($checks.Fields | Where-Object Name -eq 'InitializationCompleted')))
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
                     $method = $module.GetType('UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle`1').Methods |
                         Where-Object Name -eq 'get_IsDone'
                     $method.Body = [Mono.Cecil.Cil.MethodBody]::new($method)

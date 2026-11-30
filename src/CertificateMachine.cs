@@ -38,8 +38,7 @@ namespace MedicineCraftingbyKuon
 
         internal static void SetContraband(GameItem item, int level)
         {
-            ContrabandHelper.InitContrabandItem(item, level);
-            item.onLoaded += loaded => ContrabandHelper.InitContrabandItem(loaded, level);
+            if (!SaveManager.IsDecoding) ContrabandHelper.InitContrabandItem(item, level);
         }
 
         internal static bool TryCharge(GameItem chip, GameItem cell, int cost, int gain)
@@ -57,11 +56,8 @@ namespace MedicineCraftingbyKuon
         {
             var chip = ItemDirectory.CreateEmptyItem(ChipId);
             chip.SetShape(new GridShapeBuilder().SetDataFill(ChipCells, ChipCells));
-            ChipAppearance(chip);
-            chip.onLoaded += loaded => {
-                ChipAppearance(loaded);
-                if (!FitChip(loaded)) loaded.onOneSecondItemFunc += RetryChipSize;
-            };
+            chip.getItemSpriteModifierForItemFunc = ChipReadout.Layers;
+            if (!SaveManager.IsDecoding) ChipAppearance(chip);
             chip.unitValue = Settings.Current.Prices.ChipPrice;
             chip.SetGameItemType(TypeHelper.TOOL);
             chip.mayStackItemFunc = (_, __) => false;
@@ -70,7 +66,7 @@ namespace MedicineCraftingbyKuon
             return chip;
         }
 
-        private static void ChipAppearance(GameItem chip)
+        internal static void ChipAppearance(GameItem chip)
         {
             chip.name = ChipName;
             chip.customText = string.Empty;
@@ -80,20 +76,6 @@ namespace MedicineCraftingbyKuon
             chip.SetSprite(Entry.Id, "pe_network_chip");
         }
 
-        private static bool FitChip(GameItem chip)
-        {
-            if (chip.shape.width == ChipCells && chip.shape.height == ChipCells) return true;
-            var shape = new GridShapeBuilder().SetDataFill(ChipCells, ChipCells).SetTransform(chip.shape).Build();
-            if (chip.parentInventory is GameGridInventory grid &&
-                !grid.CheckInventorySlotStillValid(chip, shape, chip.modifiedState)) return false;
-            chip.SetShape(shape);
-            return true;
-        }
-
-        private static void RetryChipSize(GameItem chip, GameInventory _, SlotMarker __)
-        {
-            if (FitChip(chip)) chip.onOneSecondItemFunc -= RetryChipSize;
-        }
     }
 
     internal sealed class CertificateMachine
@@ -205,7 +187,6 @@ namespace MedicineCraftingbyKuon
                 ModuleEffectHelper.ComputeAllModuleTempStat(modules.childItems);
                 ModuleHelper.ComputeModuleEffect(modules.childItems, machine);
                 ModuleHelper.ApplyBasicModuleEffect(modules, null, machine);
-                Appearance(machine);
                 Refresh();
             };
             machine.onCycleEndSlotItemFunc += (_, __, ___) => Night();
@@ -213,9 +194,9 @@ namespace MedicineCraftingbyKuon
             IsotopeHighlights.Register(window, this);
             machine.onOneSecondItemFunc += (_, __, ___) => Refresh();
             ModHelper.SetSource(machine, Entry.Id, Entry.DisplayName);
-            Appearance(machine);
+            if (!SaveManager.IsDecoding) Appearance(machine);
             CertificationSupplies.SetContraband(machine, 2);
-            MachineMotion.Track(machine);
+            if (!SaveManager.IsDecoding) MachineMotion.Track(machine);
             Refresh();
         }
 
@@ -278,19 +259,13 @@ namespace MedicineCraftingbyKuon
             Refresh();
         }
 
-        private static void Appearance(GameItem item)
+        internal static void Appearance(GameItem item)
         {
             item.name = L.T("certifier_name", "药品认证机");
             item.shortDescription = L.T("certifier_desc", "原厂药可提取认证同位素，按厂商存入本机。装入母版即可办理该厂牌的认证。联网登记次数由芯片夜间积蓄。");
             item.useSpriteFromMod = true;
             item.SetSprite(Entry.Id, SpriteKey);
         }
-        internal static void RefreshAppearance()
-        {
-            if (Entry.Enabled && EmporiumEntry.Instance != null)
-                foreach (var i in EmporiumEntry.Instance.GetAllItems()) if (i.identifier == ItemId) Appearance(i);
-        }
-
         private sealed class Batch
         {
             internal readonly List<GameItem> Items = new List<GameItem>();

@@ -136,7 +136,7 @@ namespace MedicineCraftingbyKuon
             }
         }
 
-        private static void SyncPriceFeature(GameItem item, TradeVerdict verdict)
+        private static void SyncPriceFeature(GameItem item, TradeVerdict verdict, bool preserveExposure = false)
         {
             var status = verdict.Status;
             string id = TradeRules.FeatureId(status);
@@ -144,6 +144,7 @@ namespace MedicineCraftingbyKuon
             item.itemFeatures.RemoveAll(f => f != null && f != feature &&
                 (IsDefect(f) || f.identifier == PendingFeatureId || f.identifier == CertifiedFeatureId));
             if (id == null) return;
+            bool exposed = feature?.IsExposed() == true;
             if (feature == null)
             {
                 feature = new ItemFeature(Category) { identifier = id };
@@ -177,7 +178,7 @@ namespace MedicineCraftingbyKuon
             feature.SetConditions(
                 new ItemCondition { category = Category, identifier = SaveKeys.RegularLabel, display = certYes },
                 new ItemCondition { category = Category, identifier = id, display = defectDisplay, modValue = verdict.BaseValueMod });
-            feature.SetExposed(false);
+            feature.SetExposed(preserveExposure && exposed);
         }
 
         private static void EnsureRecord(GameItem item)
@@ -207,28 +208,21 @@ namespace MedicineCraftingbyKuon
         {
             if (!CanLoad(item)) return;
             if (!SaveManager.IsDecoding && !item.state.IsTag(Origin)) Restore(item);
-            string nativePillName = item.identifier == PharmaCertificate.PillId ? item.name : null;
-            item.onLoaded += loaded => {
-                if (!Entry.Enabled) return;
-                // Older saves persisted the licensed display name over the native factory name.
-                const string oldNameTag = SaveKeys.BaseName;
-                if (nativePillName != null && loaded.identifier == PharmaCertificate.PillId && loaded.IsTag(oldNameTag))
-                {
-                    if (loaded.name == Field(loaded, oldNameTag)) loaded.name = nativePillName;
-                    loaded.DisableTag(oldNameTag, true);
-                }
-                Restore(loaded);
-            };
         }
 
         internal static void Restore(GameItem item)
         {
             if (!CanLoad(item)) return;
             EnsureRecord(item);
-            Sync(item);
+            Sync(item, preserveExposure: true);
         }
 
-        private static void Sync(GameItem item)
+        internal static void RefreshLabel(GameItem item)
+        {
+            if (CanLoad(item)) SyncPriceFeature(item, TradeAdapter.Verdict(TradeAdapter.Item(item)), true);
+        }
+
+        private static void Sync(GameItem item, bool preserveExposure = false)
         {
             var verdict = TradeAdapter.Verdict(TradeAdapter.Item(item));
             var status = verdict.Status;
@@ -255,7 +249,7 @@ namespace MedicineCraftingbyKuon
                 ApplyBrand(item, Credential(item, IssuerTag));
             }
             if (item.identifier == PharmaCertificate.PillId && Source(item) == MedicineOrigin.Self) item.unitValue = LicensedPillValue;
-            SyncPriceFeature(item, verdict);
+            SyncPriceFeature(item, verdict, preserveExposure);
             item.ValidateShapeState();
         }
 

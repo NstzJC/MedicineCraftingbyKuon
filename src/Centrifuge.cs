@@ -38,11 +38,8 @@ namespace MedicineCraftingbyKuon
                 MachineHelper.Panel(L.T("panel_centrifuge", "离心"), MachineryStack.Vertical(forecast, start), "control").SetMinWidth(120));
             window.SetTitle(L.T("centrifuge_name", "离心机"));
             machine = ItemDirectory.CreateEmptyItem(Id).SetContentWindow(window);
-            machine.useSpriteFromMod = true;
-            machine.SetSprite(Entry.Id, ArtKey);
             machine.SetShape(new GridShapeBuilder().SetDataFill(4, 3));
-            machine.name = L.T("centrifuge_name", "离心机");
-            machine.shortDescription = L.T("centrifuge_desc", "点击带下划线的成分名，查看该成分的预计分离量。点击「启动」分离一次。默认选取粒径最大的成分，同粒径先取含量最多的。");
+            if (!SaveManager.IsDecoding) Appearance(machine);
             machine.unitValue = Price;
             machine.EnableTag("CONTAINER_TAG");
             machine.EnableTag(MachineHelper.STANDARD_MACHINE_TAG);
@@ -66,8 +63,6 @@ namespace MedicineCraftingbyKuon
             text.gameObject.AddComponent<CentrifugeLinks>().Bind(text, OptionAt, SelectComponent);
             start.SetCallback(Run);
             machine.onLoaded += _ => {
-                machine.name = L.T("centrifuge_name", "离心机");
-                machine.shortDescription = L.T("centrifuge_desc", "点击带下划线的成分名，查看该成分的预计分离量。点击「启动」分离一次。默认选取粒径最大的成分，同粒径先取含量最多的。");
                 ModuleEffectHelper.ComputeAllModuleTempStat(modules.childItems);
                 ModuleHelper.ComputeModuleEffect(modules.childItems, machine);
                 ModuleHelper.ApplyBasicModuleEffect(modules, null, machine);
@@ -76,9 +71,17 @@ namespace MedicineCraftingbyKuon
             window.openCallback += Refresh;
             machine.onOneSecondItemFunc += (_, __, ___) => Refresh();
             ModHelper.SetSource(machine, Entry.Id, Entry.DisplayName);
-            MachineMotion.Track(machine);
+            if (!SaveManager.IsDecoding) MachineMotion.Track(machine);
             ready = true;
             Refresh();
+        }
+
+        internal static void Appearance(GameItem item)
+        {
+            item.useSpriteFromMod = true;
+            item.SetSprite(Entry.Id, ArtKey);
+            item.name = L.T("centrifuge_name", "离心机");
+            item.shortDescription = L.T("centrifuge_desc", "点击带下划线的成分名，查看该成分的预计分离量。点击「启动」分离一次。默认选取粒径最大的成分，同粒径先取含量最多的。");
         }
 
         internal static CentrifugeRatings Ratings(int performance, int quality, int efficiency) =>

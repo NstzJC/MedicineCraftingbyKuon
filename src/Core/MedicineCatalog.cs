@@ -94,7 +94,6 @@ namespace MedicineCraftingbyKuon
         internal const string Extracted = "PE_PHARMA_EXTRACTED_V2";
         internal const string Certified = "PE_PHARMA_CERTIFIED";
         internal const string Uncertified = "PE_PHARMA_UNCERTIFIED";
-        internal const string BaseName = "PE_PHARMA_BASE_NAME";
         internal const string WrongFeature = "PE_PHARMA_BRAND_MISMATCH";
         internal const string PoorFeature = "PE_forged_pharma_certificate_2026_11_07";
         internal const string PendingFeature = "PE_PHARMA_UNCERTIFIED_PRICE";

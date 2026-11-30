@@ -64,6 +64,7 @@ public static class WaterQualityChecks
     public static UnityEngine.Localization.Locale SelectedLocale;
     public static string WantedLocale;
     public static bool Ready;
+    public static Delegate InitializationCompleted;
     private static int earlyGradeLookups;
     private static int recipeLookups, liquidLookups;
     private static int ratchetPlays;
@@ -92,6 +93,9 @@ public static class WaterQualityChecks
         Console.WriteLine("OK  " + message);
     }
 
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static bool HasOxymo() => Liquid.LiquidDict.ContainsKey("pe_oxymo");
+
     public static string GameDataFolder;
     public static int Run(string language, string gameRoot, string releasePackage)
     {
@@ -119,7 +123,10 @@ public static class WaterQualityChecks
             string scan = (string)AccessTools.Method(typeof(ModLoader).Assembly.GetType("ModSecurityDebug"), "Scan")
                 .Invoke(null, new object[] { ModId });
             Console.WriteLine(scan);
-            Check(scan.Contains("declared: none") && scan.Contains("detected: none") &&
+            Check(System.Xml.Linq.XDocument.Load(Path.Combine(releasePackage, "manifest.xml")).Root.Element("GameVersions")
+                .Elements("Version").Single().Value == "1.0.0", "Release manifest covers the 1.0.0 revision family");
+            Check(!scan.Contains("DEPRECATED") && !scan.Contains("ERROR:") && !scan.Contains("(from December 10, 2026)") &&
+                scan.Contains("declared: none") && scan.Contains("detected: none") &&
                 !scan.Contains("HARD FLAGS") && !scan.Contains("UNDECLARED") && !scan.Contains("scan error"),
                 "Official mod-scan accepts the Release package");
             package.FolderPath = Environment.CurrentDirectory;
@@ -141,15 +148,11 @@ public static class WaterQualityChecks
         // and localization callbacks can run without a Unity scene.
         var headless = new Harmony("test.water-quality.scene");
         headless.Patch(AccessTools.Method(typeof(LocHelper), "HasEntry"), prefix: new HarmonyMethod(typeof(WaterQualityChecks), "HasItemName"));
-        var stop = new HarmonyMethod(typeof(WaterQualityChecks), "StopAtSceneServices");
-        headless.Patch(AccessTools.Method(mod.GetType(ModId + ".IsotopeHighlights"), "Clear"), prefix: stop);
-        headless.Patch(AccessTools.Method(mod.GetType(ModId + ".MachineMotion"), "Tick"), prefix: stop);
-        headless.Patch(AccessTools.Method(mod.GetType(ModId + ".CompanyPlates"), "SizeSprites"), prefix: stop);
         var assetsLoaded = (Action<LoadedMod>)AccessTools.Field(typeof(ModHook), "OnModAssetsLoaded").GetValue(null);
         var otherMod = new LoadedMod { Manifest = new ModManifest { ID = "other", Name = "Other MOD" } };
         assetsLoaded(otherMod);
         Action loadAssets = delegate { assetsLoaded(package); };
-        if (language != "ru") RunUntilSceneServices(loadAssets);
+        if (language != "ru") loadAssets();
         var directory = StandIn<ModItemDirectory>();
         var factories = new Dictionary<string, Func<GameItem>>();
         AccessTools.Property(typeof(ModItemDirectory), "factoryDictionary").SetValue(directory, factories, null);
@@ -158,7 +161,8 @@ public static class WaterQualityChecks
         register(directory);
         Check(factories.ContainsKey("PE_immunivax") && !factories.ContainsKey("PE_raw_pe_immunivax") && !factories.ContainsKey("PE_book_2"), "Directory registers drug factories before starting a game");
         if (language == "en") { Ready = true; SelectLanguage(language); }
-        Check(recipeLookups == 0 && liquidLookups == 0, "Menu, asset, directory and menu-language callbacks leave both game tables cold");
+        Check(language == "ru" ? recipeLookups == 0 && liquidLookups == 0 : HasOxymo(),
+            "Directory stays cold before assets; own assets synchronize both registries");
         Check(harmony.GetPatchedMethods().Select(m => m.DeclaringType).OrderBy(t => t.Name)
             .SequenceEqual(new[] { typeof(ModConfigWindow), typeof(NetworkUpgrade) }), "Only settings and network definitions are installed in the main menu");
 
@@ -171,7 +175,7 @@ public static class WaterQualityChecks
     {
         var manifest = package.Manifest;
         // An unrelated consumer is allowed to initialize the original English recipes first.
-        var stockRecipes = ChemFinisherRecipe.chemFinisherRecipes.ToArray();
+        var stockRecipes = ChemFinisherRecipe.InitRecipes().ToArray();
         var foreignRecipe = new ChemFinisherRecipe { identifier = "other_mod_product", displayName = "Custom label" };
         ChemFinisherRecipe.chemFinisherRecipes.Add(foreignRecipe);
         var coffee = ChemFinisherRecipe.GetRecipeById("caffeine_pill");
@@ -186,42 +190,60 @@ public static class WaterQualityChecks
             "Difficulty uses the configured balance even when the package asset event is late");
         Check(Harmony.GetPatchInfo(AccessTools.Method(typeof(MedsItemDirectory), "Injector")).Owners.Contains(Owner) &&
             Harmony.GetPatchInfo(AccessTools.Method(typeof(ChemFinisherRecipe), "CanOutput")).Owners.Contains(Owner) &&
-            Liquid.LiquidDict.ContainsKey("pe_oxymo"), "Initial injector factory, saved machine guard and chemistry are ready together");
+            (language == "ru" || Liquid.LiquidDict.ContainsKey("pe_oxymo")), "Factory and saved machine guards precede starting items");
+        if (language == "ru")
+        {
+            var native = NewItem("large_purple_injector");
+            native.uniqueId = 713;
+            native.ModifyTag("CHEMICAL_PRODUCT_PURITY_TAG", tag => tag.Enable().SetDouble(70), true);
+            AccessTools.Method(mod.GetType(ModId + ".Immunivax"), "EnsureNativeComposition").Invoke(null, new object[] { native });
+            Check(ChemicalHelper.GetTotalVolume(native) == 4000 && Liquid.LiquidDict.ContainsKey("pe_immunivax") &&
+                ChemFinisherRecipe.GetRecipeById("PE_immunivax") == null, "Starting dose gets numeric chemistry before asset recipes");
+        }
         var tickType = mod.GetType(ModId + ".ExpansionTick", true);
         var tick = (Action)Delegate.CreateDelegate(typeof(Action), FormatterServices.GetUninitializedObject(tickType),
             AccessTools.Method(tickType, "Update"));
         var loaded = (Action)AccessTools.Field(typeof(ModHook), "OnGameLoadedLate").GetValue(null);
         var newGame = (Action<string>)AccessTools.Field(typeof(ModHook), "OnNewGameStarted").GetValue(null);
         Action startGame = delegate { newGame("probe"); };
-        RunUntilSceneServices(language == "zh" ? loaded : startGame);
+        (language == "zh" ? loaded : startGame)();
         Check(harmony.GetPatchedMethods().Count() == (Ready ? 50 : 47), "Shop inventory installs eight presentation and interaction targets");
-        RunUntilSceneServices(tick);
+        tick();
         Check(earlyGradeLookups == 0, "Loading waits for Unity localization");
         if (language != Locale)
         {
             Ready = true;
-            RunUntilSceneServices(tick);
+            tick();
             Check(earlyGradeLookups == 0, "The temporary English locale does not initialize quality tables");
         }
         Ready = true;
-        SelectLanguage(language);
-        // Cover both startup orderings: the final locale or the MOD assets may arrive first.
         if (language == "ru")
         {
-            // The locale changed before our asset callback subscribed to its event.
-            RunUntilSceneServices(tick);
-            Check(coffee.displayName == "ru:item_caffeine_pill_name",
-                "Readiness retry repairs a cached recipe without a locale notification");
-            RunUntilSceneServices(loadAssets);
+            Locale = language;
+            SelectedLocale.Identifier = new UnityEngine.Localization.LocaleIdentifier(language);
+            InitializationCompleted.DynamicInvoke(new object[] { null });
+            loadAssets();
         }
+        else SelectLanguage(language);
         Check(harmony.GetPatchedMethods().Count() == 50, "All targets installed when the saved locale and inventory are ready");
         CheckFinisherNames(stockRecipes, package);
+        var ownedRow = ChemFinisherRecipe.GetRecipeById("PE_immunivax");
+        var lostLiquid = Liquid.LiquidDict["pe_salve"];
+        Liquid.LiquidDict.Remove("pe_salve");
+        ChemFinisherRecipe.chemFinisherRecipes.Remove(ownedRow);
+        loadAssets();
+        Check(ReferenceEquals(lostLiquid, Liquid.LiquidDict["pe_salve"]) &&
+            Liquid.Liquids.Count(x => x.identifier == "pe_salve") == 1 &&
+            ChemFinisherRecipe.chemFinisherRecipes.Count(x => x.identifier == "PE_immunivax") == 1 &&
+            ChemFinisherRecipe.GetRecipeById("PE_immunivax").displayName == package.Localization[language]["item_immunivax_name"],
+            "A registry reset in the same language restores the missing rows exactly once");
+        Check(ChemFinisherRecipe.GetRecipeById("phagimycin_pill") == null, "Licensed medicine has no mod finisher recipe");
         Check(manifest.Name == package.Localization[language]["mod_name"], "Menu title on " + language + " startup");
-        RunUntilSceneServices(loadAssets);
-        RunUntilSceneServices(tick);
+        loadAssets();
+        tick();
         difficulty.Invoke(null, new object[] { "normal" });
-        RunUntilSceneServices(language == "zh" ? startGame : loaded);
-        RunUntilSceneServices(tick);
+        (language == "zh" ? startGame : loaded)();
+        tick();
         Check(harmony.GetPatchedMethods().Count() == 50 && harmony.GetPatchedMethods().All(target => {
             var patches = Harmony.GetPatchInfo(target);
             return patches.Prefixes.Concat(patches.Postfixes).Concat(patches.Transpilers).Concat(patches.Finalizers)
@@ -253,7 +275,7 @@ public static class WaterQualityChecks
         Check(manifest.Name == package.Localization[nextLanguage]["mod_name"], "Menu title after switching to " + nextLanguage);
         SelectLanguage("fr");
         Check(manifest.Name == package.Localization["en"]["mod_name"], "Untranslated menu title falls back to English");
-        RunUntilSceneServices(entry.OnDisable);
+        entry.OnDisable();
         Check(!(bool)AccessTools.Property(typeof(LocalizationSettings), "HasSelectedLocaleChangedSubscribers")
             .GetValue(settings, null), "Disabling removes the language listener even after repeated asset callbacks");
         SelectLanguage("ru");
@@ -286,16 +308,6 @@ public static class WaterQualityChecks
         SelectedLocale.Identifier = new UnityEngine.Localization.LocaleIdentifier(language);
         AccessTools.Method(typeof(LocalizationSettings), "InvokeSelectedLocaleChanged")
             .Invoke(LocalizationSettings.Instance, new object[] { SelectedLocale });
-    }
-
-    private sealed class SceneServicesReached : Exception { }
-    private static void StopAtSceneServices() { throw new SceneServicesReached(); }
-
-    private static void RunUntilSceneServices(Action callback)
-    {
-        try { callback(); }
-        catch (SceneServicesReached) { return; }
-        throw new Exception("The loader or frame callback did not reach the scene services");
     }
 
     private static Func<GameItem, bool> WaterPreference(string factory)
@@ -574,6 +586,7 @@ public static class WaterQualityChecks
             Check(dialog != null && dialog.plainText == text[defect.Value], Locale + " buyer uses the packaged text for " + defect.Value);
         }
         var medicine = NewItem("black_injector");
+        medicine.uniqueId = 712;
         medicine.ModifyTag("PE_PHARMA_ORIGIN_V2", t => t.Enable().SetString("original"), true);
         foreach (var key in new[] { "PE_PHARMA_BRAND_STAMP", "PE_PHARMA_ISOTOPE_V2", "PE_PHARMA_NETWORK_V2" })
             medicine.ModifyTag(key, t => t.Enable().SetString("pastel"), true);
@@ -581,7 +594,8 @@ public static class WaterQualityChecks
         var savedLabel = new ItemFeature("PE_PHARMA_BRAND_AUTHENTICITY") { identifier = "PE_PHARMA_CERTIFIED_LABEL" };
         savedLabel.SetActualDisplay("old saved label").SetPublicDisplay("old saved label");
         medicine.itemFeatures.Add(savedLabel);
-        medicine.onLoaded(medicine);
+        ChemicalHelper.SetChemContentUL(medicine, "synaprest", 4000);
+        AccessTools.Method(mod.GetType(ModId + ".Entry"), "ReprojectItem").Invoke(null, new object[] { medicine });
         Check(medicine.FindItemFeatureByID(savedLabel.identifier).GetBaseCurrentDisplay() == text["cert_public_yes"],
             Locale + " item load refreshes a previously saved certification label");
 

@@ -144,9 +144,17 @@ CallBrand 'Set' @($pill,'PE_PHARMA_BASE_NAME','噬菌霉素片')
 $pill.name='噬菌霉素片'
 [ContrabandHelper]::RemoveContrabandStatus($pill)
 $entry = [Activator]::CreateInstance($mod.GetType('MedicineCraftingbyKuon.Entry'))
+$package = [LoadedMod]::new()
+$package.Manifest = [ModManifest]::new()
+$package.Manifest.ID = 'MedicineCraftingbyKuon'
+$package.FolderPath = (Resolve-Path $ModFolder).Path
+$package.Assembly = $mod
+$package.IsEnabled = $true
+[ModLoader].GetField('mods',$static).GetValue($null).Add($package)
 $entry.OnEnable()
-$pill.onLoaded.Invoke($pill)
-Check ($pill.name -ceq '无证噬菌霉素片' -and [ContrabandHelper]::IsContraband($pill) -and !(CallBrand 'CanExtract' @($pill))) 'Loading an old loose pill restores the native name, status and extraction exclusion'
+$mod.GetType("MedicineCraftingbyKuon.Catalog").GetMethod("EnsureChemistrySynced",$static).Invoke($null,@())
+CallBrand 'Restore' @($pill)
+Check ($pill.name -ceq '噬菌霉素片' -and [ContrabandHelper]::IsContraband($pill) -and !(CallBrand 'CanExtract' @($pill))) 'Loading a loose pill preserves its saved name and restores its status and extraction exclusion'
 CallBrand 'Stamp' @($pill,'carmicheal',$false,$false)
 Check ($pill.identifier -ceq 'phagimycin_pill' -and ![ContrabandHelper]::IsContraband($pill) -and (CallBrand 'Status' @($pill)).ToString() -ceq 'Poor' -and !(CallBrand 'CanExtract' @($pill))) 'Stamping converts the pill without granting ghost isotope or network credentials'
 $crafted=Item 'unlicensed_phagimycin_pill'
@@ -178,7 +186,7 @@ foreach ($case in @(@('ISSUE_LABEL',''),@('ISSUE_COLOR',''),@('ISSUE_SERIAL','')
     CallBrand 'Factory' @($dose)
     $null = $dose.EnableTag($case[0])
     CallBrand 'Set' @($dose,'INJECTOR_SERIAL',$case[1])
-    $dose.onLoaded.Invoke($dose)
+    CallBrand 'Restore' @($dose)
     Check ((OriginLine $dose) -ceq '来源：非原厂' -and !(CallBrand 'CanExtract' @($dose))) "Saved counterfeit Immunivax with $($case[0]) / '$($case[1])' is non-factory"
     CallBrand 'Stamp' @($dose,'carmicheal',$true,$true)
     Check ((OriginLine $dose) -ceq '来源：非原厂') 'Completing certification keeps counterfeit provenance'
@@ -198,7 +206,7 @@ $immunivax = $mod.GetType('MedicineCraftingbyKuon.Immunivax')
 $nativeFactoryHook = $immunivax.GetMethod('Postfix',$static)
 $scanFilter = [MedsItemDirectory].GetNestedType('<>c',$inst).GetMethod('<ChemScanner>b__25_2',$inst)
 $scanHandler = [MedsItemDirectory].GetNestedType('<>c',$inst).GetField('<>9',$static).GetValue($null)
-$lateMedicine = $mod.GetType('MedicineCraftingbyKuon.Entry').GetMethod('RestoreMedicineAfterLoad',$static)
+$lateMedicine = $mod.GetType('MedicineCraftingbyKuon.Entry').GetMethod('ReprojectItem',$static)
 $medicalBuyer = [StoreClient]::new()
 $medicalBuyer.clientBuyingTagList.Add('MEDICAL')
 foreach ($counterfeit in $false,$true) {
@@ -231,7 +239,7 @@ foreach ($item in $newStock) { $item.RemoveAllFeature() } # PlayerStore.LoadGame
 $genuineFeature = [ItemFeature]::new('CATEGORY_GENUINE_INJECTOR')
 $genuineFeature.identifier = 'genuine_injector'
 $oldNpc.AddItemFeature($genuineFeature)
-$lateMedicine.Invoke($null,(,$newStock))
+foreach ($medicine in $newStock) { $lateMedicine.Invoke($null,@($medicine)) }
 Check ($medicalBuyer.IsClientBuyingThisItem($oldNpc) -and $medicalBuyer.IsClientBuyingThisItem($oldPink) -and
     [ChemicalProductHelper]::GetPurity($oldPink) -eq 70 -and $null -ne [ChemicalProductHelper]::GetChemicalFeature($oldPink) -and
     [object]::ReferenceEquals($genuineFeature,$oldNpc.FindItemFeatureByCategory('CATEGORY_GENUINE_INJECTOR'))) 'After the saved feature list replaces the factory features, both original syringes can be sold and retain their inspection data'
@@ -239,7 +247,7 @@ Check ($medicalBuyer.IsClientBuyingThisItem($oldNpc) -and $medicalBuyer.IsClient
 foreach ($savedGrade in $false,$true) {
     [ChemicalProductHelper]::InitChemicalProduct($oldNpc,'pe_immunivax') # Stock previously saved with 2026.11.28.5.
     if (!$savedGrade) { $oldNpc.RemoveFeatureByCategory('CATEGORY_CHEMICAL_PURITY') }
-    $lateMedicine.Invoke($null,(,$newStock))
+    foreach ($medicine in $newStock) { $lateMedicine.Invoke($null,@($medicine)) }
     Check ($oldNpc.IsTag('CHEMICAL_PRODUCT_TAG') -and [ChemicalProductHelper]::GetChemicalFeature($oldNpc).realCondition.identifier -ceq 'street_standard' -and
         $medicalBuyer.IsClientBuyingThisItem($oldNpc) -and [ChemicalHelper]::GetTotalVolume($oldNpc) -eq 4000) "Legacy stock migrates with or without a saved grade (saved=$savedGrade)"
 }
@@ -247,14 +255,14 @@ foreach ($savedGrade in $false,$true) {
 [ChemicalProductHelper]::SetPurityFeature($oldNpc,[ItemConditionList]::CreateStreetStandard(),[ItemConditionList]::CreateLabPure())
 $savedLabel = [ChemicalProductHelper]::GetChemicalFeature($oldNpc)
 $null=$oldNpc.DisableTag('CHEMICAL_PRODUCT_PURITY_TAG')
-$lateMedicine.Invoke($null,(,$newStock))
+foreach ($medicine in $newStock) { $lateMedicine.Invoke($null,@($medicine)) }
 Check ($oldNpc.IsTag('CHEMICAL_PRODUCT_TAG') -and [object]::ReferenceEquals($savedLabel,[ChemicalProductHelper]::GetChemicalFeature($oldNpc)) -and
     $savedLabel.fakeCondition.identifier -ceq 'lab_pure' -and [ChemicalProductHelper]::GetPurity($oldNpc) -eq 60) 'Repairing a missing numeric purity preserves the saved label and grade'
 [ChemicalHelper]::SetChemContentUL($oldNpc,'pe_immunivax',1357)
 [ChemicalProductHelper]::GradeProduct($oldNpc)
 $grade=[ChemicalProductHelper]::GetChemicalFeature($oldNpc)
 $purity=[ChemicalProductHelper]::GetPurity($oldNpc)
-$lateMedicine.Invoke($null,(,$newStock))
+foreach ($medicine in $newStock) { $lateMedicine.Invoke($null,@($medicine)) }
 Check ($oldNpc.GetTagReadonly('CURRENT_PART_PE_IMMUNIVAX').GetInt() -eq 1357 -and
     [ChemicalProductHelper]::GetPurity($oldNpc) -eq $purity -and [object]::ReferenceEquals($grade,[ChemicalProductHelper]::GetChemicalFeature($oldNpc))) 'Loading again keeps the existing amounts, purity and feature'
 
@@ -277,8 +285,8 @@ $shopInstance = [EmporiumEntry].GetField('<Instance>k__BackingField',$static)
 $shopInstance.SetValue($null,$shop)
 $normalLoad = [ModHook].GetField('OnGameLoadedNormal',$static).GetValue($null)
 $lateHooks = [ModHook].GetField('OnGameLoadedLate',$static).GetValue($null).GetInvocationList()
-$restoreStore = $lateHooks | Where-Object { $_.Method.Name -ceq 'RestoreStoreMedicine' }
-Check ($lateHooks.IndexOf($restoreStore) -lt $lateHooks.Count-1 -and $lateHooks[-1].Method.Name -ceq 'Loaded') 'Medicine is restored before claims and visitor setup'
+$restoreStore = $entry.GetType().GetMethod('ReprojectAllManagedItems',$static)
+Check ($lateHooks.Count -eq 1 -and $lateHooks[0].Method.Name -ceq 'OnSessionReady') 'One late callback owns chemistry, claims and projection'
 $gradeDifference = [ChemicalFeedbackHelper].GetMethod('GetPurityGradeDifference',$static)
 $feedbackLevel = [ChemicalFeedbackHelper].GetMethod('GetItemFeedbackLevel',$static)
 try {
@@ -300,8 +308,8 @@ try {
     $normalLoad.Invoke()
     $savedFeatures.Clear()
     $soldDoses[2].RemoveAllFeature()
-    $restoreStore.Invoke()
-    $restoreStore.Invoke()
+    $restoreStore.Invoke($null,@())
+    $restoreStore.Invoke($null,@())
     Check ([ChemicalProductHelper]::GetPurity($inertDose) -eq 0 -and $inertDose.GetTagReadonly('CURRENT_PART_STARCH').GetInt() -eq 1000 -and
         $null -ne [ChemicalProductHelper]::GetChemicalFeature($inertDose)) 'A hireling pill with 1000 uL of filler and no product tag keeps its zero-active composition'
     for ($i=0; $i -lt $soldDoses.Count; $i++) {
@@ -328,7 +336,7 @@ $vendor = Item 'black_injector'
 $null = $vendor.DisableTag('IS_OWNED_TAG')
 $ordinary = Item 'ordinary'
 $samples = [GameItem[]]@($vendor,$ordinary,$syringe)
-$lateMedicine.Invoke($null,(,$samples))
+foreach ($medicine in $samples) { $lateMedicine.Invoke($null,@($medicine)) }
 Check ($null -ne $syringe.canActivateSlotItemFunc -and $syringe.IsTag('CHEMICAL_PRODUCT_TAG') -and
     $null -eq $vendor.canActivateSlotItemFunc -and $vendor.IsTag('CHEMICAL_PRODUCT_TAG') -and
     !$ordinary.IsTag('CHEMICAL_PRODUCT_TAG')) 'Loading grades owned and vendor doses and binds activation controls only for owned stock'
@@ -351,8 +359,8 @@ foreach ($case in @(
     Set-Purity $dose $saved
     [ChemicalProductHelper]::SetPurityFeature($dose,[ItemConditionList]::CreateLabPure())
     $oneDose = [GameItem[]]@($dose)
-    $lateMedicine.Invoke($null,(,$oneDose))
-    $lateMedicine.Invoke($null,(,$oneDose))
+    foreach ($medicine in $oneDose) { $lateMedicine.Invoke($null,@($medicine)) }
+    foreach ($medicine in $oneDose) { $lateMedicine.Invoke($null,@($medicine)) }
     $grade = [ChemicalProductHelper]::GetChemicalFeature($dose)
     Check ($dose.GetTagReadonly([Liquid]::GetCurrentPartFromId($ingredient)).GetInt() -eq $active -and
         $dose.GetTagReadonly('CURRENT_PART_STARCH').GetInt() -eq ($volume-$active) -and
@@ -368,7 +376,7 @@ Set-Purity $measuredPill 99
 [ChemicalProductHelper]::SetPurityFeature($measuredPill,[ItemConditionList]::CreateLabPure(),[ItemConditionList]::CreateJunkGrade())
 $exposedLabel = [ChemicalProductHelper]::GetChemicalFeature($measuredPill)
 $exposedLabel.SetExposed($true)
-$lateMedicine.Invoke($null,(,[GameItem[]]@($measuredPill)))
+$lateMedicine.Invoke($null,@($measuredPill))
 Check ([ChemicalProductHelper]::GetPurity($measuredPill) -eq 78 -and $exposedLabel.realCondition.identifier -ceq 'street_standard' -and
     $exposedLabel.fakeCondition.identifier -ceq 'junk_grade' -and $exposedLabel.IsExposed() -and
     $measuredPill.GetTagReadonly('CURRENT_PART_PE_ANTIBIOTIC').GetInt() -eq 780 -and
@@ -377,7 +385,7 @@ foreach ($invalid in -1,101,[double]::NaN,[double]::PositiveInfinity) {
     foreach ($id in 'phagimycin_pill','pink_injector') {
         $dose = Item $id
         Set-Purity $dose $invalid
-        $lateMedicine.Invoke($null,(,[GameItem[]]@($dose)))
+        $lateMedicine.Invoke($null,@($dose))
         $purity = [ChemicalProductHelper]::GetPurity($dose)
         Check ($purity -ge 60 -and $purity -le 80 -and ($id -ne 'pink_injector' -or $purity -eq 70)) "$id uses its stock default when saved purity is $invalid"
     }
@@ -402,7 +410,7 @@ try {
 } finally { CallBrand 'Set' @($syringe,'ACTIVATE_INGREDIENT_TAG',$ingredient) }
 $firstCan = $syringe.canActivateSlotItemFunc
 $measured = 100.0 * $syringe.GetTagReadonly('CURRENT_PART_SYNAPREST').GetInt() / [ChemicalHelper]::GetTotalVolume($syringe)
-$lateMedicine.Invoke($null,(,$samples))
+foreach ($medicine in $samples) { $lateMedicine.Invoke($null,@($medicine)) }
 Check ([object]::ReferenceEquals($firstCan,$syringe.canActivateSlotItemFunc) -and [ChemicalProductHelper]::GetPurity($syringe) -eq $measured) 'A second load repairs the stale numeric purity from the existing mixture and preserves the installed controls'
 
 $calls = [Collections.Generic.List[string]]::new()
@@ -512,18 +520,18 @@ foreach ($case in @(@('PE_pharma_certifier_2026_11_07',2,'MID'),@('PE_pharma_cer
     $expectedLevel='CONTRABAND_LEVEL_'+$case[2]
     Check ([ContrabandHelper]::IsContraband($eq) -and $eq.GetTagReadonly('CONTRABAND_LEVEL').GetString() -ceq $expectedLevel) "Native contraband grade for $($case[0]) is $($case[2])"
     [ContrabandHelper]::RemoveContrabandStatus($eq)
-    $eq.onLoaded.Invoke($eq)
+    $lateMedicine.Invoke($null,@($eq))
     Check ([ContrabandHelper]::IsContraband($eq) -and $eq.GetTagReadonly('CONTRABAND_LEVEL').GetString() -ceq $expectedLevel) "Saved equipment recovers its contraband grade ($($case[0]))"
 }
 $oldChip=Item 'PE_network_registration_chip'
 $supplies.GetMethod('ChipAppearance',$static).Invoke($null,@($oldChip))
 Check ($oldChip.getItemSpriteModifierForItemFunc.Method.Name -ceq 'Layers' -and !$oldChip.customText -and
     (ScreenReading $oldChip) -ceq '00') 'A fresh chip shows zero through the native inventory and drag sprite layers'
-$null=$oldChip.SetShape([GridShapeBuilder]::new().SetDataFill(1,1).SetPosition(4,7).Build())
-$null=$oldChip.state.GetTag('PE_REGISTRATION_CHARGES').Enable().SetLong(8)
+$null=$oldChip.SetShape([GridShapeBuilder]::new().SetDataFill(2,2).SetPosition(4,7).Build())
+$supplies.GetMethod('SetCount',$static).Invoke($null,@($oldChip,[long]8))
 $oldChip.customText='8'
 $supplies.GetMethod('ChipAppearance',$static).Invoke($null,@($oldChip))
-Check ($supplies.GetMethod('FitChip',$static).Invoke($null,@($oldChip)) -and $oldChip.shape.width -eq 2 -and $oldChip.shape.height -eq 2 -and $oldChip.shape.minX -eq 4 -and $oldChip.shape.minY -eq 7) 'Old chip expands to four cells at the same position'
+Check ($oldChip.shape.width -eq 2 -and $oldChip.shape.height -eq 2 -and $oldChip.shape.minX -eq 4 -and $oldChip.shape.minY -eq 7) 'Released chip preserves its four-cell footprint and placement'
 Check ($oldChip.name -ceq '网络入侵芯片' -and $oldChip.spritePath -ceq 'pe_network_chip' -and $oldChip.useSpriteFromMod -and $oldChip.GetTagReadonly('PE_REGISTRATION_CHARGES').GetLong() -eq 8) 'Chip refresh selects the mod sprite and preserves charges'
 Check (!$oldChip.customText -and (ScreenReading $oldChip) -ceq '08') 'Loading an existing chip moves its saved count onto the PCB screen'
 $supplies.GetMethod('SetCount',$static).Invoke($null,@($oldChip,[long]12))
@@ -1729,11 +1737,11 @@ try {
 } finally { $decoding.SetValue($null,$false) }
 $legacyBlack=Item 'black_injector'
 $legacyBlack.SetGameItemType('NARCOTIC')
-$lateMedicine.Invoke($null,(,[GameItem[]]@($legacyBlack)))
+$lateMedicine.Invoke($null,@($legacyBlack))
 Check (!$legacyBlack.IsGameItemType('NARCOTIC') -and !$legacyBlack.IsTag('NARCOTIC')) 'RestoreMedicineAfterLoad strips legacy NARCOTIC from black_injector'
 
 # #13B Option B: identical managed medicines (except large_purple_injector) can stack; mismatched or native Immunivax cannot
-$catalog.GetMethod('InstallChemistry',$static).Invoke($null,@())
+$catalog.GetMethod('EnsureChemistrySynced',$static).Invoke($null,@())
 $salveA=Item 'salve'
 $null=$salveA.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($salveA,'pe_salve',950)
@@ -1829,7 +1837,7 @@ $guardCalls=@($patchedIns | Where-Object { $_.operand -and $_.operand.ToString()
 Check ($guardCalls.Count -eq 2) 'CertificationRefundAmount Transpiler guards exactly 2 refund decision callbacks'
 
 # Route B: Chem Finisher uses vanilla CanOutput without fragile UI/button hijacking, and marks patent output on IntroduceImpurity
-$catalog.GetMethod('InstallChemistry',$static).Invoke($null,@())
+$catalog.GetMethod('EnsureChemistrySynced',$static).Invoke($null,@())
 Check ($null -eq $mod.GetType('MedicineCraftingbyKuon.FinisherMachineGuard') -and $null -eq $mod.GetType('MedicineCraftingbyKuon.FinisherOutputBinding')) 'Removed FinisherMachineGuard and FinisherOutputBinding'
 $marking=$mod.GetType('MedicineCraftingbyKuon.FinisherOutputMarking').GetMethod('Postfix',$static)
 $outPink=Item 'pink_injector'
