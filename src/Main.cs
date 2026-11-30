@@ -1012,6 +1012,47 @@ namespace MedicineCraftingbyKuon
 	[HarmonyPatch(typeof(ChemFinisherUIManager), "OpenUI")]
 	internal static class FinisherOptionsGuard
 	{
+		// Refresh only recipe captions before the packaging UI is constructed.
+		private static void Prefix()
+		{
+			if (!Entry.Enabled || ChemFinisherRecipe.chemFinisherRecipes == null) return;
+			foreach (var recipe in ChemFinisherRecipe.chemFinisherRecipes)
+			{
+				if (recipe == null) continue;
+				// Native recipes cache their captions before the selected locale is ready.
+				// Resolve only the seven verified vanilla item keys using the official game localization.
+				string nativeKey = recipe.identifier switch
+				{
+					"dream_dust" => "item_dream_dust_name",
+					"nightmare_dust" => "item_nightmare_dust_name",
+					"caffeine_pill" => "item_caffeine_pill_name",
+					"zyanide_pill" => "item_zyanide_pill_name",
+					"birth_control_pill" => "item_birth_control_pill_name",
+					"fanta_pill" => "item_fanta_pill_name",
+					"pink_alt_injector" => "item_pink_alt_injector_name",
+					_ => null
+				};
+				if (nativeKey != null)
+				{
+					string localized = LocHelper.GetLocalizedItem(nativeKey);
+					if (!string.IsNullOrEmpty(localized) && localized != nativeKey)
+						recipe.displayName = localized;
+					continue;
+				}
+				string key = recipe.identifier switch
+				{
+					"unlicensed_phagimycin_pill" => "guide_r_pill_title",
+					"salve" => "liq_salve",
+					"pink_injector" => "drug_oxymo_short",
+					"PE_immunivax" => "item_immunivax_name",
+					"black_injector" => "drug_synaprest_short",
+					_ => null
+				};
+				if (key != null)
+					recipe.displayName = L.T(key, recipe.displayName);
+			}
+		}
+
 		private static void Postfix(ChemFinisherUIManager __instance)
 		{
 			ProductionGuards.RefreshChoices(__instance);
