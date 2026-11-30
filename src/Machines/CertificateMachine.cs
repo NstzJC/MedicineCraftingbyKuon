@@ -30,7 +30,11 @@ namespace MedicineCraftingbyKuon
         private readonly GameGridInventory modules = new GameGridInventory(MachineHelper.DEFAULT_MODULE_BAY_CONFIG, MachineHelper.DEFAULT_MODULE_BAY_WIDTH);
         private readonly MachineryText status = new MachineryText("", 6, HorizontalAlignmentOptions.Left, false);
         private readonly MachineryButton[] certify = new MachineryButton[4];
-        private readonly MachineryButton extract = new MachineryButton(L.T("cert_btn_extract", "提取认证同位素"));
+        private static string ExtractText => L.T("cert_btn_extract", "提取认证同位素");
+        private static string SmartText => L.T("certifier_smart_extract", "智能提取");
+        private static string SmartTip => L.T("certifier_smart_extract_tip", "开启后，被提取同位素的药品可以保留同位素认证状态，但获得的同位素数量根据机器效率会有所减少。");
+        private static string MachineName => L.T("certifier_name", "药品认证机");
+        private readonly MachineryButton extract = new MachineryButton(ExtractText);
         private readonly MachineryRadioButton smartExtraction;
         private readonly GameItem machine;
         private bool busy;
@@ -71,20 +75,15 @@ namespace MedicineCraftingbyKuon
                 int mode = i;
                 certify[i] = new MachineryButton(ModeName(i), () => Run(mode), 62);
             }
-            smartExtraction = new MachineryRadioButton(L.T("certifier_smart_extract", "智能提取"), false, SetSmartExtraction)
-                .SetDescription(L.T("certifier_smart_extract_tip", "开启后，被提取同位素的药品可以保留同位素认证状态，但获得的同位素数量根据机器效率会有所减少。"));
-            var window = MachineHelper.CreateMachineryWindow(true, MachineHelper.PowerPanel(battery),
-                MachineHelper.Panel(L.T("panel_modules", "通用模组"), modules, "module"),
-                MachineHelper.Panel(L.T("panel_drugs", "药品"), drugs, "processing"),
-                MachineHelper.Panel(L.T("panel_plate", "母版"), plate, "certificate"),
-                MachineHelper.Panel(CertificationSupplies.ChipName, chip, "chip"),
-                MachineHelper.Panel(L.T("panel_certify", "认证"), MachineryStack.Vertical(status,
-                    MachineryStack.Horizontal(certify[0], certify[1]), MachineryStack.Horizontal(certify[2], certify[3]),
-                    smartExtraction, extract).SetMainAlign(MachineryStack.Align.Start), "control").SetMinWidth(134));
-            window.SetTitle(L.T("certifier_name", "药品认证机"));
+            smartExtraction = new MachineryRadioButton(SmartText, false, SetSmartExtraction).SetDescription(SmartTip);
+            var language = new MachineWindowLanguage();
+            var controls = MachineryStack.Vertical(status, MachineryStack.Horizontal(certify[0], certify[1]),
+                MachineryStack.Horizontal(certify[2], certify[3]), smartExtraction, extract).SetMainAlign(MachineryStack.Align.Start);
+            var window = CreateWindow(language, controls);
+            window.SetTitle(MachineName);
             machine = ItemDirectory.CreateEmptyItem(ItemId).SetContentWindow(window).SetSpriteAndShape("Items/items_tool2", "printer_off");
             ChipHosts.Add(chip, this);
-            machine.name = L.T("certifier_name", "药品认证机");
+            machine.name = MachineName;
             machine.unitValue = Settings.Current.Prices.CertificateMachinePrice;
             machine.EnableTag("CONTAINER_TAG");
             machine.EnableTag(MachineHelper.STANDARD_MACHINE_TAG);
@@ -106,13 +105,30 @@ namespace MedicineCraftingbyKuon
             }
             machine.onLoaded += ResizeTray;
             machine.onCycleEndSlotItemFunc += (_, __, ___) => Night();
-            window.openCallback += Refresh;
+            language.Attach(machine, RefreshWindowControls);
             IsotopeHighlights.Register(window, this);
             machine.onOneSecondItemFunc += (_, __, ___) => Refresh();
             ModHelper.SetSource(machine, Entry.Id, Entry.DisplayName);
             if (!SaveManager.IsDecoding) Appearance(machine);
             CertificationSupplies.SetContraband(machine, 2);
             if (!SaveManager.IsDecoding) MachineMotion.Track(machine);
+            Refresh();
+        }
+
+        private PixelWindow CreateWindow(MachineWindowLanguage language, PixelElement controls) =>
+            MachineHelper.CreateMachineryWindow(true, MachineHelper.PowerPanel(battery),
+                language.Panel(() => L.T("panel_modules", "通用模组"), modules, "module"),
+                language.Panel(() => L.T("panel_drugs", "药品"), drugs, "processing"),
+                language.Panel(() => L.T("panel_plate", "母版"), plate, "certificate"),
+                language.Panel(() => CertificationSupplies.ChipName, chip, "chip"),
+                language.Panel(() => L.T("panel_certify", "认证"), controls, "control").SetMinWidth(134));
+
+        private void RefreshWindowControls()
+        {
+            machine.contentWindow.SetTitle(MachineName);
+            for (int i = 0; i < certify.Length; i++) certify[i].SetText(ModeName(i));
+            extract.SetText(ExtractText);
+            smartExtraction.SetText(SmartText).SetDescription(SmartTip);
             Refresh();
         }
 
@@ -177,7 +193,7 @@ namespace MedicineCraftingbyKuon
 
         internal static void Appearance(GameItem item)
         {
-            item.name = L.T("certifier_name", "药品认证机");
+            item.name = MachineName;
             item.shortDescription = L.T("certifier_desc", "原厂药可提取认证同位素，按厂商存入本机。装入母版即可办理该厂牌的认证。联网登记次数由芯片夜间积蓄。");
             item.useSpriteFromMod = true;
             item.SetSprite(Entry.Id, SpriteKey);

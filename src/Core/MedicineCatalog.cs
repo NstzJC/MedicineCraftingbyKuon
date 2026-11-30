@@ -9,16 +9,15 @@ namespace MedicineCraftingbyKuon
     internal readonly struct MedicineIdentity
     {
         internal readonly Drug Drug;
-        internal readonly string Id, ReferenceId, Ingredient, Company;
+        internal readonly string Id, Ingredient, Company;
         internal readonly int Tier, PendingLevel;
 
         internal MedicineIdentity(Drug drug, string id, string ingredient, int tier, string company = null,
-            string referenceId = null, int pendingLevel = 2)
+            int pendingLevel = 2)
         {
             Drug = drug;
             Id = id;
             Ingredient = ingredient;
-            ReferenceId = referenceId ?? id;
             Company = company;
             Tier = tier;
             PendingLevel = company == null ? 0 : pendingLevel;
@@ -36,7 +35,7 @@ namespace MedicineCraftingbyKuon
         internal const string ModId = "MedicineCraftingbyKuon", GuideBook = "certification_guide", GuideItem = ModId + "_" + GuideBook;
         internal const string LoosePill = "unlicensed_phagimycin_pill", LicensedPill = "phagimycin_pill",
             Pink = "pink_injector", Black = "black_injector", Salve = "salve",
-            Immunivax = "PE_immunivax", NativeImmunivax = "large_purple_injector";
+            Immunivax = "large_purple_injector";
         internal const string Carmicheal = "carmicheal", Pastel = "pastel";
         internal const string CarmichealPlate = "PE_pharma_certificate_2026_11_07", PastelPlate = "PE_pastel_certificate_master";
         internal const string Chip = "PE_network_registration_chip";
@@ -61,18 +60,18 @@ namespace MedicineCraftingbyKuon
             new MedicineIdentity(Drug.Salve, Salve, Liquids.Salve, 3),
             new MedicineIdentity(Drug.Synaprest, Black, Liquids.Synaprest, 4, Pastel, pendingLevel: 3),
             new MedicineIdentity(Drug.Oxymo, Pink, Liquids.Oxymo, 2, Carmicheal),
-            new MedicineIdentity(Drug.Immunivax, Immunivax, Liquids.Immunivax, 3, Carmicheal, NativeImmunivax)
+            new MedicineIdentity(Drug.Immunivax, Immunivax, Liquids.Immunivax, 3, Carmicheal)
         });
         internal static readonly MedicineIdentity LicensedMedicine = new MedicineIdentity(Drug.Phagimycin, LicensedPill, Liquids.Antibiotic, 3, Carmicheal);
-        private static readonly Dictionary<string, MedicineIdentity> items = Recipes.Concat(new[] {
-            LicensedMedicine,
-            new MedicineIdentity(Drug.Immunivax, NativeImmunivax, Liquids.Immunivax, 3, Carmicheal)
-        }).ToDictionary(item => item.Id, StringComparer.Ordinal);
+        private static readonly Dictionary<string, MedicineIdentity> items = Recipes.Append(LicensedMedicine)
+            .ToDictionary(item => item.Id, StringComparer.Ordinal);
+        private static readonly Dictionary<Drug, MedicineIdentity> byDrug = Recipes.ToDictionary(item => item.Drug);
+        internal static MedicineIdentity For(Drug drug) => byDrug[drug];
 
         internal static readonly IReadOnlyList<MedicineIdentity> Guide = Array.AsReadOnly(
             new[] { LoosePill, Pink, Salve, Immunivax, Black }.Select(id => items[id]).ToArray());
         internal static readonly IReadOnlyList<MedicineIdentity> Certified = Array.AsReadOnly(
-            Guide.Where(item => item.Company != null).ToArray());
+            Recipes.Where(item => item.Company != null).OrderBy(item => item.Drug).ToArray());
 
         internal static bool TryGetItem(string id, out MedicineIdentity item)
         {
@@ -105,14 +104,10 @@ namespace MedicineCraftingbyKuon
         internal const string RegularLabel = "PE_pharma_label_regular";
         internal const string Plate = "PE_PHARMA_CERTIFICATE_TEMPLATE";
         internal const string CompanyName = "PE_PHARMA_COMPANY_NAME";
-        internal const string Sale = "PE_CERT_SALE";
-        internal const string Settled = "PE_CERT_SALE_SETTLED";
-        internal const string NoEvidence = "PE_CERT_NO_EVIDENCE";
         internal const string Charges = "PE_REGISTRATION_CHARGES";
         internal const string ChipProgress = "PE_REGISTRATION_PROGRESS";
         internal const string SmartExtraction = "PE_CERTIFIER_SMART_EXTRACTION";
         internal const string TrayIngots = "PE_CERTIFIER_TRAY_INGOTS";
-        internal const string RefundPrefix = "certificate_refund_v2_";
         internal const string ChemistProgress = "chemist_progress_2026_11_06";
     }
 

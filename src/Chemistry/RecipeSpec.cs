@@ -31,7 +31,6 @@ namespace MedicineCraftingbyKuon
         {
             get
             {
-                if (Id == MedicineCatalog.Immunivax) return L.T("item_immunivax_name", Name);
                 return LocHelper.GetLocalizedOrDefault("Item", "item_" + Id + "_name", Name);
             }
         }

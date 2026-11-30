@@ -33,9 +33,9 @@ namespace MedicineCraftingbyKuon
             return recorded ?? MedicineOrigin.Original;
         }
 
-        private static bool IsCounterfeitImmunivax(GameItem item)
+        internal static bool IsCounterfeitImmunivax(GameItem item)
         {
-            if (item.identifier != Immunivax.NativeItemId) return false;
+            if (item.identifier != Immunivax.ItemId) return false;
             if (item.IsTag(InsInjectorHelper.ISSUE_COLOR) || item.IsTag(InsInjectorHelper.ISSUE_LABEL)) return true;
             if (!item.IsTag(InsInjectorHelper.ISSUE_SERIAL)) return false;
             // Vanilla recalled originals use a seven-digit serial with a known three-digit prefix.
@@ -58,6 +58,7 @@ namespace MedicineCraftingbyKuon
         {
             if (!CanLoad(item)) return;
             Set(item, Origin, MedicineOrigin.Self);
+            if (item.identifier == Immunivax.ItemId) Immunivax.MarkCrafted(item);
             Set(item, IssuerTag, null);
             Set(item, Isotope, null);
             Set(item, Network, null);
@@ -85,7 +86,7 @@ namespace MedicineCraftingbyKuon
             EnsureRecord(item);
             if (item.identifier == MedicineCatalog.LoosePill)
                 ConvertPill(item);
-            if (item.identifier == Immunivax.ItemId && !item.state.IsTag("INJECTOR_SERIAL"))
+            if (Immunivax.IsCrafted(item) && !item.state.IsTag("INJECTOR_SERIAL"))
                 item.ModifyTag("INJECTOR_SERIAL", t => t.Enable().SetString(InsInjectorHelper.GenerateCorrectSerial()), true);
             Set(item, IssuerTag, company);
             if (isotope) Set(item, Isotope, company);
@@ -114,7 +115,7 @@ namespace MedicineCraftingbyKuon
         private static void ApplyBrand(GameItem item, string issuer)
         {
             item.EnableManufacturer(issuer);
-            if (item.identifier == Immunivax.ItemId)
+            if (Immunivax.IsCrafted(item))
             {
                 string display = issuer == CompanyPlates.Carmicheal ? InsInjectorHelper.CORRECT_COMPANY :
                     CompanyPlates.CompanyName(issuer);
@@ -246,8 +247,12 @@ namespace MedicineCraftingbyKuon
         {
             var state = CopyTags(item.state);
             var types = new List<string>(item.itemTypes);
-            var features = item.itemFeatures.FindAll(f => f != null &&
-                !IsDefect(f) && f.identifier != PendingFeatureId && f.identifier != CertifiedFeatureId);
+            var modified = CopyTags(item.modifiedState);
+            var features = new List<ItemFeature>(item.itemFeatures);
+            var certificate = item.FindItemFeatureByCategory(Category);
+            var real = certificate?.realCondition;
+            var printed = certificate?.fakeCondition;
+            bool exposed = certificate?.IsExposed() == true, disabled = certificate?.isDisabled == true;
             string id = item.identifier, displayId = item.identifierName, name = item.name;
             string description = item.shortDescription, flavor = item.flavorText;
             string atlas = item.spriteAtlasPath, sprite = item.spritePath;
@@ -255,7 +260,7 @@ namespace MedicineCraftingbyKuon
             long value = item.unitValue;
             return () => {
                 item.state = state;
-                item.modifiedState = CopyTags(state);
+                item.modifiedState = modified;
                 item.itemTypes = types;
                 item.itemFeatures.Clear();
                 item.itemFeatures.AddRange(features);
@@ -267,7 +272,12 @@ namespace MedicineCraftingbyKuon
                 item.unitValue = value;
                 item.useSpriteFromMod = modSprite;
                 item.SetSprite(atlas, sprite);
-                SyncPriceFeature(item, Status(item));
+                if (certificate != null)
+                {
+                    if (real != null && printed != null) certificate.SetConditions(printed, real);
+                    certificate.SetExposed(exposed);
+                    certificate.isDisabled = disabled;
+                }
                 item.ValidateShapeState();
             };
         }

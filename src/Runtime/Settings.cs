@@ -6,13 +6,6 @@ using Newtonsoft.Json.Linq;
 
 namespace MedicineCraftingbyKuon
 {
-    // Defaults used when Newtonsoft populated a Revision 18 recipe with omitted numeric fields.
-    internal sealed class Revision18Recipe
-    {
-        public double MinTemperature = 40, MaxTemperature = 200;
-        public int ReactionPerSecond = 1000;
-    }
-
     // The embedded and editable documents are compiled/copied from the same source file.
     internal static class Settings
     {
@@ -38,59 +31,12 @@ namespace MedicineCraftingbyKuon
         internal static BalanceTuning Read(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return Parse(defaults);
-            var input = JObject.Parse(text);
-            if (input["RecipeRevision"] != null || input["Recipes"] != null)
-            {
-                if ((int?)input["RecipeRevision"] != 18)
-                    throw new ArgumentException("旧版 Balance.json，请使用新版平衡配置。");
-                input = ReadRevision18(input);
-            }
+            var input = Revision18Balance.Normalize(JObject.Parse(text));
             var merged = (JObject)defaults.DeepClone();
             merged.Merge(input, new Newtonsoft.Json.Linq.JsonMergeSettings {
                 MergeArrayHandling = MergeArrayHandling.Replace, MergeNullValueHandling = MergeNullValueHandling.Merge
             });
             return Parse(merged);
-        }
-
-        private static JObject ReadRevision18(JObject old)
-        {
-            var converted = new JObject();
-            var prices = new JObject();
-            var drugs = new JObject();
-            var reactions = new JObject();
-            converted["Prices"] = prices;
-            converted["Drugs"] = drugs;
-            converted["Reactions"] = reactions;
-            Copy(old, converted, "UpgradeCosts");
-            Copy(old, prices, "CertificateMachinePrice");
-            foreach (var source in (JArray)old["Recipes"] ?? new JArray())
-            {
-                if (!MedicineCatalog.TryGetItem((string)source["Id"], out var item) ||
-                    item.Id == MedicineCatalog.LicensedPill || item.Id == MedicineCatalog.NativeImmunivax) continue;
-                var drug = new JObject();
-                drugs[item.Drug.ToString()] = drug;
-                Copy(source, drug, "Volume", "DoseUL");
-                if (item.Drug == Drug.Immunivax) Copy(source, drug, "Value");
-                var reaction = new JObject();
-                if (item.Drug == Drug.Phagimycin || item.Drug == Drug.Immunivax || item.Drug == Drug.Salve)
-                {
-                    if (source["Input"] != null)
-                    {
-                        var legacy = source.ToObject<Revision18Recipe>();
-                        reaction["MinTemperature"] = legacy.MinTemperature;
-                        reaction["MaxTemperature"] = legacy.MaxTemperature;
-                        if (item.Drug == Drug.Phagimycin) reaction["CatalystPermille"] = legacy.ReactionPerSecond;
-                    }
-                    if (item.Drug != Drug.Phagimycin) Copy(source, reaction, "ReactionPercentPerSecond", "PercentPerTick");
-                    reactions[item.Drug.ToString()] = reaction;
-                }
-            }
-            return converted;
-        }
-
-        private static void Copy(JToken source, JObject target, string key, string name = null)
-        {
-            if (source[key] != null) target[name ?? key] = source[key].DeepClone();
         }
 
         private static int Number(JToken value, int min = 0, int max = int.MaxValue)
@@ -116,8 +62,7 @@ namespace MedicineCraftingbyKuon
             var prices = new PricesTuning(Price("CertificateMachinePrice"), Price("CentrifugePrice"), Price("ChipPrice"), Price("CarmichealPlatePrice"),
                 Price("PastelPlatePrice"), Price("LicensedPillValue"));
             var t = root["Trade"];
-            var trade = new TradeTuning(Number(t["PendingPricePercent"], 0, 100), Number(t["AnalyzerPricePercent"], 0, 100),
-                Number(t["ReputationLimit"], int.MinValue, 0), Number(t["RefundPercent"], 0, 100));
+            var trade = new TradeTuning(Number(t["PendingPricePercent"], 0, 100), Number(t["AnalyzerPricePercent"], 0, 100));
             var c = root["Certifier"];
             var cert = new CertifierTuning(Number(c["BatchPowerKJ"], 1), Number(c["NightPowerKJ"], 1), Number(c["BaseNightGain"], 1),
                 Number(c["ExtractionUL"], 1), Number(c["IrradiationUL"], 1), Number(c["EfficiencyStep"], 1), Number(c["EfficiencyCap"]));

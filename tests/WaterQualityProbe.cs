@@ -165,7 +165,9 @@ public static class WaterQualityChecks
         var register = (Action<ModItemDirectory>)AccessTools.Field(typeof(ModHook), "OnModItemDirectoryInit").GetValue(null);
         register(directory);
         register(directory);
-        Check(factories.ContainsKey("PE_immunivax") && !factories.ContainsKey("PE_raw_pe_immunivax") && !factories.ContainsKey("PE_book_2"), "Directory registers drug factories before starting a game");
+        Check(factories.ContainsKey("PE_centrifuge") && !factories.ContainsKey("large_purple_injector") &&
+            !factories.ContainsKey("PE_raw_pe_immunivax") && !factories.ContainsKey("PE_book_2"),
+            "Directory registers the machines and leaves the canonical injector factory with vanilla");
         if (language == "en") { Ready = true; SelectLanguage(language); }
         Check(language == "ru" ? recipeLookups == 0 && liquidLookups == 0 : HasOxymo(),
             "Directory stays cold before assets; own assets synchronize both registries");
@@ -175,14 +177,10 @@ public static class WaterQualityChecks
         return CheckGame(language, harmony, mod, entry, package, settings, headless, loadAssets, otherMod);
     }
 
-    private static IEnumerable<CodeInstruction> ChangeRefundDialogueKey(IEnumerable<CodeInstruction> instructions)
+    private static string unavailableTarget;
+    private static void SimulateChangedTarget(Type __0, string __1)
     {
-        foreach (var instruction in instructions)
-        {
-            if (instruction.operand as string == "dialog_chem_feedback_goodbye")
-                instruction.operand = "test_changed_refund_dialogue";
-            yield return instruction;
-        }
+        if (__1 == unavailableTarget) throw new MissingMethodException(__0.FullName, __1);
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -197,25 +195,18 @@ public static class WaterQualityChecks
         var coffee = ChemFinisherRecipe.GetRecipeById("caffeine_pill");
         Check(coffee.displayName == "en:item_caffeine_pill_name", "Foreign first read cached the English name");
         coffee.requiredVolume = 4321;
+        var renamed = ChemFinisherRecipe.GetRecipeById(stockRecipes.First(r => r.identifier != coffee.identifier).identifier);
+        renamed.displayName = "Other mod's original recipe";
         var difficulty = AccessTools.Method(typeof(ModHook), "FireOnDifficultyApplied");
-        if (language == "zh")
-        {
-            var changed = new Harmony("test.changed.refund.dialogue");
-            try
-            {
-                changed.Patch(AccessTools.Method(typeof(StoreClientListSpec), nameof(StoreClientListSpec.CreateChemicalFeedbackClient)),
-                    transpiler: new HarmonyMethod(typeof(WaterQualityChecks), nameof(ChangeRefundDialogueKey)) { priority = Priority.First });
-                difficulty.Invoke(null, new object[] { "normal" });
-                var installed = harmony.GetPatchedMethods().ToList();
-                Check(installed.Any(m => m.Name == "IsClientRefusingItem") && installed.Any(m => m.Name == "HandleMicrobeHeat") &&
-                    !installed.Any(m => new[] { "TrackItem", "SelectEligibleChemicalItem", "GetItemFeedbackLevel",
-                        "GenerateReaction", "CreateChemicalFeedbackClient" }.Contains(m.Name)),
-                    "A changed refund callback rolls back the five after-sale hooks and leaves the counter and chemistry active");
-            }
-            finally { changed.UnpatchAll(changed.Id); }
-        }
+        unavailableTarget = language == "zh" ? "MayStack" : language == "en" ? "GetTypeDisplayName" : "GetTooltipBasic";
+        var changed = new Harmony("test.changed.target");
+        var add = mod.GetType(ModId + ".StorePatches+PatchBatch").GetMethods(BindingFlags.Instance | BindingFlags.NonPublic)
+            .Single(m => m.Name == "Add" && m.GetParameters()[0].ParameterType == typeof(Type));
+        changed.Patch(add, prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(SimulateChangedTarget)));
         difficulty.Invoke(null, new object[] { "normal" });
-        Check(harmony.GetPatchedMethods().Count() == (Ready ? 42 : 39), "Difficulty installs gameplay before initial items or decoding");
+        bool Installed(string target) => harmony.GetPatchedMethods().Any(method => method.Name == target);
+        Check(Installed("HandleMicrobeHeat") && Installed("IsClientRefusingItem") && !Installed("GetTooltipBasic"),
+            "Difficulty installs chemistry and trade before inventory presentation");
         var balance = AccessTools.Field(mod.GetType(ModId + ".Settings"), "Current").GetValue(null);
         var prices = AccessTools.Field(balance.GetType(), "Prices").GetValue(balance);
         Check((int)AccessTools.Field(prices.GetType(), "CentrifugePrice").GetValue(prices) == 71,
@@ -229,7 +220,7 @@ public static class WaterQualityChecks
             native.uniqueId = 713;
             AccessTools.Method(mod.GetType(ModId + ".Immunivax"), "Postfix").Invoke(null, new object[] { native });
             Check(ChemicalHelper.GetTotalVolume(native) == 4000 && ChemicalProductHelper.GetPurity(native) == 60 && Liquid.LiquidDict.ContainsKey("pe_immunivax") &&
-                ChemFinisherRecipe.GetRecipeById("PE_immunivax") == null, "Starting dose gets numeric chemistry before asset recipes");
+                ChemFinisherRecipe.GetRecipeById("large_purple_injector") == null, "Starting dose gets numeric chemistry before asset recipes");
         }
         var tickType = mod.GetType(ModId + ".ExpansionTick", true);
         var tick = (Action)Delegate.CreateDelegate(typeof(Action), FormatterServices.GetUninitializedObject(tickType),
@@ -238,7 +229,9 @@ public static class WaterQualityChecks
         var newGame = (Action<string>)AccessTools.Field(typeof(ModHook), "OnNewGameStarted").GetValue(null);
         Action startGame = delegate { newGame("probe"); };
         (language == "zh" ? loaded : startGame)();
-        Check(harmony.GetPatchedMethods().Count() == (Ready ? 49 : 46), "Shop inventory installs seven presentation and interaction targets");
+        Check((bool)AccessTools.Field(entry.GetType(), "sessionReady").GetValue(entry) && !Installed(unavailableTarget) &&
+            Installed("CanIngotTarget") && Installed("CanEditLabel") && Installed("HandleMicrobeHeat") && Installed("IsClientRefusingItem"),
+            "An unavailable " + unavailableTarget + " leaves inventory recovery, expansion, labels, trade and reactions active");
         tick();
         Check(earlyGradeLookups == 0, "Loading waits for Unity localization");
         if (language != Locale)
@@ -256,17 +249,18 @@ public static class WaterQualityChecks
             loadAssets();
         }
         else SelectLanguage(language);
-        Check(harmony.GetPatchedMethods().Count() == 49, "All targets installed when the saved locale and inventory are ready");
-        CheckFinisherNames(stockRecipes, package);
-        var ownedRow = ChemFinisherRecipe.GetRecipeById("PE_immunivax");
+        Check(Installed("OnLiquidChanged") && Installed("CreateCustomerConfrontDialog"), "Localized hooks install independently of failed feature groups");
+        changed.UnpatchAll(changed.Id);
+        CheckFinisherNames(stockRecipes, renamed);
+        var ownedRow = ChemFinisherRecipe.GetRecipeById("large_purple_injector");
         var lostLiquid = Liquid.LiquidDict["pe_salve"];
         Liquid.LiquidDict.Remove("pe_salve");
         ChemFinisherRecipe.chemFinisherRecipes.Remove(ownedRow);
         loadAssets();
         Check(ReferenceEquals(lostLiquid, Liquid.LiquidDict["pe_salve"]) &&
             Liquid.Liquids.Count(x => x.identifier == "pe_salve") == 1 &&
-            ChemFinisherRecipe.chemFinisherRecipes.Count(x => x.identifier == "PE_immunivax") == 1 &&
-            ChemFinisherRecipe.GetRecipeById("PE_immunivax").displayName == package.Localization[language]["item_immunivax_name"],
+            ChemFinisherRecipe.chemFinisherRecipes.Count(x => x.identifier == "large_purple_injector") == 1 &&
+            ChemFinisherRecipe.GetRecipeById("large_purple_injector").displayName == Translate("item_large_purple_injector_name"),
             "A registry reset in the same language restores the missing rows exactly once");
         Check(ChemFinisherRecipe.GetRecipeById("phagimycin_pill") == null, "Licensed medicine has no mod finisher recipe");
         Check(manifest.Name == package.Localization[language]["mod_name"], "Menu title on " + language + " startup");
@@ -275,7 +269,7 @@ public static class WaterQualityChecks
         difficulty.Invoke(null, new object[] { "normal" });
         (language == "zh" ? startGame : loaded)();
         tick();
-        Check(harmony.GetPatchedMethods().Count() == 49 && harmony.GetPatchedMethods().All(target => {
+        Check(Installed(unavailableTarget) && harmony.GetPatchedMethods().All(target => {
             var patches = Harmony.GetPatchInfo(target);
             return patches.Prefixes.Concat(patches.Postfixes).Concat(patches.Transpilers).Concat(patches.Finalizers)
                 .Where(p => p.owner == Owner).GroupBy(p => p.PatchMethod).All(g => g.Count() == 1);
@@ -299,13 +293,13 @@ public static class WaterQualityChecks
         if (language == "zh")
         {
             CheckTrayExpansion(mod, headless);
-            CheckImmunivaxClaim(mod);
+            CheckRetiredClaims(harmony);
             CheckStockEvents(mod, tick);
             CheckMotionWakeup(mod, tick);
         }
         string nextLanguage = language == "ru" ? "en" : "ru";
         SelectLanguage(nextLanguage);
-        CheckFinisherNames(stockRecipes, package);
+        CheckFinisherNames(stockRecipes, renamed);
         Check(ReferenceEquals(ChemFinisherRecipe.GetRecipeById("caffeine_pill"), coffee) && coffee.requiredVolume == 4321 &&
             ChemFinisherRecipe.GetRecipeById(foreignRecipe.identifier) == foreignRecipe && foreignRecipe.displayName == "Custom label",
             "Refreshing names preserves live recipe settings and another mod's label");
@@ -326,8 +320,8 @@ public static class WaterQualityChecks
         ((Action<LoadedMod>)AccessTools.Field(typeof(ModHook), "OnModAssetsLoaded").GetValue(null))(package);
         difficulty.Invoke(null, new object[] { "normal" });
         ((Action)AccessTools.Field(typeof(ModHook), "OnGameLoadedLate").GetValue(null))();
-        Check(harmony.GetPatchedMethods().Count() == 49 && Liquid.Liquids.Count(l => l.identifier == "pe_immunivax") == 1 &&
-            ChemFinisherRecipe.chemFinisherRecipes.Count(r => r.identifier == "PE_immunivax") == 1,
+        Check(Installed("IsClientRefusingItem") && Installed("GetTooltipBasic") && Liquid.Liquids.Count(l => l.identifier == "pe_immunivax") == 1 &&
+            ChemFinisherRecipe.chemFinisherRecipes.Count(r => r.identifier == "large_purple_injector") == 1,
             "A fresh enable restores a single registration after removing this owner's resources and hooks");
         entry.OnDisable();
         return 0;
@@ -342,13 +336,14 @@ public static class WaterQualityChecks
         return false;
     }
 
-    private static void CheckFinisherNames(ChemFinisherRecipe[] stock, LoadedMod package)
+    private static void CheckFinisherNames(ChemFinisherRecipe[] stock, ChemFinisherRecipe renamed)
     {
         foreach (var recipe in stock)
-            Check(ChemFinisherRecipe.GetRecipeById(recipe.identifier).displayName == Translate("item_" + recipe.identifier + "_name"),
+            Check(ChemFinisherRecipe.GetRecipeById(recipe.identifier).displayName ==
+                (recipe.identifier == renamed.identifier ? "Other mod's original recipe" : Translate("item_" + recipe.identifier + "_name")),
                 Locale + " finisher shows the current item name for " + recipe.identifier);
         Check(ChemFinisherRecipe.GetRecipeById("salve").displayName == Translate("item_salve_name") &&
-            ChemFinisherRecipe.GetRecipeById("PE_immunivax").displayName == package.Localization[Locale]["item_immunivax_name"],
+            ChemFinisherRecipe.GetRecipeById("large_purple_injector").displayName == Translate("item_large_purple_injector_name"),
             Locale + " finisher resolves added recipes from the game and mod tables");
     }
 
@@ -421,7 +416,7 @@ public static class WaterQualityChecks
         var catalog = AccessTools.Method(mod.GetType(ModId + ".RecipeSpec"), "Find");
         int Dose()
         {
-            var recipe = catalog.Invoke(null, new object[] { "PE_immunivax" });
+            var recipe = catalog.Invoke(null, new object[] { "large_purple_injector" });
             return (int)AccessTools.Property(recipe.GetType(), "Volume").GetValue(recipe, null);
         }
         void Reload(string text) { File.WriteAllText(file, text); load.Invoke(null, null); }
@@ -436,7 +431,7 @@ public static class WaterQualityChecks
             Check(Dose() == 4000, "Pre-18 configuration uses current defaults");
             Reload(File.ReadAllText("Balance.Revision18.json"));
             var legacy = AccessTools.Field(settings, "Current").GetValue(null);
-            var legacyRecipe = catalog.Invoke(null, new object[] { "PE_immunivax" });
+            var legacyRecipe = catalog.Invoke(null, new object[] { "large_purple_injector" });
             var speed = AccessTools.Property(legacyRecipe.GetType(), "Reaction").GetValue(legacyRecipe, null);
             Check(Dose() == 4200 && (int)AccessTools.Field(speed.GetType(), "PercentPerTick").GetValue(speed) == 8 &&
                 ((IReadOnlyList<int>)AccessTools.Field(legacy.GetType(), "UpgradeCosts").GetValue(legacy))[1] == 1750,
@@ -512,98 +507,15 @@ public static class WaterQualityChecks
         }
     }
 
-    private static readonly List<Action> claimButtons = new List<Action>();
-    private static void RememberClaimDecision(Action __result)
+    private static void CheckRetiredClaims(Harmony owner)
     {
-        if (__result != null) claimButtons.Add(__result);
-    }
-
-    // The native claim visitor creates a display item for the dialogue in a scene.
-    private static bool ClaimDisplayItem(string __0, ref GameItem __result)
-    {
-        __result = NewItem(__0);
-        return false;
-    }
-
-    private static void CheckImmunivaxClaim(Assembly mod)
-    {
-        var playerField = AccessTools.Field(typeof(PlayerStore), "instance");
-        var shopField = AccessTools.Field(typeof(EmporiumEntry), "<Instance>k__BackingField");
-        var previousPlayer = playerField.GetValue(null);
-        var previousShop = shopField.GetValue(null);
-        var afterSale = mod.GetType(ModId + ".AfterSaleAdapter", true);
-        var claims = mod.GetType(ModId + ".CertificationClaims", true);
-        var scene = new Harmony("test.claim.scene");
-        try
-        {
-            scene.Patch(AccessTools.Method(typeof(DirectoryMaster), nameof(DirectoryMaster.Item), new[] { typeof(string), typeof(bool) }),
-                prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(ClaimDisplayItem)));
-            scene.Patch(AccessTools.Method(claims, "GuardDecision"),
-                postfix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(RememberClaimDecision)));
-            var player = StandIn<PlayerStore>();
-            player.modData = new Dictionary<string, string>();
-            player.storeClientManager = new StoreClientManager();
-            playerField.SetValue(null, player);
-            var shop = StandIn<EmporiumEntry>();
-            shopField.SetValue(null, shop);
-            var sold = StandIn<GameGridInventory>();
-            AccessTools.Field(typeof(EmporiumEntry), "<soldElement>k__BackingField").SetValue(shop, sold);
-            var dose = NewItem("PE_immunivax");
-            dose.SetUnitCount(1);
-            AccessTools.Field(typeof(GameGridInventory), "items").SetValue(sold, new List<GameItem> { dose });
-            dose.ModifyTag("INJECTOR_SERIAL", t => t.Enable().SetString("1234567"), true);
-            var brand = mod.GetType(ModId + ".BrandCertification", true);
-            AccessTools.Method(brand, "MarkOutput").Invoke(null, new object[] { dose });
-            AccessTools.Method(brand, "Stamp").Invoke(null, new object[] { dose, "pastel", false, false });
-            var buyer = new StoreClient { clientFaction = "FACTION_LOWER_LEVEL", isNoContributeToEvidence = true };
-            AccessTools.Method(afterSale, "RecordSale").Invoke(null, new object[] { dose, buyer });
-            Check(dose.GetTagReadonly("PE_CERT_SALE").GetString() == "Wrong" && dose.state.IsTag("PE_CERT_NO_EVIDENCE"),
-                "The sold Immunivax records the buyer's evidence exemption and the defect before the dose changes");
-
-            AccessTools.Method(brand, "Stamp").Invoke(null, new object[] { dose, "carmicheal", true, true });
-            dose.modifiedState = dose.state.Clone(); // Sold inventory has rebuilt its derived tags by feedback time.
-            var sale = new SoldItem { itemUniqueId = dose.uniqueId, itemName = "test dose", soldPrice = 7 };
-            var lines = new List<string>();
-            object[] feedback = { dose, sale, lines, false, true, true, 0 };
-            AccessTools.Method(afterSale, "Merge").Invoke(null, feedback);
-            Check(lines.Count == 1 && lines[0].Contains("厂标与专利企业不符") &&
-                (int)feedback[6] == -4 && dose.IsTag("PE_CERT_SALE_SETTLED"),
-                "After-sale feedback uses the recorded defect even after the live stamp changes");
-            AccessTools.Method(afterSale, "Merge").Invoke(null, feedback);
-            Check(lines.Count == 1, "Replaying feedback does not settle the same sale twice");
-            int amount = (int)AccessTools.Method(afterSale, "RefundAmount").Invoke(null, new object[] { 7, sale });
-            int paid = 0;
-            var firstDecision = (Action)AccessTools.Method(claims, "GuardDecision").Invoke(null,
-                new object[] { (Action)(() => paid += amount), sale });
-            AccessTools.Method(claims, "Queue").Invoke(null, new object[] { sale, new List<SoldItem>(), lines, false, -4 });
-            string key = ModId + ":certificate_refund_v2_" + sale.itemUniqueId;
-            Check(player.modData.ContainsKey(key) && player.storeClientManager.chemicalFeedbackStack.Count == 1,
-                "A real return claim queues one client and persists its sale receipt");
-            AccessTools.Method(afterSale, "EndFeedback").Invoke(null, null);
-            string saved = player.modData[key];
-            player.modData = new Dictionary<string, string> { { key, saved } };
-            player.storeClientManager.chemicalFeedbackStack.Clear();
-            claimButtons.Clear();
-            var restore = AccessTools.Method(claims, "Restore");
-            restore.Invoke(null, null);
-            restore.Invoke(null, null);
-            Check(player.storeClientManager.chemicalFeedbackStack.Count == 1 && player.modData[key] == saved,
-                "Reload reconstructs the return visit exactly once from the existing receipt");
-            Check(claimButtons.Count > 0, "The restored native dialogue binds its decision callbacks to the saved refund");
-            firstDecision();
-            foreach (var decide in claimButtons) decide();
-            firstDecision();
-            restore.Invoke(null, null);
-            Check(paid == 4 && !player.modData.ContainsKey(key), "The seven-credit sale refunds four credits once across reload and repeated decisions");
-        }
-        finally
-        {
-            AccessTools.Method(afterSale, "EndFeedback").Invoke(null, null);
-            claimButtons.Clear();
-            scene.UnpatchAll(scene.Id);
-            shopField.SetValue(null, previousShop);
-            playerField.SetValue(null, previousPlayer);
-        }
+        var targets = owner.GetPatchedMethods().ToArray();
+        Check(!targets.Any(m => m.DeclaringType == typeof(SoldItem) && m.Name == nameof(SoldItem.TrackItem) ||
+            m.DeclaringType == typeof(SoldItem) && m.Name == nameof(SoldItem.SelectEligibleChemicalItem) ||
+            m.DeclaringType == typeof(ChemicalFeedbackHelper) && (m.Name == nameof(ChemicalFeedbackHelper.GetItemFeedbackLevel) ||
+                m.Name == nameof(ChemicalFeedbackHelper.GenerateReaction)) ||
+            m.DeclaringType == typeof(StoreClientListSpec) && m.Name == nameof(StoreClientListSpec.CreateChemicalFeedbackClient)),
+            "Native feedback, selection, and payments have no certification claim patches");
     }
 
     private static int progressReads, scheduled, chipsPlaced;

@@ -5,7 +5,6 @@ namespace MedicineCraftingbyKuon
     internal static class Immunivax
     {
         internal const string ItemId = MedicineCatalog.Immunivax;
-        internal const string NativeItemId = MedicineCatalog.NativeImmunivax;
 
         internal const string Ingredient = Liquids.Immunivax;
 
@@ -13,7 +12,7 @@ namespace MedicineCraftingbyKuon
 
         private static void Postfix(GameItem __result)
         {
-            if (!Entry.Enabled || TradeAdapter.CreatingReference || __result == null) return;
+            if (!Entry.Enabled || __result == null) return;
             if (!SaveManager.IsDecoding) EnsureNativeComposition(__result);
         }
 
@@ -28,34 +27,29 @@ namespace MedicineCraftingbyKuon
             DoseComposition.RestoreProductGrade(item, Ingredient);
         }
 
-        internal static GameItem Create(RecipeSpec recipe)
-        {
-            GameItem gameItem = ItemDirectory.CreateEmptyItem(MedicineCatalog.Immunivax).SetSpriteAndShape("Items/items_medical", "injector_purple_large");
-            if (!SaveManager.IsDecoding) Appearance(gameItem);
-            gameItem.unitValue = recipe.Value;
-            gameItem.SetGameItemType("MEDICAL");
-            AudioHelper.InitInjectorAudio(gameItem);
-            InsInjectorHelper.Init(gameItem);
-            gameItem.ModifyTag("INJECTOR_BODY", tag => tag.Enable().SetInt(0));
-            gameItem.ModifyTag("INJECTOR_INDICATOR", tag => tag.Enable().SetInt(0));
-            gameItem.ModifyTag("INJECTOR_COLOR", tag => tag.Enable().SetInt(-1));
-            gameItem.ModifyTag("INJECTOR_COMPANY", tag => tag.Enable().SetString(L.T("immunivax_self_batch", "自制批次")));
-            gameItem.ModifyTag("INJECTOR_MODEL", tag => tag.Enable().SetString("Immunivax"));
-            DoseComposition.InitializeComposition(gameItem, recipe);
-            gameItem.canActivateSlotItemFunc = (GameItem dose, GameInventory _, SlotMarker __) => CanUse(dose);
-            gameItem.mayActivateSlotItemFunc = (GameItem dose, GameInventory _, SlotMarker __) => CanUse(dose);
-            gameItem.onActivateSlotItemFunc = (dose, _, __) => Activate(dose);
+        internal static bool IsCrafted(GameItem dose) => dose?.identifier == ItemId &&
+            MedicineItemAdapter.Field(dose, SaveKeys.Origin) == MedicineOrigin.Self;
 
-            ModHelper.SetSource(gameItem, Entry.Id, Entry.DisplayName);
-            return gameItem;
+        internal static void MarkCrafted(GameItem dose)
+        {
+            dose.unitValue = RecipeSpec.Find(ItemId).Value;
+            // Native factory stock starts with a manufacturer's serial and inspection marks.
+            foreach (var key in new[] { "INJECTOR_SERIAL", "ISSUE_BODY", "ISSUE_INDICATOR", "ISSUE_COLOR", "ISSUE_SERIAL", "ISSUE_LABEL" })
+                dose.DisableTag(key, skipValidate: true);
+            dose.ModifyTag("INJECTOR_BODY", t => t.Enable().SetInt(0), true);
+            dose.ModifyTag("INJECTOR_INDICATOR", t => t.Enable().SetInt(0), true);
+            dose.ModifyTag("INJECTOR_COLOR", t => t.Enable().SetInt(-1), true);
+            dose.ModifyTag("INJECTOR_COMPANY", t => t.Enable().SetString(L.T("immunivax_self_batch", "自制批次")), true);
+            dose.ModifyTag("INJECTOR_MODEL", t => t.Enable().SetString("Immunivax"), true);
+            BindCrafted(dose);
         }
 
-        internal static void Appearance(GameItem item)
+        // Retail and recalled injectors retain the callbacks installed by the native factory.
+        internal static void BindCrafted(GameItem dose)
         {
-            item.name = L.T("item_immunivax_name", "免疫宁注射器");
-            item.shortDescription = L.T("item_immunivax_desc", "暂时抑制哨兵崩溃综合征的症状。真实纯度达到{0}%时可使用。", MinimumPurity.ToString("g", L.NumberCulture));
-            item.useSpriteFromMod = false;
-            item.SetSprite("Items/items_medical", "injector_purple_large");
+            dose.canActivateSlotItemFunc = (item, _, __) => CanUse(item);
+            dose.mayActivateSlotItemFunc = (item, _, __) => CanUse(item);
+            dose.onActivateSlotItemFunc = (item, _, __) => Activate(item);
         }
 
         private static bool IsEffective(GameItem item) =>
@@ -63,7 +57,7 @@ namespace MedicineCraftingbyKuon
 
         private static bool CanUse(GameItem item)
         {
-            if (!Entry.Enabled || !PlayerStore.HasInstance || item?.identifier != ItemId) return false;
+            if (!Entry.Enabled || !PlayerStore.HasInstance || !IsCrafted(item)) return false;
             var player = PlayerStore.Instance;
             if (player.healthData == null || player.startingPerks == null) return false;
             if (item.parentInventory == null || item.unitCount < 1 || !GeneralHelper.IsItemEffectivelyOwned(item))
@@ -92,7 +86,7 @@ namespace MedicineCraftingbyKuon
     {
         private static bool Prefix(GameItem gameItem, ref bool __result)
         {
-            if (gameItem?.identifier != MedicineCatalog.Immunivax)
+            if (!Entry.Enabled || !Immunivax.IsCrafted(gameItem))
             {
                 return true;
             }

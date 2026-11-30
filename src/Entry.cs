@@ -15,7 +15,8 @@ namespace MedicineCraftingbyKuon
         private static ModLog log;
         private ModManifest localizedManifest;
         private string defaultName;
-        private bool watchingLocale, sessionPending, sessionReady;
+        private bool watchingLocale, sessionReady, gradesReady, recheckScheduled;
+        private int sessionNumber;
         private AsyncOperationHandle<LocalizationSettings> localeInit;
 
         internal static void Warn(string message)
@@ -45,7 +46,6 @@ namespace MedicineCraftingbyKuon
                 ModHook.OnNewGameStarted += NewGame;
                 ModHook.OnNetworkUpgradeUnlocked += Progress.Upgraded;
                 ModHook.OnShutterOpenedLate += Progress.Opened;
-                ModHook.OnShutterClosedEarly += TradeAdapter.ClearReferences;
                 ModHook.OnReturningStoreLate += Progress.Opened;
                 ModHook.OnWakingUpLate += Progress.Opened;
                 ModHook.OnModAssetsLoaded += AssetsLoaded;
@@ -72,13 +72,13 @@ namespace MedicineCraftingbyKuon
             if (watchingLocale) LocalizationSettings.SelectedLocaleChanged -= OnLocaleChanged;
             if (localeInit.IsValid()) localeInit.Completed -= LocaleInitialized;
             localeInit = default;
-            watchingLocale = sessionPending = sessionReady = false;
+            sessionNumber++;
+            watchingLocale = sessionReady = gradesReady = recheckScheduled = false;
             SessionItems.Reset();
             Progress.ResetSession();
             StorePatches.Reset();
             IsotopeHighlights.Clear();
             ChipReadout.Clear();
-            TradeAdapter.ClearReferences();
             MachineMotion.Clear();
             ModHook.OnModItemDirectoryInit -= ItemFactories.Register;
             ModHook.OnGameLoadedInit -= ChemistUpgrades.RegisterUpgrades;
@@ -88,7 +88,6 @@ namespace MedicineCraftingbyKuon
             ModHook.OnNewGameStarted -= NewGame;
             ModHook.OnNetworkUpgradeUnlocked -= Progress.Upgraded;
             ModHook.OnShutterOpenedLate -= Progress.Opened;
-            ModHook.OnShutterClosedEarly -= TradeAdapter.ClearReferences;
             ModHook.OnReturningStoreLate -= Progress.Opened;
             ModHook.OnWakingUpLate -= Progress.Opened;
             ModHook.OnModAssetsLoaded -= AssetsLoaded;
@@ -113,7 +112,8 @@ namespace MedicineCraftingbyKuon
 
         private void DifficultyApplied(string _)
         {
-            sessionReady = sessionPending = false;
+            sessionNumber++;
+            sessionReady = gradesReady = recheckScheduled = false;
             SessionItems.Reset();
             Progress.ResetSession();
             MachineMotion.ResetViews();
@@ -131,21 +131,15 @@ namespace MedicineCraftingbyKuon
         private void OnSessionReady()
         {
             if (!Enabled || sessionReady) return;
-            if (!sessionPending) StorePatches.OnInventoryReady();
-            sessionPending = true;
-            if (localizedManifest == null || StorePatches.WaitingForLocale) return;
-
-            ChemistryRegistry.EnsureChemistrySynced();
-            sessionPending = false;
+            StorePatches.OnInventoryReady();
+            if (localizedManifest != null) ChemistryRegistry.EnsureChemistrySynced();
             IsotopeHighlights.Clear();
-            TradeAdapter.ClearReferences();
-            Progress.Loaded();
-            if (StorePatches.AfterSalesReady) CertificationClaims.Restore();
-            PharmaGuide.RefreshOpen();
             SessionItems.ReprojectAllManagedItems();
+            Progress.Loaded();
             if (ModHook.Instance != null && ModHook.Instance.GetComponent<ExpansionTick>() == null)
                 ModHook.Instance.gameObject.AddComponent<ExpansionTick>();
             sessionReady = true;
+            RefreshLocalizedSession();
         }
 
         private void WatchLocale()
@@ -165,10 +159,36 @@ namespace MedicineCraftingbyKuon
             StorePatches.TryInstallLocalized();
             if (localizedManifest == null) return;
             localizedManifest.Name = DisplayName;
-            if (sessionPending && !StorePatches.WaitingForLocale) { OnSessionReady(); return; }
             ChemistryRegistry.EnsureChemistrySynced();
-            if (!sessionReady || EmporiumEntry.Instance == null) return;
-            SessionItems.RefreshLanguage(EmporiumEntry.Instance);
+            RefreshLocalizedSession();
+        }
+
+        private void RefreshLocalizedSession()
+        {
+            if (!sessionReady || localizedManifest == null) return;
+            if (StorePatches.WaitingForLocale)
+            {
+                // Startup can briefly select English before the saved locale arrives. A
+                // command-line/third-party override may legitimately keep a different locale.
+                if (localeInit.IsDone && !recheckScheduled)
+                {
+                    recheckScheduled = true;
+                    int generation = sessionNumber;
+                    ModHelper.Delay(Id, 0.5f, () =>
+                    {
+                        if (!Enabled || sessionNumber != generation || !StorePatches.WaitingForLocale) return;
+                        StorePatches.TryInstallLocalized(acceptCurrent: true);
+                        RefreshLocalizedSession();
+                    });
+                }
+                return;
+            }
+            if (!gradesReady)
+            {
+                SessionItems.FinishGrades();
+                gradesReady = true;
+            }
+            if (EmporiumEntry.Instance != null) SessionItems.RefreshLanguage(EmporiumEntry.Instance);
             PharmaGuide.RefreshOpen();
         }
 
@@ -184,18 +204,18 @@ namespace MedicineCraftingbyKuon
             localizedManifest.Name = DisplayName;
             CompanyPlates.SizeSprites(mod);
             StorePatches.TryInstallLocalized();
-            if (sessionPending && !StorePatches.WaitingForLocale) OnSessionReady();
-            else ChemistryRegistry.EnsureChemistrySynced();
+            ChemistryRegistry.EnsureChemistrySynced();
+            RefreshLocalizedSession();
         }
 
         public static bool IsRecipeUnlocked(string itemId)
         {
-            return ChemistUpgrades.IsRecipeUnlocked(itemId);
+            return ChemistUpgrades.IsRecipeUnlocked(PublicRecipeIds.Canonical(itemId));
         }
 
         public static string LockedReason(string itemId)
         {
-            return ChemistUpgrades.LockedReason(itemId);
+            return ChemistUpgrades.LockedReason(PublicRecipeIds.Canonical(itemId));
         }
     }
 }

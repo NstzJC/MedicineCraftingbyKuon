@@ -65,10 +65,17 @@ namespace MedicineCraftingbyKuon
             }
             var grade = ChemicalProductHelper.GetChemicalFeature(item);
             var label = grade?.fakeCondition;
+            bool exposed = grade?.IsExposed() == true, disabled = grade?.isDisabled == true;
             bool relabeled = label != null && label.identifier != grade.realCondition?.identifier;
             // Vanilla grades the actual mixture and writes both conditions on the same feature.
             ChemicalProductHelper.GradeProduct(item);
-            if (relabeled) grade.fakeCondition = label;
+            var current = ChemicalProductHelper.GetChemicalFeature(item);
+            if (current != null && grade != null)
+            {
+                if (relabeled) current.fakeCondition = label;
+                current.isDisabled = disabled;
+                current.SetExposed(exposed);
+            }
         }
 
         internal static void FillMissingDose(GameItem item, RecipeSpec recipe, int? defaultActiveUL = null)

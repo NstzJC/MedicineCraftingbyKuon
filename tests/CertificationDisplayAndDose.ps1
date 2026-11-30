@@ -4,117 +4,7 @@ param([string]$ModFolder, [string]$GameRoot = $env:PROBABLY_STOLEN_DIR)
 $ErrorActionPreference = 'Stop'
 if (!$GameRoot) { throw 'Set PROBABLY_STOLEN_DIR or pass -GameRoot with the game installation directory.' }
 if (!$ModFolder) { $ModFolder = Join-Path $PSScriptRoot '../src/bin/MedicineCraftingbyKuon' }
-$m = (Resolve-Path -LiteralPath (Join-Path $GameRoot 'Probably Stolen_Data/Managed')).Path
-# Substitute native Unity services in a private in-memory copy and record machine sound requests.
-# The native rich-text layout and the inventory, certification and transaction code run as shipped.
-$null=[Reflection.Assembly]::LoadFrom((Join-Path $m 'Unity.Burst.Cecil.dll'))
-$context=[Runtime.Loader.AssemblyLoadContext]::Default
-$context.add_Resolving([Func[Runtime.Loader.AssemblyLoadContext,Reflection.AssemblyName,Reflection.Assembly]]{
-    param($ctx,$name)
-    $path=Join-Path $m ($name.Name + '.dll')
-    if (Test-Path -LiteralPath $path){return $ctx.LoadFromAssemblyPath($path)}
-    return $null
-})
-$resolver=[Mono.Cecil.DefaultAssemblyResolver]::new()
-$resolver.AddSearchDirectory($m)
-$options=[Mono.Cecil.ReaderParameters]::new()
-$options.AssemblyResolver=$resolver
-$module=[Mono.Cecil.ModuleDefinition]::ReadModule((Join-Path $m 'Assembly-CSharp.dll'),$options)
-Add-Type -TypeDefinition @'
-public static class MachineSoundProbe
-{
-    public static readonly System.Collections.Generic.List<string> Requests = new System.Collections.Generic.List<string>();
-    public static bool Play(string modId, string key)
-    {
-        Requests.Add(modId + ":" + key);
-        return true;
-    }
-}
-public static class AddictionTreatmentProbe
-{
-    public static int Calls;
-    public static void Treat() { Calls++; }
-}
-'@
-$bytes=[IO.MemoryStream]::new()
-try {
-    # Record the handoff to the game's random treatment and notification service.
-    # Eligibility, callback dispatch and stack consumption still run on the actual dose.
-    $treat = $module.GetType('HealthData').Methods | Where-Object Name -eq 'RemoveOneRandomAddiction'
-    $treat.Body = [Mono.Cecil.Cil.MethodBody]::new($treat)
-    $il = $treat.Body.GetILProcessor()
-    $il.Emit([Mono.Cecil.Cil.OpCodes]::Call,$module.ImportReference([AddictionTreatmentProbe].GetMethod('Treat')))
-    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
-    $sound = $module.GetType('ModHelper').Methods | Where-Object Name -eq 'PlaySound2'
-    $sound.Body=[Mono.Cecil.Cil.MethodBody]::new($sound)
-    $il=$sound.Body.GetILProcessor()
-    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
-    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_1)
-    $il.Emit([Mono.Cecil.Cil.OpCodes]::Call,$module.ImportReference([MachineSoundProbe].GetMethod('Play')))
-    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
-    $audio = $module.GetType('AudioManager')
-    $instance = $audio.Methods | Where-Object Name -eq 'get_Instance'
-    $instance.Body=[Mono.Cecil.Cil.MethodBody]::new($instance)
-    $il=$instance.Body.GetILProcessor()
-    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldsfld,($audio.Fields | Where-Object Name -eq 'mInstance'))
-    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
-    $click = $audio.Methods | Where-Object { $_.Name -eq 'Play' -and $_.Parameters.Count -eq 1 }
-    $click.Body=[Mono.Cecil.Cil.MethodBody]::new($click)
-    $il=$click.Body.GetILProcessor()
-    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldstr,'ui')
-    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_1)
-    $il.Emit([Mono.Cecil.Cil.OpCodes]::Call,$module.ImportReference([MachineSoundProbe].GetMethod('Play')))
-    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
-    foreach ($method in $module.GetType('LocHelper').Methods | Where-Object Name -in 'Get','GetLocalizedOrDefault') {
-        $method.Body=[Mono.Cecil.Cil.MethodBody]::new($method)
-        $il=$method.Body.GetILProcessor()
-        $op=if ($method.Name -eq 'Get') {[Mono.Cecil.Cil.OpCodes]::Ldarg_1} else {[Mono.Cecil.Cil.OpCodes]::Ldarg_2}
-        $il.Emit($op)
-        $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
-    }
-    $rng = $module.GetType('RNG').Methods | Where-Object { $_.Name -eq 'GetRandomIntExculsive' -and $_.Parameters.Count -eq 2 }
-    $rng.Body=[Mono.Cecil.Cil.MethodBody]::new($rng)
-    $il=$rng.Body.GetILProcessor()
-    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
-    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
-    $addText = $module.GetType('RichTextBuilder').Methods | Where-Object { $_.Name -eq 'Add' -and $_.Parameters.Count -gt 2 }
-    $il = $addText.Body.GetILProcessor()
-    $scale = $addText.Body.Instructions | Where-Object { $_.Operand -is [Mono.Cecil.MethodReference] -and $_.Operand.FullName -eq 'System.Single UnityEngine.Canvas::get_scaleFactor()' }
-    $il.Remove($scale.Previous.Previous)
-    $il.Remove($scale.Previous)
-    $il.Replace($scale,$il.Create([Mono.Cecil.Cil.OpCodes]::Ldc_R4,[single]1))
-    # The fixtures have no Unity renderer. The managed destruction flag still applies.
-    $element=$module.GetType('GameItemElement')
-    $alive=$element.Methods | Where-Object Name -eq 'IsDestroyed'
-    $alive.Body=[Mono.Cecil.Cil.MethodBody]::new($alive)
-    $il=$alive.Body.GetILProcessor()
-    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
-    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldfld,($element.Fields | Where-Object Name -eq 'destroyed'))
-    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
-    $module.Write($bytes)
-    $bytes.Position=0
-    $game=$context.LoadFromStream($bytes)
-} finally {$module.Dispose();$bytes.Dispose();$resolver.Dispose()}
-$mod=[Reflection.Assembly]::LoadFrom((Join-Path (Resolve-Path $ModFolder).Path 'MedicineCraftingbyKuon.dll'))
-$static=[Reflection.BindingFlags]'Public,NonPublic,Static'
-$inst=[Reflection.BindingFlags]'Public,NonPublic,Instance'
-$brand=$mod.GetType('MedicineCraftingbyKuon.BrandCertification')
-function Item([string]$id,[int]$count=1) {
-  $item=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([GameItemElement])
-  $null=[GameItem].GetConstructors($inst)[0].Invoke($item,[object[]]@($id,$null))
-  [GameItemElement].GetField('validateLock',$inst).SetValue($item,$true)
-  $item.unitCount=$count
-  $null=$item.EnableTag('IS_OWNED_TAG')
-  return $item
-}
-[PlayerStore].GetField('instance',$static).SetValue($null,[Runtime.Serialization.FormatterServices]::GetUninitializedObject([PlayerStore]))
-function CallBrand([string]$method,[object[]]$values) { $brand.GetMethod($method,$static).Invoke($null,$values) }
-$itemAdapter = $mod.GetType('MedicineCraftingbyKuon.MedicineItemAdapter')
-function CallItemAdapter([string]$method,[object[]]$values) { $itemAdapter.GetMethod($method,$static).Invoke($null,$values) }
-$stacking = $mod.GetType('MedicineCraftingbyKuon.MedicineStacking')
-function CallStacking([string]$method,[object[]]$values) { $stacking.GetMethod($method,$static).Invoke($null,$values) }
-$medicineTooltip = $mod.GetType('MedicineCraftingbyKuon.MedicineTooltip').GetMethod('Tooltip',$static)
-function Check([bool]$pass,[string]$msg) { if (!$pass) {throw $msg}; "OK $msg" }
+. (Join-Path $PSScriptRoot 'ItemHarness.ps1') -GameRoot $GameRoot -ModFolder $ModFolder
 function HeaderLabel($item) {
     $builder = [RichTextBuilder]::new(120)
     $null = $medicineTooltip.Invoke($null,@($builder,$item))
@@ -204,6 +94,7 @@ foreach ($issue in 'ISSUE_INDICATOR','ISSUE_BODY','ISSUE_SERIAL') {
     Check ((OriginLine $dose) -ceq '来源：原厂') "Expired, damaged or recalled originals retain their provenance ($issue)"
 }
 $hook = $mod.GetType('MedicineCraftingbyKuon.CounterfeitImmunivaxOrigin').GetMethod('Postfix',$static)
+$null = $nativeDose.EnableTag('ISSUE_COLOR')
 $hook.Invoke($null,@($nativeDose))
 Check ((OriginLine $nativeDose) -ceq '来源：非原厂' -and !(CallBrand 'CanExtract' @($nativeDose))) 'The native counterfeit initializer records non-factory origin after base-item creation'
 CheckExtractionLabel $nativeDose '不可提取标志性同位素' 'LightGray'
@@ -315,6 +206,7 @@ try {
     $soldDoses[2].RemoveAllFeature()
     $restoreStore.Invoke($null,@())
     $restoreStore.Invoke($null,@())
+    $mod.GetType('MedicineCraftingbyKuon.SessionItems').GetMethod('FinishGrades',$static).Invoke($null,@())
     Check ([ChemicalProductHelper]::GetPurity($inertDose) -eq 0 -and $inertDose.GetTagReadonly('CURRENT_PART_STARCH').GetInt() -eq 1000 -and
         $null -ne [ChemicalProductHelper]::GetChemicalFeature($inertDose)) 'A hireling pill with 1000 uL of filler and no product tag keeps its zero-active composition'
     for ($i=0; $i -lt $soldDoses.Count; $i++) {
@@ -343,8 +235,8 @@ $ordinary = Item 'ordinary'
 $samples = [GameItem[]]@($vendor,$ordinary,$syringe)
 foreach ($medicine in $samples) { $lateMedicine.Invoke($null,@($medicine)) }
 Check ($null -ne $syringe.canActivateSlotItemFunc -and $syringe.IsTag('CHEMICAL_PRODUCT_TAG') -and
-    $null -eq $vendor.canActivateSlotItemFunc -and $vendor.IsTag('CHEMICAL_PRODUCT_TAG') -and
-    !$ordinary.IsTag('CHEMICAL_PRODUCT_TAG')) 'Loading grades owned and vendor doses and binds activation controls only for owned stock'
+    $null -ne $vendor.canActivateSlotItemFunc -and $vendor.IsTag('CHEMICAL_PRODUCT_TAG') -and
+    !$ordinary.IsTag('CHEMICAL_PRODUCT_TAG')) 'Loading restores owned and vendor doses; activation still checks ownership'
 
 function Set-Purity($item,[double]$value) {
     $null = $item.state.GetTag('CHEMICAL_PRODUCT_PURITY_TAG').Enable().SetDouble($value)
@@ -395,7 +287,8 @@ foreach ($invalid in -1,101,[double]::NaN,[double]::PositiveInfinity) {
         Check ($purity -ge 60 -and $purity -le 80 -and ($id -ne 'pink_injector' -or $purity -eq 70)) "$id uses its stock default when saved purity is $invalid"
     }
 }
-$craftedDose = Item 'PE_immunivax' 2
+$craftedDose = Item 'large_purple_injector' 2
+CallBrand 'MarkOutput' @($craftedDose)
 $null = $craftedDose.EnableTag('CHEMICAL_PRODUCT_TAG')
 CallItemAdapter 'Set' @($craftedDose,'ACTIVATE_INGREDIENT_TAG','pe_immunivax')
 foreach ($case in @(@($craftedDose,$immunivax.GetMethod('IsEffective',$static),60.0),
@@ -533,7 +426,7 @@ foreach ($case in @(
     @('PE_centrifuge','离心机','pe_centrifuge'), @('PE_pharma_certifier_2026_11_07','药品认证机','pe_labeler_2026_11_08'),
     @('PE_pharma_certificate_2026_11_07','卡迈克尔制药认证母版','pe_master_carmicheal_c'),
     @('PE_pastel_certificate_master','帕斯泰尔公司认证母版','pe_master_pastel_d'),
-    @('PE_network_registration_chip','网络入侵芯片','pe_network_chip'), @('PE_immunivax','免疫宁注射器','injector_purple_large'))) {
+    @('PE_network_registration_chip','网络入侵芯片','pe_network_chip'))) {
     $savedItem=Item $case[0]
     $savedItem.name='stale saved name'
     $savedItem.shortDescription='stale saved description'
@@ -710,7 +603,7 @@ foreach ($saved in $savedNodes) {
         Check ($certifierAdapter.GetMethod('Stock',$static).Invoke($null,@($restored,'carmicheal')) -eq 10 -and
             $certifierAdapter.GetMethod('Stock',$static).Invoke($null,@($restored,'pastel')) -eq 210) 'November 28 machine restores both issuer stocks'
     } else {
-        CallBrand 'Restore' @($restored)
+        $lateMedicine.Invoke($null,@($restored))
         Check ((CallBrand 'Status' @($restored)).ToString() -ceq 'Correct' -and
             (CallBrand 'Original' @($restored)) -eq ($saved.identifier -ne 'PE_immunivax') -and
             (CallBrand 'CanExtract' @($restored)) -eq ($saved.identifier -eq 'black_injector')) "November 28 credentials, source and extraction flag for $($saved.identifier)"
@@ -1528,10 +1421,10 @@ foreach ($custom in '','样品') {
     $index = [array]::IndexOf($lines,$title)
     Check ($index -ge 0 -and $lines[$index+1] -ceq '当前认证状态：未认证' -and @($lines -clike '*认证状态：*').Count -eq 1) "One status immediately below native title $title"
 }
-$brandedDose = Item 'PE_immunivax'
+$brandedDose = Item 'large_purple_injector'
 $brandedDose.name = '免疫宁注射器'
-CallItemAdapter 'Set' @($brandedDose,'INJECTOR_SERIAL','0123')
 CallBrand 'MarkOutput' @($brandedDose)
+CallItemAdapter 'Set' @($brandedDose,'INJECTOR_SERIAL','0123')
 CallBrand 'Stamp' @($brandedDose,'carmicheal',$true,$true)
 foreach ($custom in '','样品') {
     [GeneralHelper]::SetCustomName($brandedDose,$custom)
@@ -1546,61 +1439,53 @@ foreach ($custom in '','样品') {
 $refusal=$mod.GetType('MedicineCraftingbyKuon.MedicineRefusal')
 Patch-SaleMethod ([StoreClient].GetMethod('IsClientRefusingItem')) @{
     Prefixes=$refusal.GetMethod('Prefix',$static)
-    Postfixes=$refusal.GetMethod('Postfix',$static)
 }
 Patch-SaleMethod ([StoreClient].GetMethod('IsClientBuyingThisItem',[type[]]@([GameItem],[bool]))) @{Prefixes=$buyerType.GetMethod('Prefix',$static)}
 Patch-SaleMethod ([StoreClient].GetProperty('willAcceptItem').GetMethod) @{Postfixes=$mod.GetType('MedicineCraftingbyKuon.MedicineBuyerDialogue').GetMethod('Postfix',$static)}
 
-$tradeAdapter=$mod.GetType('MedicineCraftingbyKuon.TradeAdapter')
-$references=$tradeAdapter.GetField('references',$static).GetValue($null)
 $catalog=$mod.GetType('MedicineCraftingbyKuon.RecipeSpec')
-$creating=$tradeAdapter.GetField('CreatingReference',$static)
-$factories=@{phagimycin_pill='PhagimycinPill';unlicensed_phagimycin_pill='UnlicensedPhagimycinPill';salve='HealingSalve';black_injector='SynaprestInjector'}
-$creating.SetValue($null,$true)
-try {
-    foreach ($id in @('large_purple_injector','pink_injector') + @($factories.Keys)) {
-        $sample=Item $id
-        switch ($id) {
-            large_purple_injector { $nativeFactoryHook.Invoke($null,@($sample)) }
-            pink_injector { $mod.GetType('MedicineCraftingbyKuon.Oxymo').GetMethod('Postfix',$static).Invoke($null,@($sample,$id)) }
-            default {
-                $mod.GetType('MedicineCraftingbyKuon.NativeDrugFactories').GetMethod('Postfix',$static).Invoke($null,@($sample))
-            }
-        }
-        Check (![ChemicalProductHelper]::HasChemicalPurity($sample) -and !$sample.IsTag('NARCOTIC') -and $null -eq $sample.onLoaded) "$id reference factory hooks skip the mod's added chemistry and classifications"
-    }
-} finally { $creating.SetValue($null,$false) }
 $gradeBuyer=[StoreClient]::new()
 $gradeBuyer.acceptedChemicalProductGrade=3
 $gradeBuyer.clientBuyingTagList.Add('MEDICAL')
 $testBuyer=[StoreClient]::new()
 $offered=[Collections.Generic.List[GameItem]]::new()
 $testBuyer.willAcceptItem=[Func[GameItem,bool]]{param($item); $offered.Add($item); $item.identifier -ceq $wanted }
-foreach ($id in 'large_purple_injector','PE_immunivax','pink_injector','black_injector','salve','phagimycin_pill','unlicensed_phagimycin_pill') {
-    $wanted=if ($id -ceq 'PE_immunivax') {'large_purple_injector'} else {$id}
-    $sample=Item $wanted
-    $sample.SetGameItemType('MEDICAL')
-    $references[$wanted]=$sample
+foreach ($id in 'large_purple_injector','pink_injector','black_injector','salve','phagimycin_pill','unlicensed_phagimycin_pill') {
+    $wanted=$id
     $actual=Item $id
     $actual.SetGameItemType('MEDICAL')
     $null=$actual.EnableTag('CHEM_ITEM_TAG')
-    $ingredient=if ($wanted -ceq 'large_purple_injector') {'pe_immunivax'} else {$catalog.GetMethod('Find',$static).Invoke($null,@($id)).Ingredient}
+    $ingredient=$catalog.GetMethod('Find',$static).Invoke($null,@($id)).Ingredient
     [ChemicalHelper]::SetChemContentUL($actual,$ingredient,650)
     [ChemicalHelper]::SetChemContentUL($actual,'starch',350)
     [ChemicalProductHelper]::InitChemicalProduct($actual,$ingredient)
     $offered.Clear()
     Check ($testBuyer.IsClientBuyingThisItem($actual) -and $testBuyer.willAcceptItem.Invoke($actual) -and $offered.Count -eq 2 -and
-        [object]::ReferenceEquals($offered[0],$sample) -and [object]::ReferenceEquals($offered[1],$sample)) "$id trade and dialogue each ask for the corresponding vanilla specimen once"
+        [object]::ReferenceEquals($offered[0],$actual) -and [object]::ReferenceEquals($offered[1],$actual)) "$id trade and dialogue each inspect the offered object exactly once"
     Check (!$gradeBuyer.IsClientBuyingThisItem($actual)) "$id is rejected at street standard by a strict buyer"
     [ChemicalHelper]::SetChemContentUL($actual,$ingredient,950)
     [ChemicalHelper]::SetChemContentUL($actual,'starch',50)
     [ChemicalProductHelper]::GradeProduct($actual)
-    Check ($gradeBuyer.IsClientBuyingThisItem($actual) -and ![ChemicalProductHelper]::HasChemicalPurity($sample)) "$id passes the same buyer with a 95% dose"
+    Check ($gradeBuyer.IsClientBuyingThisItem($actual)) "$id passes the same buyer with a 95% dose"
     $wanted='different_medicine'
     $actual.RemoveFeatureByCategory('CATEGORY_CHEMICAL_PURITY')
-    Check (!$testBuyer.IsClientBuyingThisItem($actual)) "$id outside the buyer's demand short-circuits before a missing grade is accessed"
+    Check (!$testBuyer.IsClientBuyingThisItem($actual)) "$id awaiting grade projection is safely refused"
 }
-$mine=Item 'PE_immunivax'
+$customBuyer=[StoreClient]::new()
+$customBuyer.clientIntent='BUY'
+$customBuyer.clientBuyingIdList.Add('pink_injector')
+$customBuyer.willAcceptItem=[Func[GameItem,bool]]{param($item); $offered.Add($item); [ChemicalProductHelper]::GetPurity($item) -ge 90}
+$customDose=Item 'pink_injector'
+$null=$customDose.EnableTag('CHEM_ITEM_TAG')
+foreach ($active in 850,950) {
+    [ChemicalHelper]::SetChemContentUL($customDose,'pe_oxymo',$active)
+    [ChemicalHelper]::SetChemContentUL($customDose,'starch',(1000-$active))
+    [ChemicalProductHelper]::InitChemicalProduct($customDose,'pe_oxymo')
+    $offered.Clear()
+    Check (($customBuyer.IsClientBuyingThisItem($customDose) -eq ($active -ge 900)) -and
+        $offered.Count -eq 1 -and [object]::ReferenceEquals($offered[0],$customDose)) "A listed third-party order checks the actual purity exactly once at $active uL"
+}
+$mine=Item 'large_purple_injector'
 CallBrand 'MarkOutput' @($mine)
 $testBuyer.willAcceptItem=$null
 $testBuyer.clientBuyingTagList.Add('CONTRABAND')
@@ -1632,7 +1517,7 @@ $testBuyer.clientBuyingIdList.Clear()
 Check (!$testBuyer.IsClientBuyingThisItem($mine)) 'A contraband-only buyer refuses certified patent medicine without matching demand'
 $testBuyer.clientBuyingIdList.Add('large_purple_injector')
 $testBuyer.clientBlackIdList.Add('large_purple_injector')
-Check (!$testBuyer.IsClientBuyingThisItem($mine)) 'Current buyer blacklist takes effect even when the vanilla specimen is cached'
+Check (!$testBuyer.IsClientBuyingThisItem($mine)) 'Current buyer blacklist vetoes an explicit ID order'
 # StoreClientList.CreateMerchant buys every type except contraband, with no specific order.
 $merchant=[StoreClient]::new()
 $merchant.identifier='merchant'
@@ -1644,7 +1529,7 @@ $merchant.clientBuyingTagList.Add('ALL_TYPE_EXCEPT_CONTRABAND')
 $original=Item 'large_purple_injector'
 CallBrand 'Factory' @($original)
 Check ($merchant.IsClientBuyingThisItem($original)) 'Merchant accepts genuine vanilla Immunivax'
-$dose=Item 'PE_immunivax'
+$dose=Item 'large_purple_injector'
 CallBrand 'MarkOutput' @($dose)
 $null=$dose.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($dose,'pe_immunivax',950)
@@ -1681,7 +1566,7 @@ $otherBuyer.acceptedChemicalProductGrade=3
 Check (!$otherBuyer.IsClientBuyingThisItem($dose)) 'A willing contraband buyer still refuses a dose below their purity threshold'
 $pink=Item 'pink_injector'
 $null=$pink.EnableTag('CHEM_ITEM_TAG')
-$references['pink_injector'].SetGameItemType('SUBSTANCE')
+$pink.SetGameItemType('SUBSTANCE')
 [ChemicalHelper]::SetChemContentUL($pink,'pe_oxymo',500)
 [ChemicalHelper]::SetChemContentUL($pink,'starch',500)
 [ChemicalProductHelper]::InitChemicalProduct($pink,'pe_oxymo')
@@ -1689,17 +1574,23 @@ $substance=[StoreClientListTierSubstance].GetNestedType('<>c',$inst)
 $target=$substance.GetField('<>9',$static).GetValue($null)
 foreach ($method in '<CreateDesperateAddict>b__3_1','<CreateWornOutSpacer>b__7_1','<CreateUpperLevelHedonist>b__11_1') {
     $buyer=[StoreClient]::new()
+    $buyer.identifier = if ($method -like '*Desperate*') {'desperateAddict'} elseif ($method -like '*Spacer*') {'wornOutSpacer'} else {'upperLevelHedonist'}
     $buyer.willAcceptItem=$substance.GetMethod($method,$inst).CreateDelegate([Func[GameItem,bool]],$target)
     Check ($buyer.IsClientBuyingThisItem($pink) -eq ($method -like '*DesperateAddict*')) "$method applies its own cutoff to a 50% pink injector"
     Check (!$buyer.IsClientBuyingThisItem($mine)) "$method rejects original Immunivax as a product even though the offered item is certified"
 }
 
-# The sale button reinspects the actual dose. Both this check and sale tracking use the buyer's
+$replacement=[StoreClient]::new()
+$replacement.identifier='upperLevelHedonist'
+$replacement.willAcceptItem=[Func[GameItem,bool]]{param($item); [object]::ReferenceEquals($item,$mine)}
+Check ($replacement.IsClientBuyingThisItem($mine)) 'A mod replacing a native buyer preference can explicitly order the actual medical injector'
+
+# The sale button reinspects the actual dose. This check uses the buyer's
 # cigarette inspection rules for a print-only certificate.
 $inspection = $mod.GetType('MedicineCraftingbyKuon.CertificationInspection')
 Patch-SaleMethod ([StoreClient].GetMethod('CanClientExposeThisFeature')) @{Postfixes=$inspection.GetMethod('Postfix',$static)}
-$trackSale = $mod.GetType('MedicineCraftingbyKuon.CertificationSale').GetMethod('Prefix',$static)
 $hedonist = [StoreClient]::new()
+$hedonist.identifier = 'upperLevelHedonist'
 $hedonist.clientIntent = 'BUY'
 $hedonist.clientFaction = 'FACTION_UPPER_LEVEL'
 $hedonist.willAcceptItem = $substance.GetMethod('<CreateUpperLevelHedonist>b__11_1',$inst).CreateDelegate([Func[GameItem,bool]],$target)
@@ -1716,15 +1607,13 @@ $previousClient = [PlayerStore]::Instance.currentClientInstance
 try {
     [PlayerStore]::Instance.currentClientInstance = $holder
     Check ($hedonist.IsClientBuyingThisItem($pink) -and ![PlayerStore]::Instance.TryReinspectBeforeSale($pink)) 'The hedonist accepts 95% print-only Oxymo and passes pre-sale reinspection'
-    $trackSale.Invoke($null,@($pink,$hedonist,100))
     Check ((CallBrand 'Status' @($pink)).ToString() -eq 'Poor' -and !$pink.IsTag('PE_CERT_SALE')) 'The hedonist leaves the print intact and records no certificate claim'
 } finally { [PlayerStore]::Instance.currentClientInstance = $previousClient }
 
 $lowerBuyer = [StoreClient]::new()
 $lowerBuyer.canClientExposeFeature = [ClientCanExposeFunc]::LLClientExposeCapacity
 Check ($lowerBuyer.CanClientExposeAnyFeatureDeep($pink)) 'A buyer who recognizes counterfeit cigarettes detects the print-only dose'
-$trackSale.Invoke($null,@($pink,$lowerBuyer,100))
-Check ($pink.GetTagReadonly('PE_CERT_SALE').GetString() -eq 'Poor') 'An unexposed sale to that buyer records the print-only defect'
+Check (!$pink.IsTag('PE_CERT_SALE')) 'Inspecting a print-only medicine creates no after-sale marker'
 # Simulate the visible reveal, then run the same post-inspection callback used at the counter.
 $pink.FindItemFeatureByID($brand.GetField('PoorFeatureId',$static).GetRawConstantValue()).SetExposed($true)
 $mod.GetType('MedicineCraftingbyKuon.CustomerExposedMedicine').GetMethod('Postfix',$static).Invoke($null,@($pink))
@@ -1742,7 +1631,7 @@ $clientInstanceType.GetField('storeClient',$inst).SetValue($holder,$quoteBuyer)
 $previousClient = [PlayerStore]::Instance.currentClientInstance
 try {
     [PlayerStore]::Instance.currentClientInstance = $holder
-    $offeredDose = Item 'PE_immunivax'
+    $offeredDose = Item 'large_purple_injector'
     CallBrand 'MarkOutput' @($offeredDose)
     CallItemAdapter 'Set' @($offeredDose,'INJECTOR_SERIAL','1234567')
     CallBrand 'Stamp' @($offeredDose,'pastel',$false,$false)
@@ -1881,20 +1770,22 @@ CallBrand 'Stamp' @($pillExtracted,'carmicheal',$true,$true)
 Check (!(CallStacking 'CanStack' @($pillOrig,$pillExtracted))) 'Extracted and unextracted certified pills cannot stack'
 Check (!(CallStacking 'CanStack' @($pillOrig,$pillA))) 'Original and self-crafted certified pills cannot stack'
 
-$immA=Item 'PE_immunivax'; $null=$immA.EnableTag('CHEM_ITEM_TAG')
+$immA=Item 'large_purple_injector'; $null=$immA.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($immA,'pe_immunivax',4000)
 [ChemicalProductHelper]::InitChemicalProduct($immA,'pe_immunivax')
 CallBrand 'MarkOutput' @($immA)
 CallItemAdapter 'Set' @($immA,'INJECTOR_SERIAL','1234567')
 CallBrand 'Stamp' @($immA,'carmicheal',$true,$true)
-$immB=Item 'PE_immunivax'; $null=$immB.EnableTag('CHEM_ITEM_TAG')
+$immB=Item 'large_purple_injector'; $null=$immB.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($immB,'pe_immunivax',4000)
 [ChemicalProductHelper]::InitChemicalProduct($immB,'pe_immunivax')
 CallBrand 'MarkOutput' @($immB)
 CallItemAdapter 'Set' @($immB,'INJECTOR_SERIAL','7654321')
 CallBrand 'Stamp' @($immB,'carmicheal',$true,$true)
-Check (CallStacking 'CanStack' @($immA,$immB)) 'Identical certified PE_immunivax doses with distinct random serials can stack'
-$immPending=Item 'PE_immunivax'; $null=$immPending.EnableTag('CHEM_ITEM_TAG')
+Check (!(CallStacking 'CanStack' @($immA,$immB))) 'Different inspection serials protect canonical Immunivax from stacking'
+CallItemAdapter 'Set' @($immB,'INJECTOR_SERIAL','1234567')
+Check (CallStacking 'CanStack' @($immA,$immB)) 'Matching certified, self-made Immunivax can stack if vanilla permits it'
+$immPending=Item 'large_purple_injector'; $null=$immPending.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($immPending,'pe_immunivax',4000)
 [ChemicalProductHelper]::InitChemicalProduct($immPending,'pe_immunivax')
 CallBrand 'MarkOutput' @($immPending)
@@ -1902,22 +1793,18 @@ Check (!(CallStacking 'CanStack' @($immA,$immPending))) 'Certified and Pending P
 
 $nativeImmA=Item 'large_purple_injector'; CallBrand 'Restore' @($nativeImmA)
 $nativeImmB=Item 'large_purple_injector'; CallBrand 'Restore' @($nativeImmB)
-Check (!(CallStacking 'CanStack' @($nativeImmA,$nativeImmB))) 'Original large_purple_injector still refuses stacking'
+Check (CallStacking 'CanStack' @($nativeImmA,$nativeImmB)) 'An existing stacking mod can combine identical native stock'
+Check (!(CallStacking 'CanStack' @($nativeImmA,$immA))) 'Crafted and factory Immunivax remain separate batches on the same physical SKU'
 
 $salvePart=Item 'salve'
+PutInteger $salvePart 'OTHER_MOD_PART' 17
 CallStacking 'Split' @($salveA,$salvePart)
+Check ($salvePart.GetTagReadonly('OTHER_MOD_PART').GetInt() -eq 17) 'Medicine postfix preserves an earlier split mod tag'
+PutInteger $salvePart 'OTHER_MOD_PART' 23
+Check ($salvePart.GetTagReadonly('OTHER_MOD_PART').GetInt() -eq 23 -and !$salveA.IsTag('OTHER_MOD_PART')) 'A later split mod writes an independent child tag'
+PutInteger $salvePart 'CURRENT_PART_STARCH' 333
+Check ($salveA.GetTagReadonly('CURRENT_PART_STARCH').GetInt() -ne 333) 'A split owns its own mutable ingredient tags'
 Check ([ChemicalProductHelper]::GetPurity($salvePart) -eq 95 -and (CallBrand 'Status' @($salvePart)).ToString() -ceq 'Outside') 'Splitting legacy salve stack preserves measured purity without certification tags'
-
-# #14 CertificationRefundAmount Transpiler wraps exactly the 2 decision callbacks by dialogue key
-$refundTranspiler=$mod.GetType('MedicineCraftingbyKuon.CertificationRefundAmount').GetMethod('Transpiler',$static)
-$createFeedback=[StoreClientListSpec].GetMethod('CreateChemicalFeedbackClient',$static)
-$feedbackIns=[HarmonyLib.PatchProcessor]::GetOriginalInstructions($createFeedback)
-$refundWrites = @($feedbackIns | Where-Object { $_.opcode -eq [Reflection.Emit.OpCodes]::Stfld -and $_.operand.Name -ceq 'refundAmount' })
-$patchedIns=@($refundTranspiler.Invoke($null,(,$feedbackIns)))
-$refundCalls = @($patchedIns | Where-Object { $_.operand -is [Reflection.MethodInfo] -and $_.operand.Name -ceq 'RefundAmount' })
-Check ($refundWrites.Count -gt 0 -and $refundCalls.Count -eq $refundWrites.Count) "Every one of the $($refundWrites.Count) native refund assignments uses the certification amount"
-$guardCalls=@($patchedIns | Where-Object { $_.operand -and $_.operand.ToString() -match 'GuardDecision' })
-Check ($guardCalls.Count -eq 2) 'CertificationRefundAmount Transpiler guards exactly 2 refund decision callbacks'
 
 # Route B: Chem Finisher uses vanilla CanOutput without fragile UI/button hijacking, and marks patent output on IntroduceImpurity
 $mod.GetType('MedicineCraftingbyKuon.ChemistryRegistry').GetMethod('EnsureChemistrySynced',$static).Invoke($null,@())

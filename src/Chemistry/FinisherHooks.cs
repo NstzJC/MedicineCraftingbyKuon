@@ -4,8 +4,12 @@ namespace MedicineCraftingbyKuon
 {
     internal static class ProductionGuards
     {
-        internal static bool CanSelect(string id) =>
-            RecipeSpec.Find(id) == null || (Entry.Enabled && ChemistUpgrades.IsRecipeUnlocked(id));
+        internal static bool CanSelect(string id)
+        {
+            var recipe = RecipeSpec.Find(id);
+            return recipe == null || Entry.Enabled && ChemistUpgrades.IsRecipeUnlocked(id) &&
+                (recipe.Item.Company == null || !StorePatches.MarkingFailed);
+        }
 
         internal static void RefreshChoices(ChemFinisherUIManager manager)
         {
@@ -22,8 +26,9 @@ namespace MedicineCraftingbyKuon
                 bool unlocked = CanSelect(row.identifier);
                 foreach (var button in row.GetComponentsInChildren<Button>(includeInactive: true)) button.interactable = unlocked;
                 if (!unlocked && row.dryTMP != null)
-                    row.dryTMP.text = Entry.Enabled ? ChemistUpgrades.LockedReason(row.identifier)
-                        : L.T("mod_disabled_restart", "专利药制作与认证已停用，请重启游戏。");
+                    row.dryTMP.text = !Entry.Enabled ? L.T("mod_disabled_restart", "专利药制作与认证已停用，请重启游戏。")
+                        : ChemistUpgrades.LockedReason(row.identifier) ??
+                            L.T("locked_marking_unavailable", "无法记录成品来源，专利药成型暂不可用。");
             }
         }
     }

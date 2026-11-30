@@ -6,6 +6,7 @@ namespace MedicineCraftingbyKuon
     internal static class ChemistryRegistry
     {
         private static readonly List<ChemFinisherRecipe> ownedRecipes = new List<ChemFinisherRecipe>();
+        private static readonly Dictionary<string, HashSet<string>> nativeNames = new Dictionary<string, HashSet<string>>();
 
         private static Liquid nativeSynaprest;
         private static string previousSynaprestName, appliedSynaprestName;
@@ -43,6 +44,7 @@ namespace MedicineCraftingbyKuon
                 }
                 else liquid.displayName = spec.IngredientName;
 
+                if (StorePatches.MarkingFailed && spec.Item.Company != null) continue;
                 if (registry.Any(row => row.identifier == spec.Id)) continue;
                 var recipe = new ChemFinisherRecipe { identifier = spec.Id, requiredVolume = spec.Volume,
                     isRequireDry = true, activeIngredientId = spec.Ingredient };
@@ -55,6 +57,29 @@ namespace MedicineCraftingbyKuon
             syncedLocale = locale;
         }
 
+        internal static void RemoveUnmarkedPatentRecipes()
+        {
+            foreach (var recipe in ownedRecipes.ToArray())
+            {
+                if (RecipeSpec.Find(recipe.identifier)?.Item.Company == null) continue;
+                syncedRecipes?.Remove(recipe);
+                ownedRecipes.Remove(recipe);
+            }
+        }
+
+        private static HashSet<string> KnownNames(string id)
+        {
+            if (!nativeNames.TryGetValue(id, out var names))
+                nativeNames.Add(id, names = new HashSet<string>(System.StringComparer.Ordinal));
+            return names;
+        }
+
+        internal static void RememberNativeNames()
+        {
+            foreach (var native in ChemFinisherRecipe.InitRecipes())
+                KnownNames(native.identifier).Add(native.displayName);
+        }
+
         private static void RefreshFinisherNames()
         {
             var ui = ChemFinisherUIManager.Instance;
@@ -63,7 +88,13 @@ namespace MedicineCraftingbyKuon
             // Vanilla caches these names at first use. Both the picker and the selected target read this field.
             // InitRecipes builds a fresh localized list without changing the registered recipes.
             foreach (var native in ChemFinisherRecipe.InitRecipes())
-                SetName(ChemFinisherRecipe.GetRecipeById(native.identifier), native.displayName);
+            {
+                var row = ChemFinisherRecipe.GetRecipeById(native.identifier);
+                var names = KnownNames(native.identifier);
+                names.Add(native.displayName);
+                if (row != null && (string.IsNullOrEmpty(row.displayName) || names.Contains(row.displayName)))
+                    SetName(row, native.displayName);
+            }
 
             foreach (var recipe in ownedRecipes)
             {
@@ -85,6 +116,7 @@ namespace MedicineCraftingbyKuon
         {
             foreach (var recipe in ownedRecipes) ChemFinisherRecipe.chemFinisherRecipes.Remove(recipe);
             ownedRecipes.Clear();
+            nativeNames.Clear();
             if (nativeSynaprest != null && nativeSynaprest.displayName == appliedSynaprestName)
                 nativeSynaprest.displayName = previousSynaprestName;
             nativeSynaprest = null;

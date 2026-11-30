@@ -46,15 +46,13 @@ namespace MedicineCraftingbyKuon
 
     internal readonly struct TradeTuning
     {
-        internal readonly int PendingPricePercent, AnalyzerPricePercent, ReputationLimit, RefundPercent;
+        internal readonly int PendingPricePercent, AnalyzerPricePercent;
         internal int PendingValueMod => PendingPricePercent - 100;
 
-        internal TradeTuning(int pendingPricePercent, int analyzerPricePercent, int reputationLimit, int refundPercent)
+        internal TradeTuning(int pendingPricePercent, int analyzerPricePercent)
         {
             PendingPricePercent = pendingPricePercent;
             AnalyzerPricePercent = analyzerPricePercent;
-            ReputationLimit = reputationLimit;
-            RefundPercent = refundPercent;
         }
     }
 

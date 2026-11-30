@@ -58,7 +58,7 @@ namespace MedicineCraftingbyKuon
 
         private static void Postfix(GameItem gameItem)
         {
-            if (Entry.Enabled && !TradeAdapter.CreatingReference && gameItem != null)
+            if (Entry.Enabled && gameItem != null)
             {
                 Bind(gameItem);
             }
@@ -98,7 +98,7 @@ namespace MedicineCraftingbyKuon
             if (!Entry.Enabled) return UseIssue.Disabled;
             if (!HasPlayer()) return UseIssue.MissingPlayer;
             if (item.unitCount <= 0 || item.parentInventory == null) return UseIssue.NotInInventory;
-            if (!GeneralHelper.IsItemOwned(item)) return UseIssue.NotOwned;
+            if (!GeneralHelper.IsItemEffectivelyOwned(item)) return UseIssue.NotOwned;
             if (!HasRecipeComposition(item)) return UseIssue.MissingIngredient;
             if (!DoseComposition.Reaches(item, MinimumPurity)) return UseIssue.LowPurity;
             if (!HealthData.CanUseSynaprest()) return UseIssue.NoAddiction;

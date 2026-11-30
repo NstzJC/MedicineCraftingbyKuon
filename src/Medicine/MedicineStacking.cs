@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using static MedicineCraftingbyKuon.BrandCertification;
 using static MedicineCraftingbyKuon.MedicineItemAdapter;
 
@@ -13,7 +14,7 @@ namespace MedicineCraftingbyKuon
             bool managedB = IsManagedMedicine(b);
             if (!managedA && !managedB) return true;
             if (managedA != managedB || a.state == null || b.state == null) return false;
-            if (a.identifier != b.identifier || a.identifier == Immunivax.NativeItemId) return false;
+            if (a.identifier != b.identifier) return false;
             if (a.name != b.name || a.unitValue != b.unitValue) return false;
             if (GeneralHelper.IsItemOwned(a) != GeneralHelper.IsItemOwned(b)) return false;
             if (ContrabandHelper.IsContraband(a) != ContrabandHelper.IsContraband(b) ||
@@ -29,7 +30,7 @@ namespace MedicineCraftingbyKuon
                 HasCredential(a, Network) != HasCredential(b, Network) ||
                 a.IsTag(Extracted) != b.IsTag(Extracted)))
                 return false;
-            if (a.identifier == Immunivax.ItemId && !SameCraftedImmunivaxTags(a, b)) return false;
+            if (a.identifier == Immunivax.ItemId && !SameInjectorTags(a, b)) return false;
             return SameChemistry(a, b);
         }
 
@@ -48,17 +49,17 @@ namespace MedicineCraftingbyKuon
             return true;
         }
 
-        private static bool SameCraftedImmunivaxTags(GameItem a, GameItem b)
+        private static bool SameInjectorTags(GameItem a, GameItem b)
         {
-            if (a.state.IsTag(InsInjectorHelper.INJECTOR_SERIAL) != b.state.IsTag(InsInjectorHelper.INJECTOR_SERIAL))
-                return false;
+            foreach (var issue in new[] { "ISSUE_BODY", "ISSUE_INDICATOR", "ISSUE_COLOR", "ISSUE_SERIAL", "ISSUE_LABEL" })
+                if (a.IsTag(issue) != b.IsTag(issue)) return false;
             foreach (string intTag in new[] { "INJECTOR_BODY", "INJECTOR_INDICATOR", "INJECTOR_COLOR" })
             {
                 if (a.IsTag(intTag) != b.IsTag(intTag) ||
                     a.GetTagReadonly(intTag).GetInt() != b.GetTagReadonly(intTag).GetInt())
                     return false;
             }
-            foreach (string strTag in new[] { "INJECTOR_COMPANY", "INJECTOR_MODEL" })
+            foreach (string strTag in new[] { "INJECTOR_COMPANY", "INJECTOR_MODEL", "INJECTOR_SERIAL" })
             {
                 if (a.IsTag(strTag) != b.IsTag(strTag) ||
                     !string.Equals(Field(a, strTag), Field(b, strTag), StringComparison.Ordinal))
@@ -88,12 +89,35 @@ namespace MedicineCraftingbyKuon
                 featureA.IsExposed() == featureB.IsExposed());
         }
 
+        private static readonly HashSet<string> batchTags = new HashSet<string>(StringComparer.Ordinal) {
+            SaveKeys.Origin, SaveKeys.Stamp, SaveKeys.Isotope, SaveKeys.Network, SaveKeys.Extracted,
+            SaveKeys.Certified, SaveKeys.Uncertified, "IS_OWNED_TAG", "CUSTOM_NAME_TAG", "manufacturer",
+            DoseComposition.ActiveIngredientTag, "CHEM_ITEM_TAG", "CHEMICAL_PRODUCT_TAG", "CHEMICAL_PRODUCT_PURITY_TAG",
+            "CHEMICAL_INTENT_TAG", "BLENDABLE_TAG", "SOLUBLE_TAG", "CONTRABAND", "CONTRABAND_ITEM_TAG", "CONTRABAND_LEVEL",
+            "INJECTOR_BODY", "INJECTOR_INDICATOR", "INJECTOR_COLOR", "INJECTOR_COMPANY", "INJECTOR_MODEL",
+            "INJECTOR_SERIAL", "ISSUE_BODY", "ISSUE_INDICATOR", "ISSUE_COLOR", "ISSUE_SERIAL", "ISSUE_LABEL"
+        };
+
+        private static bool IsBatchTag(string key) =>
+            batchTags.Contains(key) || key.StartsWith("CURRENT_PART_", StringComparison.Ordinal);
+
+        private static void CopyBatchTags(TagSystem source, TagSystem part)
+        {
+            // The native split creates a fresh retail item. Remove its random factory defaults
+            // only where this mod owns the batch data. Earlier postfixes keep their own keys.
+            foreach (string key in part.dict.Keys.Where(IsBatchTag).ToArray())
+                if (!source.dict.ContainsKey(key)) part.dict.Remove(key);
+            foreach (var pair in source.dict)
+                if (IsBatchTag(pair.Key)) part.dict[pair.Key] = pair.Value.Clone();
+        }
+
         internal static void Split(GameItem source, GameItem part)
         {
             if (!Entry.Enabled || part == null || !IsManagedMedicine(source)) return;
-            part.state = CopyTags(source.state);
-            part.modifiedState = CopyTags(source.modifiedState);
-            part.itemTypes = new List<string>(source.itemTypes);
+            CopyBatchTags(source.state, part.state);
+            CopyBatchTags(source.modifiedState, part.modifiedState);
+            foreach (var type in source.itemTypes)
+                if (!part.itemTypes.Contains(type)) part.itemTypes.Add(type);
             part.name = source.name;
             part.shortDescription = source.shortDescription;
             part.unitValue = source.unitValue;
@@ -105,8 +129,19 @@ namespace MedicineCraftingbyKuon
                 copy.isDisabled = grade.isDisabled;
                 copy.SetExposed(grade.IsExposed());
             }
-            if (CanLoad(part)) Restore(part);
+            if (CanLoad(part))
+            {
+                Restore(part);
+                var defect = source.FindItemFeatureByCategory(SaveKeys.FeatureCategory);
+                var copy = part.FindItemFeatureByCategory(SaveKeys.FeatureCategory);
+                if (defect != null && copy?.identifier == defect.identifier)
+                {
+                    copy.SetExposed(defect.IsExposed());
+                    copy.isDisabled = defect.isDisabled;
+                }
+            }
             else part.ValidateShapeState();
+            if (Immunivax.IsCrafted(part)) Immunivax.BindCrafted(part);
         }
     }
 

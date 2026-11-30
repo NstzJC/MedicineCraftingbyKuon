@@ -9,9 +9,7 @@
   },
   "Trade": {
     "PendingPricePercent": 50,
-    "AnalyzerPricePercent": 75,
-    "ReputationLimit": -4,
-    "RefundPercent": 50
+    "AnalyzerPricePercent": 75
   },
   "Certifier": {
     "BatchPowerKJ": 12,

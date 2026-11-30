@@ -26,7 +26,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="*.cs;Core/*.cs;Medicine/*.cs;Trade/*.cs;AfterSales/*.cs;Supply/*.cs;Chemistry/*.cs;Machines/*.cs;Presentation/*.cs;Runtime/*.cs" />
+    <Compile Include="*.cs;Core/*.cs;Medicine/*.cs;Trade/*.cs;Compatibility/**/*.cs;Supply/*.cs;Chemistry/*.cs;Machines/*.cs;Presentation/*.cs;Runtime/*.cs" />
     <EmbeddedResource Include="Balance.json" LogicalName="MedicineCraftingbyKuon.Balance.json" />
     <Reference Condition="'$(GameManagedDir)' != ''" Include="$(GameManagedDir)*.dll" Private="false" />
 

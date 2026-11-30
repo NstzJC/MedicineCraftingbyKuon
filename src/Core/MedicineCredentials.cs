@@ -2,7 +2,7 @@ using System;
 
 namespace MedicineCraftingbyKuon
 {
-    // The grade names are persisted verbatim on sold items.
+    // Grade names are also present in historical sale records.
     internal enum Certification { Outside, Pending, Poor, Flawed, WrongIsotope, Wrong, Correct }
 
     internal readonly struct DrugSnapshot
@@ -20,8 +20,6 @@ namespace MedicineCraftingbyKuon
         private DrugSnapshot(Certification grade) : this() { RecordedGrade = grade; }
         internal static DrugSnapshot FromFeature(string id) => FromFeature(CertificationRules.FeatureGrade(id));
         internal static DrugSnapshot FromFeature(Certification grade) => new DrugSnapshot(grade);
-        internal static DrugSnapshot FromSale(string grade) =>
-            new DrugSnapshot(Enum.TryParse(grade, out Certification saved) ? saved : Certification.Flawed);
     }
 
     internal static class CertificationRules

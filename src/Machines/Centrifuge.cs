@@ -17,7 +17,9 @@ namespace MedicineCraftingbyKuon
         private readonly GameSlotInventory input = new GameSlotInventory();
         private readonly GameSlotInventory output = new GameSlotInventory();
         private readonly GameGridInventory modules = new GameGridInventory(MachineHelper.DEFAULT_MODULE_BAY_CONFIG, MachineHelper.DEFAULT_MODULE_BAY_WIDTH);
-        private readonly MachineryButton start = new MachineryButton(L.T("centrifuge_btn_start", "启动"), width: 54).SetFillWidth(false);
+        private static string StartText => L.T("centrifuge_btn_start", "启动");
+        private static string MachineName => L.T("centrifuge_name", "离心机");
+        private readonly MachineryButton start = new MachineryButton(StartText, width: 54).SetFillWidth(false);
         private static int ReadoutLineLength => L.IsChinese ? 21 : 34;
         private readonly MachineryText forecast = new MachineryText("", 7, HorizontalAlignmentOptions.Left, false).SetMinHeight(0);
         private readonly GameItem machine;
@@ -33,11 +35,9 @@ namespace MedicineCraftingbyKuon
 
         private Centrifuge()
         {
-            var window = MachineHelper.CreateMachineryWindow(true,
-                MachineHelper.PowerPanel(battery), MachineHelper.Panel(L.T("panel_modules", "通用模组"), modules, "module"),
-                MachineHelper.Panel(L.T("panel_input", "输入瓶"), input, "input"), MachineHelper.Panel(L.T("panel_output", "接收瓶"), output, "output"),
-                MachineHelper.Panel(L.T("panel_centrifuge", "离心"), MachineryStack.Vertical(forecast, start), "control").SetMinWidth(120));
-            window.SetTitle(L.T("centrifuge_name", "离心机"));
+            var language = new MachineWindowLanguage();
+            var window = CreateWindow(language, MachineryStack.Vertical(forecast, start));
+            window.SetTitle(MachineName);
             machine = ItemDirectory.CreateEmptyItem(Id).SetContentWindow(window);
             machine.SetShape(new GridShapeBuilder().SetDataFill(4, 3));
             if (!SaveManager.IsDecoding) Appearance(machine);
@@ -63,7 +63,7 @@ namespace MedicineCraftingbyKuon
             var text = forecast.rectTransform.GetComponentInChildren<TextMeshProUGUI>(true);
             text.gameObject.AddComponent<CentrifugeLinks>().Bind(text, OptionAt, SelectComponent);
             start.SetCallback(Run);
-            window.openCallback += Refresh;
+            language.Attach(machine, RefreshWindowControls);
             machine.onOneSecondItemFunc += (_, __, ___) => Refresh();
             ModHelper.SetSource(machine, Entry.Id, Entry.DisplayName);
             if (!SaveManager.IsDecoding) MachineMotion.Track(machine);
@@ -71,11 +71,25 @@ namespace MedicineCraftingbyKuon
             Refresh();
         }
 
+        private PixelWindow CreateWindow(MachineWindowLanguage language, PixelElement controls) =>
+            MachineHelper.CreateMachineryWindow(true, MachineHelper.PowerPanel(battery),
+                language.Panel(() => L.T("panel_modules", "通用模组"), modules, "module"),
+                language.Panel(() => L.T("panel_input", "输入瓶"), input, "input"),
+                language.Panel(() => L.T("panel_output", "接收瓶"), output, "output"),
+                language.Panel(() => L.T("panel_centrifuge", "离心"), controls, "control").SetMinWidth(120));
+
+        private void RefreshWindowControls()
+        {
+            machine.contentWindow.SetTitle(MachineName);
+            start.SetText(StartText);
+            Refresh();
+        }
+
         internal static void Appearance(GameItem item)
         {
             item.useSpriteFromMod = true;
             item.SetSprite(Entry.Id, ArtKey);
-            item.name = L.T("centrifuge_name", "离心机");
+            item.name = MachineName;
             item.shortDescription = L.T("centrifuge_desc", "点击带下划线的成分名，查看该成分的预计分离量。点击「启动」分离一次。默认选取粒径最大的成分，同粒径先取含量最多的。");
         }
 

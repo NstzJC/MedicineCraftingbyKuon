@@ -1,9 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace MedicineCraftingbyKuon
 {
-    internal static class SessionItems
+    internal static partial class SessionItems
     {
         private static ILookup<int, ItemFeature> savedPurity;
         internal static void Reset() => savedPurity = null;
@@ -25,32 +26,30 @@ namespace MedicineCraftingbyKuon
 
         internal static void ReprojectAllManagedItems()
         {
-            var grades = savedPurity;
-            savedPurity = null;
             var store = EmporiumEntry.Instance;
             if (store == null) return;
             foreach (var item in StoreItems(store))
             {
-                var grade = grades?[item.uniqueId].FirstOrDefault();
-                if (grade != null && BrandCertification.IsManagedMedicine(item) &&
-                    !ReferenceEquals(item.FindItemFeatureByCategory(grade.category), grade))
-                {
-                    item.RemoveFeatureByCategory(grade.category);
-                    item.itemFeatures.Add(grade);
-                }
-                ReprojectItem(item);
+                try { ReprojectItem(item); }
+                catch (Exception error) { Entry.Warn("恢复物品 " + item.identifier + " #" + item.uniqueId + "：" + error.Message); }
             }
         }
 
+        // An absent migration module compiles to no call. Domain code sees only canonical IDs.
+        static partial void MigrateLegacyItem(GameItem item, ref bool readable);
+
         internal static void ReprojectItem(GameItem item)
         {
+            bool readable = true;
+            MigrateLegacyItem(item, ref readable);
+            if (!readable) return;
             RefreshAppearance(item);
-            if (item.identifier == MedicineCatalog.Black)
+            if (item.identifier == MedicineCatalog.Black) SynaprestPurity.Bind(item);
+            if (item.identifier == MedicineCatalog.Immunivax)
             {
-                if (item.IsGameItemType("NARCOTIC") || item.IsTag("NARCOTIC")) item.RemoveGameItemType("NARCOTIC");
-                if (GeneralHelper.IsItemOwned(item)) SynaprestPurity.Bind(item);
+                Immunivax.EnsureNativeComposition(item);
+                if (Immunivax.IsCrafted(item)) Immunivax.BindCrafted(item);
             }
-            if (item.identifier == Immunivax.NativeItemId) Immunivax.EnsureNativeComposition(item);
             else if (item.identifier == MedicineCatalog.Pink) Oxymo.RestoreGrade(item);
             else if (RecipeSpec.Find(item.identifier) is RecipeSpec spec) DoseComposition.RestoreComposition(item, spec);
             BrandCertification.Restore(item);
@@ -76,6 +75,29 @@ namespace MedicineCraftingbyKuon
             }
         }
 
+        internal static void FinishGrades()
+        {
+            var store = EmporiumEntry.Instance;
+            if (store == null || !ChemistryRegistry.CanProjectGrades) return;
+            foreach (var item in StoreItems(store))
+            {
+                if (!MedicineCatalog.TryGetItem(item.identifier, out var medicine)) continue;
+                try
+                {
+                    var grade = savedPurity?[item.uniqueId].FirstOrDefault();
+                    if (grade != null && !ReferenceEquals(item.FindItemFeatureByCategory(grade.category), grade))
+                    {
+                        item.RemoveFeatureByCategory(grade.category);
+                        item.itemFeatures.Add(grade);
+                    }
+                    DoseComposition.RestoreProductGrade(item, medicine.Ingredient);
+                    BrandCertification.RefreshLabel(item);
+                }
+                catch (Exception error) { Entry.Warn("恢复药品等级 #" + item.uniqueId + "：" + error.Message); }
+            }
+            savedPurity = null;
+        }
+
         private static void RefreshAppearance(GameItem item)
         {
             switch (item.identifier)
@@ -85,7 +107,6 @@ namespace MedicineCraftingbyKuon
                 case MedicineCatalog.Chip: CertificationSupplies.ChipAppearance(item); break;
                 case MedicineCatalog.CarmichealPlate: CompanyPlates.Appearance(item, CompanyPlates.Carmicheal); break;
                 case MedicineCatalog.PastelPlate: CompanyPlates.Appearance(item, CompanyPlates.Pastel); break;
-                case MedicineCatalog.Immunivax: Immunivax.Appearance(item); break;
             }
         }
 
@@ -95,6 +116,7 @@ namespace MedicineCraftingbyKuon
             {
                 RefreshAppearance(item);
                 BrandCertification.RefreshLabel(item);
+                MachineWindowLanguage.Refresh(item);
             }
         }
     }

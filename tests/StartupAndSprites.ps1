@@ -84,11 +84,11 @@ $store.networkUpgrade['RETIRED_CHEMIST'] = [Runtime.Serialization.FormatterServi
 $store.networkUpgrade['RETIRED_CHEMIST'].state = 2
 $store.networkUpgrade[$ids[0]].state = 2
 $unlock = $upgrades.GetMethod('IsRecipeUnlocked', $static)
-Check ($unlock.Invoke($null,@('pink_injector')) -and $unlock.Invoke($null,@('unlicensed_phagimycin_pill')) -and !$unlock.Invoke($null,@('PE_immunivax'))) 'Tier II unlocks its recipes without requiring an item'
+Check ($unlock.Invoke($null,@('pink_injector')) -and $unlock.Invoke($null,@('unlicensed_phagimycin_pill')) -and !$unlock.Invoke($null,@('large_purple_injector'))) 'Tier II unlocks its recipes without requiring an item'
 $store.networkUpgrade[$ids[1]].state = 2
-Check ($unlock.Invoke($null,@('salve')) -and $unlock.Invoke($null,@('PE_immunivax')) -and !$unlock.Invoke($null,@('black_injector'))) 'Tier III unlocks salve and Immunivax'
+Check ($unlock.Invoke($null,@('salve')) -and $unlock.Invoke($null,@('large_purple_injector')) -and !$unlock.Invoke($null,@('black_injector'))) 'Tier III unlocks salve and Immunivax'
 $store.networkUpgrade[$ids[2]].state = 2
-Check ($unlock.Invoke($null,@('black_injector')) -and $unlock.Invoke($null,@('PE_immunivax'))) 'Tier IV retains earlier recipes and adds Synaprest'
+Check ($unlock.Invoke($null,@('black_injector')) -and $unlock.Invoke($null,@('large_purple_injector'))) 'Tier IV retains earlier recipes and adds Synaprest'
 $tierNumber = $upgrades.GetProperty('Tier',$static)
 $store.networkUpgrade[$ids[0]].state = 0
 Check ($tierNumber.GetValue($null) -eq 1) 'A save with levels III and IV but no level II only grants level I'
