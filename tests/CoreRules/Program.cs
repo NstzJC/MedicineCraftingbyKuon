@@ -20,6 +20,12 @@ internal static class Program
         Supply();
         MachineLimits();
         Chemistry();
+        Check(DoseRules.SavedActiveUL(5, 50) == 3 && DoseRules.SavedActiveUL(4000, 0) == 0 &&
+            DoseRules.SavedActiveUL(4000, double.NaN) == null && DoseRules.SavedActiveUL(4000, 101) == null,
+            "An old numeric purity restores whole microlitres, including a real zero dose");
+        Check(DoseRules.ReachesMinimum(60, 60) && !DoseRules.ReachesMinimum(59.99, 60) &&
+            !DoseRules.ReachesMinimum(double.PositiveInfinity, 30) && !DoseRules.ReachesMinimum(double.NaN, 30),
+            "Self-use accepts the inclusive purity gate and rejects invalid measurements");
         Console.WriteLine($"OK  {checks} independent core assertions");
     }
 

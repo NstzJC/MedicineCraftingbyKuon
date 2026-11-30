@@ -65,4 +65,11 @@ namespace MedicineCraftingbyKuon
             return false;
         }
     }
+
+    internal static class UncertifiedPrice
+    {
+        // Keep the legal status for inspections. Its black-market premium would offset the half-price sale.
+        private static bool Prefix(GameItem gameItem) => !Entry.Enabled || BrandCertification.Status(gameItem) != Certification.Pending ||
+            (gameItem.identifier == MedicineCatalog.LoosePill && gameItem.GetTagReadonly(BrandCertification.Origin).GetString() != MedicineOrigin.Self);
+    }
 }

@@ -20,5 +20,13 @@ namespace MedicineCraftingbyKuon
             return new DrugSnapshot(item.identifier, true, item.state.IsTag(SaveKeys.Origin),
                 Field(item, SaveKeys.Stamp), Field(item, SaveKeys.Isotope), Field(item, SaveKeys.Network));
         }
+
+        // Vanilla TagSystem.Clone copies the dictionary but shares its mutable TagState values.
+        internal static TagSystem CopyTags(TagSystem source)
+        {
+            var copy = new TagSystem();
+            foreach (var pair in source.dict) copy.dict.Add(pair.Key, pair.Value.Clone());
+            return copy;
+        }
     }
 }

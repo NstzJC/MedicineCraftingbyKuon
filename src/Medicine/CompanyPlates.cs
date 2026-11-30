@@ -2,7 +2,7 @@ namespace MedicineCraftingbyKuon
 {
     internal static class CompanyPlates
     {
-        internal const string CarmichealPlate = PharmaCertificate.DocumentId;
+        internal const string CarmichealPlate = MedicineCatalog.CarmichealPlate;
         internal const string PastelPlate = MedicineCatalog.PastelPlate;
         internal const string Carmicheal = MedicineCatalog.Carmicheal;
         internal const string Pastel = MedicineCatalog.Pastel;
@@ -14,7 +14,7 @@ namespace MedicineCraftingbyKuon
         {
             if (plate == null || plate.unitCount <= 0) return null;
             string builtInIssuer = CompanyForId(plate.identifier);
-            if (builtInIssuer == null && !plate.IsTag(PharmaCertificate.DocumentTag)) return null;
+            if (builtInIssuer == null && !plate.IsTag(SaveKeys.Plate)) return null;
             string issuer = plate.IsTag("manufacturer") ? plate.GetTagReadonly("manufacturer").GetString() : null;
             return string.IsNullOrWhiteSpace(issuer) ? builtInIssuer : issuer;
         }
@@ -49,7 +49,7 @@ namespace MedicineCraftingbyKuon
             item.EnableTag("NOT_FOR_RESALE");
             item.EnableTag("IMPORTANT_TAG");
             item.mayStackItemFunc = (_, __) => false;
-            item.ModifyTag(PharmaCertificate.DocumentTag, t => t.Enable().SetBool(true));
+            item.ModifyTag(SaveKeys.Plate, t => t.Enable().SetBool(true));
             item.EnableManufacturer(company);
             item.SetShape(new GridShapeBuilder().SetDataFill(PlateCells, PlateCells));
             ModHelper.SetSource(item, Entry.Id, Entry.DisplayName);

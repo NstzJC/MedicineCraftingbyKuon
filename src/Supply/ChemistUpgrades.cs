@@ -83,7 +83,7 @@ namespace MedicineCraftingbyKuon
         internal static bool IsRecipeUnlocked(string id)
         {
             if (id == MedicineCatalog.LicensedPill) return false;
-            var recipe = Catalog.Find(id);
+            var recipe = RecipeSpec.Find(id);
             return recipe == null || Tier >= recipe.Tier;
         }
 
@@ -101,7 +101,7 @@ namespace MedicineCraftingbyKuon
             {
                 return L.T("locked_need_save", "载入存档并启用专利药制作与认证后可用。");
             }
-            var recipe = Catalog.Find(id);
+            var recipe = RecipeSpec.Find(id);
             return L.T("locked_need_tier", "先升至退休化学家 {0}。", Roman[recipe.Tier]);
         }
 

@@ -111,10 +111,13 @@ function Item([string]$id,[int]$count=1) {
 function CallBrand([string]$method,[object[]]$values) { $brand.GetMethod($method,$static).Invoke($null,$values) }
 $itemAdapter = $mod.GetType('MedicineCraftingbyKuon.MedicineItemAdapter')
 function CallItemAdapter([string]$method,[object[]]$values) { $itemAdapter.GetMethod($method,$static).Invoke($null,$values) }
+$stacking = $mod.GetType('MedicineCraftingbyKuon.MedicineStacking')
+function CallStacking([string]$method,[object[]]$values) { $stacking.GetMethod($method,$static).Invoke($null,$values) }
+$medicineTooltip = $mod.GetType('MedicineCraftingbyKuon.MedicineTooltip').GetMethod('Tooltip',$static)
 function Check([bool]$pass,[string]$msg) { if (!$pass) {throw $msg}; "OK $msg" }
 function HeaderLabel($item) {
     $builder = [RichTextBuilder]::new(120)
-    $null = CallBrand 'Tooltip' @($builder,$item)
+    $null = $medicineTooltip.Invoke($null,@($builder,$item))
     $lines = @([RichTextBuilder].GetField('slices',$inst).GetValue($builder) | ForEach-Object text | Where-Object { $_ })
     if (!$lines.Count) { return '' }
     if ($lines.Count -ne 3 -or $lines[0] -cnotlike '当前认证状态：*' -or
@@ -154,7 +157,7 @@ $package.Assembly = $mod
 $package.IsEnabled = $true
 [ModLoader].GetField('mods',$static).GetValue($null).Add($package)
 $entry.OnEnable()
-$mod.GetType("MedicineCraftingbyKuon.Catalog").GetMethod("EnsureChemistrySynced",$static).Invoke($null,@())
+$mod.GetType("MedicineCraftingbyKuon.ChemistryRegistry").GetMethod("EnsureChemistrySynced",$static).Invoke($null,@())
 CallBrand 'Restore' @($pill)
 Check ($pill.name -ceq '噬菌霉素片' -and [ContrabandHelper]::IsContraband($pill) -and !(CallBrand 'CanExtract' @($pill))) 'Loading a loose pill preserves its saved name and restores its status and extraction exclusion'
 CallBrand 'Stamp' @($pill,'carmicheal',$false,$false)
@@ -165,12 +168,12 @@ CallBrand 'MarkOutput' @($crafted)
 Check ($crafted.name -ceq '无证噬菌霉素片' -and [ContrabandHelper]::IsContraband($crafted) -and $crafted.unitValue -eq 25) 'Crafted loose pills keep their native display name and pending production value'
 function OriginLine($item) {
     $builder = [RichTextBuilder]::new(120)
-    $null=CallBrand 'Tooltip' @($builder,$item)
+    $null=$medicineTooltip.Invoke($null,@($builder,$item))
     return (([RichTextBuilder].GetField('slices',$inst).GetValue($builder) | ForEach-Object text) -like '来源：*') -join ''
 }
 function CheckExtractionLabel($item, [string]$label, [string]$color) {
     $builder = [RichTextBuilder]::new(120)
-    $null = CallBrand 'Tooltip' @($builder,$item)
+    $null = $medicineTooltip.Invoke($null,@($builder,$item))
     $text = @([RichTextBuilder].GetField('slices',$inst).GetValue($builder) | Where-Object { $_.text })
     $mark = @($text | Where-Object { $_.text -like '*标志性同位素' })
     Check ($mark.Count -eq 1 -and $mark[0].text -ceq $label -and $mark[0].color.ToString() -ceq $color -and
@@ -208,7 +211,7 @@ $immunivax = $mod.GetType('MedicineCraftingbyKuon.Immunivax')
 $nativeFactoryHook = $immunivax.GetMethod('Postfix',$static)
 $scanFilter = [MedsItemDirectory].GetNestedType('<>c',$inst).GetMethod('<ChemScanner>b__25_2',$inst)
 $scanHandler = [MedsItemDirectory].GetNestedType('<>c',$inst).GetField('<>9',$static).GetValue($null)
-$lateMedicine = $mod.GetType('MedicineCraftingbyKuon.Entry').GetMethod('ReprojectItem',$static)
+$lateMedicine = $mod.GetType('MedicineCraftingbyKuon.SessionItems').GetMethod('ReprojectItem',$static)
 $medicalBuyer = [StoreClient]::new()
 $medicalBuyer.clientBuyingTagList.Add('MEDICAL')
 foreach ($counterfeit in $false,$true) {
@@ -287,7 +290,7 @@ $shopInstance = [EmporiumEntry].GetField('<Instance>k__BackingField',$static)
 $shopInstance.SetValue($null,$shop)
 $normalLoad = [ModHook].GetField('OnGameLoadedNormal',$static).GetValue($null)
 $lateHooks = [ModHook].GetField('OnGameLoadedLate',$static).GetValue($null).GetInvocationList()
-$restoreStore = $entry.GetType().GetMethod('ReprojectAllManagedItems',$static)
+$restoreStore = $mod.GetType('MedicineCraftingbyKuon.SessionItems').GetMethod('ReprojectAllManagedItems',$static)
 Check ($lateHooks.Count -eq 1 -and $lateHooks[0].Method.Name -ceq 'OnSessionReady') 'One late callback owns chemistry, claims and projection'
 $gradeDifference = [ChemicalFeedbackHelper].GetMethod('GetPurityGradeDifference',$static)
 $feedbackLevel = [ChemicalFeedbackHelper].GetMethod('GetItemFeedbackLevel',$static)
@@ -332,7 +335,7 @@ try {
 
 $supplies=$mod.GetType('MedicineCraftingbyKuon.CertificationSupplies')
 $black = $mod.GetType('MedicineCraftingbyKuon.SynaprestPurity')
-$blackRecipe = $mod.GetType('MedicineCraftingbyKuon.Catalog').GetMethod('Find',$static).Invoke($null,@('black_injector'))
+$blackRecipe = $mod.GetType('MedicineCraftingbyKuon.RecipeSpec').GetMethod('Find',$static).Invoke($null,@('black_injector'))
 $syringe = Item 'black_injector' 2
 $vendor = Item 'black_injector'
 $null = $vendor.DisableTag('IS_OWNED_TAG')
@@ -845,7 +848,7 @@ function SetQuality([int]$quality) { PutInteger $unit ([ModuleHelper]::TOTAL_PER
 function SetPerformance([int]$performance) { PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT) $performance }
 function ChipRows($item) {
     $builder = [RichTextBuilder]::new(120)
-    $null = $mod.GetType('MedicineCraftingbyKuon.Entry').GetMethod('Tooltip',$static).Invoke($null,@($builder,$item))
+    $null = $mod.GetType('MedicineCraftingbyKuon.ItemPresentation').GetMethod('Tooltip',$static).Invoke($null,@($builder,$item))
     $slices = [RichTextBuilder].GetField('slices',$inst).GetValue($builder)
     (($slices | ForEach-Object { if ($_.isNewLine) { "`n" } else { $_.text } }) -join '').TrimEnd() -split "`n"
 }
@@ -1026,7 +1029,7 @@ Check ((PlanFields (ExtractPlan) 'Count') -eq 0 -and $pink.unitCount -eq 3 -and 
 Display $black '联网认证' '原厂' 'pastel'
 CheckExtractionLabel $black '已提取标志性同位素' 'LightGray'
 $splitDonor = Item 'black_injector'
-CallBrand 'Split' @($black,$splitDonor)
+CallStacking 'Split' @($black,$splitDonor)
 CallBrand 'Stamp' @($splitDonor,'pastel',$true,$false)
 CheckExtractionLabel $splitDonor '已提取标志性同位素' 'LightGray'
 Check (!(HighlightAt $black 240) -and !(HighlightAt $splitDonor 240) -and
@@ -1370,7 +1373,7 @@ Check ((CallBrand 'Status' @($factoryStack)).ToString() -ceq 'Correct' -and !(Hi
     (CallBrand 'Status' @($mismatched)).ToString() -ceq 'WrongIsotope' -and !(HighlightAt $mismatched 240) -and (NeedsCert $mismatched) -and
     (CallItemAdapter 'Credential' @($mismatched,'PE_PHARMA_ISOTOPE_V2')) -ceq 'carmicheal') 'Smart extraction preserves both full certification and an existing incorrect isotope'
 $splitSmart = Item 'pink_injector'
-CallBrand 'Split' @($factoryStack,$splitSmart)
+CallStacking 'Split' @($factoryStack,$splitSmart)
 $savedDonor.itemState = $splitSmart.state.Clone()
 $savedDonor.OnBeforeSerialize()
 $savedDonor.OnAfterDeserialize()
@@ -1549,7 +1552,7 @@ Patch-SaleMethod ([StoreClient].GetProperty('willAcceptItem').GetMethod) @{Postf
 
 $tradeAdapter=$mod.GetType('MedicineCraftingbyKuon.TradeAdapter')
 $references=$tradeAdapter.GetField('references',$static).GetValue($null)
-$catalog=$mod.GetType('MedicineCraftingbyKuon.Catalog')
+$catalog=$mod.GetType('MedicineCraftingbyKuon.RecipeSpec')
 $creating=$tradeAdapter.GetField('CreatingReference',$static)
 $factories=@{phagimycin_pill='PhagimycinPill';unlicensed_phagimycin_pill='UnlicensedPhagimycinPill';salve='HealingSalve';black_injector='SynaprestInjector'}
 $creating.SetValue($null,$true)
@@ -1779,7 +1782,7 @@ $lateMedicine.Invoke($null,@($legacyBlack))
 Check (!$legacyBlack.IsGameItemType('NARCOTIC') -and !$legacyBlack.IsTag('NARCOTIC')) 'RestoreMedicineAfterLoad strips legacy NARCOTIC from black_injector'
 
 # #13B Option B: identical managed medicines (except large_purple_injector) can stack; mismatched or native Immunivax cannot
-$catalog.GetMethod('EnsureChemistrySynced',$static).Invoke($null,@())
+$mod.GetType('MedicineCraftingbyKuon.ChemistryRegistry').GetMethod('EnsureChemistrySynced',$static).Invoke($null,@())
 $salveA=Item 'salve'
 $null=$salveA.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($salveA,'pe_salve',950)
@@ -1790,16 +1793,16 @@ $null=$salveB.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($salveB,'pe_salve',950)
 [ChemicalHelper]::SetChemContentUL($salveB,'starch',50)
 [ChemicalProductHelper]::InitChemicalProduct($salveB,'pe_salve')
-Check (CallBrand 'CanStack' @($salveA,$salveB)) 'Identical salve doses can stack'
+Check (CallStacking 'CanStack' @($salveA,$salveB)) 'Identical salve doses can stack'
 $salveLow=Item 'salve'
 $null=$salveLow.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($salveLow,'pe_salve',650)
 [ChemicalHelper]::SetChemContentUL($salveLow,'starch',350)
 [ChemicalProductHelper]::InitChemicalProduct($salveLow,'pe_salve')
-Check (!(CallBrand 'CanStack' @($salveA,$salveLow))) 'Salve doses with different composition cannot stack'
+Check (!(CallStacking 'CanStack' @($salveA,$salveLow))) 'Salve doses with different composition cannot stack'
 $salveGrade=[ChemicalProductHelper]::GetChemicalFeature($salveB)
 [ChemicalProductHelper]::SetPurityFeature($salveB,$salveGrade.realCondition,[ItemConditionList]::CreateJunkGrade())
-Check (!(CallBrand 'CanStack' @($salveA,$salveB))) 'Salve doses with different relabeled purity features cannot stack'
+Check (!(CallStacking 'CanStack' @($salveA,$salveB))) 'Salve doses with different relabeled purity features cannot stack'
 
 $pillA=Item 'phagimycin_pill'; $null=$pillA.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($pillA,'pe_antibiotic',1000)
@@ -1811,20 +1814,20 @@ $pillB=Item 'phagimycin_pill'; $null=$pillB.EnableTag('CHEM_ITEM_TAG')
 [ChemicalProductHelper]::InitChemicalProduct($pillB,'pe_antibiotic')
 CallBrand 'MarkOutput' @($pillB)
 CallBrand 'Stamp' @($pillB,'carmicheal',$true,$true)
-Check (CallBrand 'CanStack' @($pillA,$pillB)) 'Identical certified phagimycin_pill doses can stack'
+Check (CallStacking 'CanStack' @($pillA,$pillB)) 'Identical certified phagimycin_pill doses can stack'
 
 $pillPending=Item 'phagimycin_pill'; $null=$pillPending.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($pillPending,'pe_antibiotic',1000)
 [ChemicalProductHelper]::InitChemicalProduct($pillPending,'pe_antibiotic')
 CallBrand 'MarkOutput' @($pillPending)
-Check (!(CallBrand 'CanStack' @($pillA,$pillPending))) 'Certified and Pending pills cannot stack'
+Check (!(CallStacking 'CanStack' @($pillA,$pillPending))) 'Certified and Pending pills cannot stack'
 
 $pillStampOnly=Item 'phagimycin_pill'; $null=$pillStampOnly.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($pillStampOnly,'pe_antibiotic',1000)
 [ChemicalProductHelper]::InitChemicalProduct($pillStampOnly,'pe_antibiotic')
 CallBrand 'MarkOutput' @($pillStampOnly)
 CallBrand 'Stamp' @($pillStampOnly,'carmicheal',$false,$false)
-Check (!(CallBrand 'CanStack' @($pillA,$pillStampOnly))) 'Full and stamp-only pills cannot stack'
+Check (!(CallStacking 'CanStack' @($pillA,$pillStampOnly))) 'Full and stamp-only pills cannot stack'
 
 $pillOrig=Item 'phagimycin_pill'; $null=$pillOrig.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($pillOrig,'pe_antibiotic',1000)
@@ -1836,8 +1839,8 @@ $pillExtracted=Item 'phagimycin_pill'; $null=$pillExtracted.EnableTag('CHEM_ITEM
 CallBrand 'Restore' @($pillExtracted)
 CallBrand 'TakeIsotope' @($pillExtracted,$false)
 CallBrand 'Stamp' @($pillExtracted,'carmicheal',$true,$true)
-Check (!(CallBrand 'CanStack' @($pillOrig,$pillExtracted))) 'Extracted and unextracted certified pills cannot stack'
-Check (!(CallBrand 'CanStack' @($pillOrig,$pillA))) 'Original and self-crafted certified pills cannot stack'
+Check (!(CallStacking 'CanStack' @($pillOrig,$pillExtracted))) 'Extracted and unextracted certified pills cannot stack'
+Check (!(CallStacking 'CanStack' @($pillOrig,$pillA))) 'Original and self-crafted certified pills cannot stack'
 
 $immA=Item 'PE_immunivax'; $null=$immA.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($immA,'pe_immunivax',4000)
@@ -1851,19 +1854,19 @@ $immB=Item 'PE_immunivax'; $null=$immB.EnableTag('CHEM_ITEM_TAG')
 CallBrand 'MarkOutput' @($immB)
 CallItemAdapter 'Set' @($immB,'INJECTOR_SERIAL','7654321')
 CallBrand 'Stamp' @($immB,'carmicheal',$true,$true)
-Check (CallBrand 'CanStack' @($immA,$immB)) 'Identical certified PE_immunivax doses with distinct random serials can stack'
+Check (CallStacking 'CanStack' @($immA,$immB)) 'Identical certified PE_immunivax doses with distinct random serials can stack'
 $immPending=Item 'PE_immunivax'; $null=$immPending.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($immPending,'pe_immunivax',4000)
 [ChemicalProductHelper]::InitChemicalProduct($immPending,'pe_immunivax')
 CallBrand 'MarkOutput' @($immPending)
-Check (!(CallBrand 'CanStack' @($immA,$immPending))) 'Certified and Pending PE_immunivax doses cannot stack'
+Check (!(CallStacking 'CanStack' @($immA,$immPending))) 'Certified and Pending PE_immunivax doses cannot stack'
 
 $nativeImmA=Item 'large_purple_injector'; CallBrand 'Restore' @($nativeImmA)
 $nativeImmB=Item 'large_purple_injector'; CallBrand 'Restore' @($nativeImmB)
-Check (!(CallBrand 'CanStack' @($nativeImmA,$nativeImmB))) 'Original large_purple_injector still refuses stacking'
+Check (!(CallStacking 'CanStack' @($nativeImmA,$nativeImmB))) 'Original large_purple_injector still refuses stacking'
 
 $salvePart=Item 'salve'
-CallBrand 'Split' @($salveA,$salvePart)
+CallStacking 'Split' @($salveA,$salvePart)
 Check ([ChemicalProductHelper]::GetPurity($salvePart) -eq 95 -and (CallBrand 'Status' @($salvePart)).ToString() -ceq 'Outside') 'Splitting legacy salve stack preserves measured purity without certification tags'
 
 # #14 CertificationRefundAmount Transpiler wraps exactly the 2 decision callbacks by dialogue key
@@ -1878,7 +1881,7 @@ $guardCalls=@($patchedIns | Where-Object { $_.operand -and $_.operand.ToString()
 Check ($guardCalls.Count -eq 2) 'CertificationRefundAmount Transpiler guards exactly 2 refund decision callbacks'
 
 # Route B: Chem Finisher uses vanilla CanOutput without fragile UI/button hijacking, and marks patent output on IntroduceImpurity
-$catalog.GetMethod('EnsureChemistrySynced',$static).Invoke($null,@())
+$mod.GetType('MedicineCraftingbyKuon.ChemistryRegistry').GetMethod('EnsureChemistrySynced',$static).Invoke($null,@())
 Check ($null -eq $mod.GetType('MedicineCraftingbyKuon.FinisherMachineGuard') -and $null -eq $mod.GetType('MedicineCraftingbyKuon.FinisherOutputBinding')) 'Removed FinisherMachineGuard and FinisherOutputBinding'
 $marking=$mod.GetType('MedicineCraftingbyKuon.FinisherOutputMarking').GetMethod('Postfix',$static)
 $outPink=Item 'pink_injector'

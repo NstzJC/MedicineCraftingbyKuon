@@ -174,8 +174,8 @@ namespace MedicineCraftingbyKuon
         private static Clip Load(string key)
         {
             if (clips.TryGetValue(key, out var existing)) return existing;
-            var idle = Entry.Art(key);
-            var sheet = Entry.Art(key + "_cycle_v2");
+            var idle = ItemPresentation.Art(key);
+            var sheet = ItemPresentation.Art(key + "_cycle_v2");
             if (idle == null || sheet == null) return null;
             bool rotor = key == Centrifuge.ArtKey;
             int count = rotor ? RotorFrames : LabelFrames;

@@ -1,0 +1,69 @@
+using System;
+
+namespace MedicineCraftingbyKuon
+{
+    internal static class ChemicalTypeLabel
+    {
+        private static bool Prefix(string typeConst, ref string __result)
+        {
+            if (!Entry.Enabled || typeConst != "CHEMICAL")
+            {
+                return true;
+            }
+            __result = L.T("type_chemical", "化学试剂");
+            return false;
+        }
+    }
+
+    internal static class OxymoReaction
+    {
+        private static void Postfix(GameItem container, ref int __result)
+        {
+            if (BottleReaction.Tick(container, Drug.Oxymo)) __result = 1;
+        }
+    }
+
+    internal static class PhagimycinReaction
+    {
+        private static void Postfix(GameItem container, ref int __result)
+        {
+            if (BottleReaction.Tick(container, Drug.Phagimycin)) __result = Math.Max(1, __result);
+        }
+    }
+
+    internal static class PhagimycinLiquidChanged
+    {
+        internal static void Postfix(GameItem __0)
+        {
+            if (!Entry.Enabled) return;
+            BottleReaction.LiquidChanged(__0, Drug.Phagimycin);
+            BottleReaction.LiquidChanged(__0, Drug.Immunivax);
+            BottleReaction.LiquidChanged(__0, Drug.Salve);
+        }
+    }
+
+    internal static class ImmunivaxReaction
+    {
+        private static void Postfix(GameItem container, ref int __result)
+        {
+            if (BottleReaction.Tick(container, Drug.Immunivax)) __result = Math.Max(1, __result);
+        }
+    }
+
+    internal static class SalveReaction
+    {
+        private static void Postfix(GameItem container, ref int __result)
+        {
+            if (BottleReaction.Tick(container, Drug.Salve)) __result = Math.Max(1, __result);
+        }
+    }
+
+    internal static class SynaprestReaction
+    {
+        private static void Prefix(GameItem container, out bool __state) => __state = BottleReaction.Tick(container, Drug.Synaprest);
+        private static void Postfix(bool __state, ref int __result)
+        {
+            if (__state) __result = Math.Max(1, __result);
+        }
+    }
+}

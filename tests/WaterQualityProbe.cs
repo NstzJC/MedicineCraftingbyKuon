@@ -415,7 +415,7 @@ public static class WaterQualityChecks
         string original = File.ReadAllText(file);
         var settings = mod.GetType(ModId + ".Settings");
         var load = AccessTools.Method(settings, "Load");
-        var catalog = AccessTools.Method(mod.GetType(ModId + ".Catalog"), "Find");
+        var catalog = AccessTools.Method(mod.GetType(ModId + ".RecipeSpec"), "Find");
         int Dose()
         {
             var recipe = catalog.Invoke(null, new object[] { "PE_immunivax" });
@@ -913,7 +913,7 @@ public static class WaterQualityChecks
         savedLabel.SetActualDisplay("old saved label").SetPublicDisplay("old saved label");
         medicine.itemFeatures.Add(savedLabel);
         ChemicalHelper.SetChemContentUL(medicine, "synaprest", 4000);
-        AccessTools.Method(mod.GetType(ModId + ".Entry"), "ReprojectItem").Invoke(null, new object[] { medicine });
+        AccessTools.Method(mod.GetType(ModId + ".SessionItems"), "ReprojectItem").Invoke(null, new object[] { medicine });
         Check(medicine.FindItemFeatureByID(savedLabel.identifier).GetBaseCurrentDisplay() == text["cert_public_yes"],
             Locale + " item load refreshes a previously saved certification label");
 

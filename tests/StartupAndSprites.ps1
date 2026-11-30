@@ -204,9 +204,9 @@ foreach ($pair in @(@($ii,2),@($iii,4),@($iv,5))) {
     $book,$n = $pair
     Check (($book.pages.name -join '|') -ceq (($expected[0..($n-1)] + $appendix) -join '|')) "Guide has the correct $n recipes followed by its reference pages"
 }
-$catalog = $mod.GetType("$id.Catalog")
+$catalog = $mod.GetType("$id.RecipeSpec")
 $salve = $catalog.GetMethod('Find',$static).Invoke($null,@('salve'))
-$salveName = $catalog.GetMethod('IngredientName',$static).Invoke($null,@($salve))
+$salveName = $salve.GetType().GetProperty('IngredientName',[Reflection.BindingFlags]'Instance,NonPublic,Public').GetValue($salve)
 Check ($salve.Ingredient -ceq 'pe_salve' -and $salveName -ceq '南丁格尔软膏' -and
     $iii.pages[2].slots['reaction'].Contains($salveName) -and $iii.pages[2].slots['forming'].Contains($salveName)) 'The existing salve ingredient and both manufacturing steps share the full product name'
 Check ($iii.pages[3].slots['reaction'] -match '伊缪宁维克' -and $iii.pages[3].slots['forming'] -match '4 mL' -and

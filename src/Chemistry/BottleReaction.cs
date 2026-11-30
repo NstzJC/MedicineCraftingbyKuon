@@ -1,5 +1,3 @@
-using System;
-
 namespace MedicineCraftingbyKuon
 {
     internal static class BottleReaction
@@ -64,14 +62,6 @@ namespace MedicineCraftingbyKuon
             int product = step.ProductAfter(recipe, input);
             bottle.ModifyTag(recipe.ProductPart, t => t.Enable().SetInt(product));
             return true;
-        }
-    }
-
-    internal static class SalveReaction
-    {
-        private static void Postfix(GameItem container, ref int __result)
-        {
-            if (BottleReaction.Tick(container, Drug.Salve)) __result = Math.Max(1, __result);
         }
     }
 }

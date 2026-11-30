@@ -152,24 +152,4 @@ namespace MedicineCraftingbyKuon
             return new BalanceTuning(prices, trade, cert, spin, costs, drugs, reactions, gates);
         }
     }
-
-    // Game-facing finisher view. Tuning is read when used, including by early registered factories.
-    internal sealed class RecipeSpec
-    {
-        internal readonly MedicineIdentity Item;
-        internal RecipeSpec(MedicineIdentity item) { Item = item; }
-        internal DrugTuning Numbers => Settings.Current.Drugs[Item.Drug];
-        internal ReactionTuning Reaction => Settings.Current.Reactions[Item.Drug];
-        public string Id => Item.Id;
-        public string Ingredient => Item.Ingredient;
-        public int Tier => Item.Tier;
-        public int Volume => Numbers.DoseUL;
-        internal bool Original => Id != MedicineCatalog.Immunivax;
-        internal int Value => Numbers.Value;
-        internal string Name => Id switch {
-            MedicineCatalog.LoosePill => "无证噬菌霉素片", MedicineCatalog.LicensedPill => "正规药认证",
-            MedicineCatalog.Pink => "奥克西莫", MedicineCatalog.Black => "黑针", MedicineCatalog.Salve => "南丁格尔软膏",
-            _ => "免疫宁注射器"
-        };
-    }
 }

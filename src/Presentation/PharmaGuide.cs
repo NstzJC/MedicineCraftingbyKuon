@@ -32,7 +32,7 @@ namespace MedicineCraftingbyKuon
 
         internal static PaperBookData Edition(PaperBookData source, int tier)
         {
-            var recipes = MedicineCatalog.Guide.Select(item => Catalog.Find(item.Id)).Where(r => r.Tier <= tier).Select(r => RecipePage(source, r)).ToList();
+            var recipes = MedicineCatalog.Guide.Select(item => RecipeSpec.Find(item.Id)).Where(r => r.Tier <= tier).Select(r => RecipePage(source, r)).ToList();
             var existing = source.pages.Where(p => p.template == Template).ToList();
             var appendix = AppendixSlots(source);
             if (appendix.All(pair => pair.page.slots.TryGetValue(pair.slot, out var text) && text == pair.text) && existing.Count == recipes.Count && existing.Zip(recipes, SameRecipe).All(same => same)) return source;
@@ -111,7 +111,7 @@ namespace MedicineCraftingbyKuon
                 return L.T("guide_part_" + id, reagentNames[id]);
             }
             string key = "guide_r_" + view.key;
-            string title = r.Item.Drug == Drug.Salve ? Catalog.IngredientName(r) : L.T(key + "_title", view.title);
+            string title = r.Item.Drug == Drug.Salve ? r.IngredientName : L.T(key + "_title", view.title);
             string sprite = view.sprite;
             string temperature = L.T("guide_temp_range", "{0}～{1}℃",
                 tuning.MinTemperature.ToString("g", L.NumberCulture), tuning.MaxTemperature.ToString("g", L.NumberCulture));
