@@ -369,7 +369,7 @@ namespace MedicineCraftingbyKuon
             foreach (var drug in items)
             {
                 if (!BrandCertification.CanLoad(drug)) continue;
-                var work = new CertificateWork(TradeAdapter.Item(drug), b.Company, b.Mode);
+                var work = new CertificateWork(MedicineItemAdapter.ReadCredentials(drug), b.Company, b.Mode);
                 if (!work.Print && !work.Irradiate && !work.Register) continue;
                 int gate = BrandCertification.Gate(drug.identifier);
                 if (quality < gate)
@@ -538,7 +538,7 @@ namespace MedicineCraftingbyKuon
                     if (b.Extracting) BrandCertification.TakeIsotope(drug, b.PreserveIsotope);
                     else
                     {
-                        var work = new CertificateWork(TradeAdapter.Item(drug), b.Company, b.Mode);
+                        var work = new CertificateWork(MedicineItemAdapter.ReadCredentials(drug), b.Company, b.Mode);
                         BrandCertification.Stamp(drug, b.Company, work.Irradiate, work.Register);
                     }
                 }

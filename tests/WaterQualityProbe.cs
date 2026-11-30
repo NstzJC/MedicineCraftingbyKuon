@@ -172,6 +172,16 @@ public static class WaterQualityChecks
         return CheckGame(language, harmony, mod, entry, package, settings, headless, loadAssets, otherMod);
     }
 
+    private static IEnumerable<CodeInstruction> ChangeRefundDialogueKey(IEnumerable<CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (instruction.operand as string == "dialog_chem_feedback_goodbye")
+                instruction.operand = "test_changed_refund_dialogue";
+            yield return instruction;
+        }
+    }
+
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static int CheckGame(string language, Harmony harmony, Assembly mod, IMod entry, LoadedMod package,
         LocalizationSettings settings, Harmony headless, Action loadAssets, LoadedMod otherMod)
@@ -185,6 +195,22 @@ public static class WaterQualityChecks
         Check(coffee.displayName == "en:item_caffeine_pill_name", "Foreign first read cached the English name");
         coffee.requiredVolume = 4321;
         var difficulty = AccessTools.Method(typeof(ModHook), "FireOnDifficultyApplied");
+        if (language == "zh")
+        {
+            var changed = new Harmony("test.changed.refund.dialogue");
+            try
+            {
+                changed.Patch(AccessTools.Method(typeof(StoreClientListSpec), nameof(StoreClientListSpec.CreateChemicalFeedbackClient)),
+                    transpiler: new HarmonyMethod(typeof(WaterQualityChecks), nameof(ChangeRefundDialogueKey)) { priority = Priority.First });
+                difficulty.Invoke(null, new object[] { "normal" });
+                var installed = harmony.GetPatchedMethods().ToList();
+                Check(installed.Any(m => m.Name == "IsClientRefusingItem") && installed.Any(m => m.Name == "HandleMicrobeHeat") &&
+                    !installed.Any(m => new[] { "TrackItem", "SelectEligibleChemicalItem", "GetItemFeedbackLevel",
+                        "GenerateReaction", "CreateChemicalFeedbackClient" }.Contains(m.Name)),
+                    "A changed refund callback rolls back the five after-sale hooks and leaves the counter and chemistry active");
+            }
+            finally { changed.UnpatchAll(changed.Id); }
+        }
         difficulty.Invoke(null, new object[] { "normal" });
         Check(harmony.GetPatchedMethods().Count() == (Ready ? 42 : 39), "Difficulty installs gameplay before initial items or decoding");
         var balance = AccessTools.Field(mod.GetType(ModId + ".Settings"), "Current").GetValue(null);
@@ -270,6 +296,7 @@ public static class WaterQualityChecks
         if (language == "zh")
         {
             CheckTrayExpansion(mod, headless);
+            CheckImmunivaxClaim(mod);
             CheckStockEvents(mod, tick);
             CheckMotionWakeup(mod, tick);
         }
@@ -306,6 +333,7 @@ public static class WaterQualityChecks
     // Get is backed by Translate. Allow item-name lookups through the game's GetLocalizedOrDefault as well.
     private static bool HasItemName(string __0, string __1, ref bool __result)
     {
+        if (__0 == "ClientName" && __1.StartsWith("corpo_name_")) { __result = false; return false; }
         if (__0 != "Item" || !__1.StartsWith("item_") || !__1.EndsWith("_name")) return true;
         __result = true;
         return false;
@@ -478,6 +506,88 @@ public static class WaterQualityChecks
         {
             AccessTools.Method(motion, "Clear").Invoke(null, null);
             settingField.SetValue(null, oldSetting);
+        }
+    }
+
+    // The native claim visitor creates a display item for the dialogue in a scene.
+    private static bool ClaimDisplayItem(string __0, ref GameItem __result)
+    {
+        __result = NewItem(__0);
+        return false;
+    }
+
+    private static void CheckImmunivaxClaim(Assembly mod)
+    {
+        var playerField = AccessTools.Field(typeof(PlayerStore), "instance");
+        var shopField = AccessTools.Field(typeof(EmporiumEntry), "<Instance>k__BackingField");
+        var previousPlayer = playerField.GetValue(null);
+        var previousShop = shopField.GetValue(null);
+        var afterSale = mod.GetType(ModId + ".AfterSaleAdapter", true);
+        var claims = mod.GetType(ModId + ".CertificationClaims", true);
+        var scene = new Harmony("test.claim.scene");
+        try
+        {
+            scene.Patch(AccessTools.Method(typeof(DirectoryMaster), nameof(DirectoryMaster.Item), new[] { typeof(string), typeof(bool) }),
+                prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(ClaimDisplayItem)));
+            var player = StandIn<PlayerStore>();
+            player.modData = new Dictionary<string, string>();
+            player.storeClientManager = new StoreClientManager();
+            playerField.SetValue(null, player);
+            var shop = StandIn<EmporiumEntry>();
+            shopField.SetValue(null, shop);
+            var sold = StandIn<GameGridInventory>();
+            AccessTools.Field(typeof(EmporiumEntry), "<soldElement>k__BackingField").SetValue(shop, sold);
+            var dose = NewItem("PE_immunivax");
+            dose.SetUnitCount(1);
+            AccessTools.Field(typeof(GameGridInventory), "items").SetValue(sold, new List<GameItem> { dose });
+            dose.ModifyTag("INJECTOR_SERIAL", t => t.Enable().SetString("1234567"), true);
+            var brand = mod.GetType(ModId + ".BrandCertification", true);
+            AccessTools.Method(brand, "MarkOutput").Invoke(null, new object[] { dose });
+            AccessTools.Method(brand, "Stamp").Invoke(null, new object[] { dose, "pastel", false, false });
+            var buyer = new StoreClient { clientFaction = "FACTION_LOWER_LEVEL", isNoContributeToEvidence = true };
+            AccessTools.Method(afterSale, "RecordSale").Invoke(null, new object[] { dose, buyer });
+            Check(dose.GetTagReadonly("PE_CERT_SALE").GetString() == "Wrong" && dose.state.IsTag("PE_CERT_NO_EVIDENCE"),
+                "The sold Immunivax records the buyer's evidence exemption and the defect before the dose changes");
+
+            AccessTools.Method(brand, "Stamp").Invoke(null, new object[] { dose, "carmicheal", true, true });
+            dose.modifiedState = dose.state.Clone(); // Sold inventory has rebuilt its derived tags by feedback time.
+            var sale = new SoldItem { itemUniqueId = dose.uniqueId, itemName = "test dose", soldPrice = 7 };
+            var lines = new List<string>();
+            object[] feedback = { dose, sale, lines, false, true, true, 0 };
+            AccessTools.Method(afterSale, "Merge").Invoke(null, feedback);
+            Check(lines.Count == 1 && lines[0].Contains("厂标与专利企业不符") &&
+                (int)feedback[6] == -4 && dose.IsTag("PE_CERT_SALE_SETTLED"),
+                "After-sale feedback uses the recorded defect even after the live stamp changes");
+            AccessTools.Method(afterSale, "Merge").Invoke(null, feedback);
+            Check(lines.Count == 1, "Replaying feedback does not settle the same sale twice");
+            int amount = (int)AccessTools.Method(afterSale, "RefundAmount").Invoke(null, new object[] { 7, sale });
+            int paid = 0;
+            var firstDecision = (Action)AccessTools.Method(claims, "GuardDecision").Invoke(null,
+                new object[] { (Action)(() => paid += amount), sale });
+            AccessTools.Method(claims, "Queue").Invoke(null, new object[] { sale, new List<SoldItem>(), lines, false, -4 });
+            string key = ModId + ":certificate_refund_v2_" + sale.itemUniqueId;
+            Check(player.modData.ContainsKey(key) && player.storeClientManager.chemicalFeedbackStack.Count == 1,
+                "A real return claim queues one client and persists its sale receipt");
+            AccessTools.Method(afterSale, "EndFeedback").Invoke(null, null);
+            string saved = player.modData[key];
+            player.modData = new Dictionary<string, string> { { key, saved } };
+            player.storeClientManager.chemicalFeedbackStack.Clear();
+            var restore = AccessTools.Method(claims, "Restore");
+            restore.Invoke(null, null);
+            restore.Invoke(null, null);
+            Check(player.storeClientManager.chemicalFeedbackStack.Count == 1 && player.modData[key] == saved,
+                "Reload reconstructs the return visit exactly once from the existing receipt");
+            firstDecision();
+            firstDecision();
+            restore.Invoke(null, null);
+            Check(paid == 4 && !player.modData.ContainsKey(key), "The seven-credit sale refunds four credits once across reload and repeated decisions");
+        }
+        finally
+        {
+            AccessTools.Method(afterSale, "EndFeedback").Invoke(null, null);
+            scene.UnpatchAll(scene.Id);
+            shopField.SetValue(null, previousShop);
+            playerField.SetValue(null, previousPlayer);
         }
     }
 

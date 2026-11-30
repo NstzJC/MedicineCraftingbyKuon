@@ -293,7 +293,7 @@ namespace MedicineCraftingbyKuon
 
 		private static void Postfix(GameItem __result)
 		{
-			if (Entry.Enabled && !MedicineBuyer.CreatingReference && __result != null)
+			if (Entry.Enabled && !TradeAdapter.CreatingReference && __result != null)
 			{
 				RecipeSpec recipeSpec = Catalog.Find(__result.identifier);
 				Catalog.InitializeComposition(__result, recipeSpec);
@@ -429,7 +429,7 @@ namespace MedicineCraftingbyKuon
 				ModHook.OnNewGameStarted += NewGame;
 				ModHook.OnNetworkUpgradeUnlocked += Progress.Upgraded;
 				ModHook.OnShutterOpenedLate += Progress.Opened;
-				ModHook.OnShutterClosedEarly += MedicineBuyer.ClearReferences;
+				ModHook.OnShutterClosedEarly += TradeAdapter.ClearReferences;
 				ModHook.OnReturningStoreLate += Progress.Opened;
 				ModHook.OnWakingUpLate += Progress.Opened;
 				ModHook.OnModAssetsLoaded += AssetsLoaded;
@@ -462,7 +462,7 @@ namespace MedicineCraftingbyKuon
 			StorePatches.Reset();
 			IsotopeHighlights.Clear();
 			ChipReadout.Clear();
-			MedicineBuyer.ClearReferences();
+			TradeAdapter.ClearReferences();
 			MachineMotion.Clear();
 			ModHook.OnModItemDirectoryInit -= Catalog.Register;
 			ModHook.OnGameLoadedInit -= Progress.RegisterUpgrades;
@@ -472,7 +472,7 @@ namespace MedicineCraftingbyKuon
 			ModHook.OnNewGameStarted -= NewGame;
 			ModHook.OnNetworkUpgradeUnlocked -= Progress.Upgraded;
 			ModHook.OnShutterOpenedLate -= Progress.Opened;
-			ModHook.OnShutterClosedEarly -= MedicineBuyer.ClearReferences;
+			ModHook.OnShutterClosedEarly -= TradeAdapter.ClearReferences;
 			ModHook.OnReturningStoreLate -= Progress.Opened;
 			ModHook.OnWakingUpLate -= Progress.Opened;
 			ModHook.OnModAssetsLoaded -= AssetsLoaded;
@@ -522,9 +522,9 @@ namespace MedicineCraftingbyKuon
 			Catalog.EnsureChemistrySynced();
 			sessionPending = false;
 			IsotopeHighlights.Clear();
-			MedicineBuyer.ClearReferences();
+			TradeAdapter.ClearReferences();
 			Progress.Loaded();
-			CertificationClaims.Restore();
+			if (StorePatches.AfterSalesReady) CertificationClaims.Restore();
 			PharmaGuide.RefreshOpen();
 			ReprojectAllManagedItems();
 			if (ModHook.Instance != null && ModHook.Instance.GetComponent<ExpansionTick>() == null)
@@ -738,7 +738,7 @@ namespace MedicineCraftingbyKuon
 
 		private static void Postfix(GameItem __result)
 		{
-			if (!Entry.Enabled || MedicineBuyer.CreatingReference || __result == null) return;
+			if (!Entry.Enabled || TradeAdapter.CreatingReference || __result == null) return;
 			if (!SaveManager.IsDecoding) EnsureNativeComposition(__result);
 		}
 
@@ -1602,7 +1602,7 @@ namespace MedicineCraftingbyKuon
 
 		private static void Postfix(GameItem gameItem)
 		{
-			if (Entry.Enabled && !MedicineBuyer.CreatingReference && gameItem != null)
+			if (Entry.Enabled && !TradeAdapter.CreatingReference && gameItem != null)
 			{
 				Bind(gameItem);
 			}
@@ -1697,7 +1697,7 @@ namespace MedicineCraftingbyKuon
 	{
 		private static void Postfix(GameItem __result, string ability)
 		{
-			if (Entry.Enabled && !MedicineBuyer.CreatingReference && ability == MedicineCatalog.Pink && __result != null)
+			if (Entry.Enabled && !TradeAdapter.CreatingReference && ability == MedicineCatalog.Pink && __result != null)
 			{
 				Catalog.InitializeComposition(__result, Catalog.Find(MedicineCatalog.Pink));
 			}
@@ -1778,86 +1778,6 @@ namespace MedicineCraftingbyKuon
 		private static void Postfix(GameItem container, ref int __result)
 		{
 			if (BottleReaction.Tick(container, Drug.Immunivax)) __result = Math.Max(1, __result);
-		}
-	}
-
-	internal static class MedicineRefusal
-	{
-		private static bool Prefix(StoreClient __instance, GameItem gameItem, bool ignoreContents, ref bool __result)
-		{
-			string id = MedicineBuyer.ReferenceId(gameItem);
-			if (id == null) return true;
-			var verdict = TradeAdapter.Verdict(TradeAdapter.Item(gameItem, sale: true), TradeAdapter.Buyer(__instance, id));
-			if (verdict.Route == PurchaseRoute.Refuse) { __result = true; return false; }
-			if (verdict.Route != PurchaseRoute.CheckReference) return true;
-			var sample = MedicineBuyer.Reference(id);
-			if (sample != null && __instance.IsClientBuyingThisItem(sample, ignoreContents))
-				return true; // Run the normal refusal checks on the actual dose.
-			__result = true;
-			return false;
-		}
-
-		private static void Postfix(GameItem gameItem, Func<GameItem, bool> ___willAcceptItemPreference, ref bool __result)
-		{
-			// These vanilla buyers store their individual grade cutoff inside their substance preference.
-			if (!__result && ___willAcceptItemPreference?.Method.DeclaringType?.DeclaringType == typeof(StoreClientListTierSubstance) &&
-				MedicineBuyer.ReferenceId(gameItem) != null && ChemicalProductHelper.HasChemicalPurity(gameItem))
-				__result = !___willAcceptItemPreference(gameItem);
-		}
-	}
-	internal static class MedicineBuyer
-	{
-		private static readonly Dictionary<string, GameItem> references = new Dictionary<string, GameItem>();
-		[ThreadStatic] internal static bool CreatingReference;
-
-		internal static bool IsReference(GameItem item) => item?.identifier != null &&
-			references.TryGetValue(item.identifier, out var sample) && ReferenceEquals(item, sample);
-
-		internal static string ReferenceId(GameItem item)
-		{
-			if (!Entry.Enabled || !MedicineCatalog.TryGetItem(item?.identifier, out var medicine) ||
-				!GeneralHelper.IsItemOwned(item) || IsReference(item)) return null;
-			return medicine.ReferenceId;
-		}
-
-		internal static GameItem Reference(string id)
-		{
-			if (references.TryGetValue(id, out var sample) && !(sample is GameItemElement old && old.IsDestroyed()))
-				return sample;
-			bool previous = CreatingReference;
-			CreatingReference = true;
-			try { sample = DirectoryMaster.Create<GameItem>(id); }
-			finally { CreatingReference = previous; }
-			if (sample == null) return null;
-			references[id] = sample;
-			GeneralHelper.SetItemOwned(sample);
-			if (sample is GameItemElement view) view.handler.gameObject.SetActive(false);
-			return sample;
-		}
-
-		internal static void ClearReferences()
-		{
-			foreach (var sample in references.Values)
-				if (!(sample is GameItemElement view && view.IsDestroyed())) sample.Destroy();
-			references.Clear();
-		}
-
-		private static bool Prefix(StoreClient __instance, GameItem gameItem, bool ignoreContents, ref bool __result)
-		{
-			if (ReferenceId(gameItem) == null) return true;
-			// MedicineRefusal asks for the vanilla SKU first and then inspects this particular dose.
-			__result = !__instance.IsClientRefusingItem(gameItem, ignoreContents);
-			return false;
-		}
-	}
-
-	internal static class MedicineBuyerDialogue
-	{
-		private static void Postfix(StoreClient __instance, ref Func<GameItem, bool> __result)
-		{
-			if (!Entry.Enabled || __result == null) return;
-			var original = __result;
-			__result = item => MedicineBuyer.ReferenceId(item) != null ? __instance.IsClientBuyingThisItem(item) : original(item);
 		}
 	}
 }

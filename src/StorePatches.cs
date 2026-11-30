@@ -10,13 +10,14 @@ namespace MedicineCraftingbyKuon
     // and the main-menu settings window use class-level HarmonyPatch attributes.
     internal static class StorePatches
     {
-        private static bool gameplayInstalled, inventoryInstalled, localizedInstalled;
+        private static bool gameplayInstalled, afterSalesInstalled, smugglerInstalled, inventoryInstalled, localizedInstalled;
+        internal static bool AfterSalesReady => afterSalesInstalled;
         internal static bool WaitingForLocale { get; private set; }
         private static Harmony Owner => ModLoader.Mods?.Find(mod => mod.Manifest?.ID == Entry.Id && mod.IsEnabled)?.HarmonyInstance;
 
         internal static void OnDifficultyApplied()
         {
-            Install(ref gameplayInstalled, RegisterGameplay);
+            InstallGameplay();
             if (localizedInstalled) return;
             WaitingForLocale = true;
             TryInstallLocalized();
@@ -24,7 +25,7 @@ namespace MedicineCraftingbyKuon
 
         internal static void OnInventoryReady()
         {
-            Install(ref gameplayInstalled, RegisterGameplay); // Retry before restoring inventory.
+            InstallGameplay(); // Retry missing groups before restoring inventory.
             TryInstallLocalized();
             Install(ref inventoryInstalled, RegisterInventory);
             var ui = ChemFinisherUIManager.Instance;
@@ -43,8 +44,19 @@ namespace MedicineCraftingbyKuon
         internal static void Reset()
         {
             // The loader removes this owner's patches after OnDisable.
-            gameplayInstalled = inventoryInstalled = localizedInstalled = false;
+            gameplayInstalled = afterSalesInstalled = smugglerInstalled = inventoryInstalled = localizedInstalled = false;
             WaitingForLocale = false;
+        }
+
+        private static void InstallGameplay()
+        {
+            Install(ref gameplayInstalled, RegisterGameplay);
+            if (!gameplayInstalled) return;
+
+            // A changed feedback method must not remove buyer, chemistry or machine patches.
+            // Sale marking, selection, feedback and refund callbacks must be available together.
+            Install(ref afterSalesInstalled, RegisterAfterSales);
+            Install(ref smugglerInstalled, RegisterSmugglerStock);
         }
 
         private static void RegisterGameplay(PatchBatch batch)
@@ -55,12 +67,6 @@ namespace MedicineCraftingbyKuon
             batch.Add(typeof(StoreClient), nameof(StoreClient.CanClientExposeThisFeature), typeof(CertificationInspection));
             batch.Add(typeof(StoreClient), nameof(StoreClient.ClientExposeFeature), typeof(CustomerExposedMedicine));
             batch.Add(typeof(ItemFeature), nameof(ItemFeature.GetCurrentValueMod), typeof(UnlicensedQuote));
-            batch.Add(SmugglerChipStock.TargetMethod(), typeof(SmugglerChipStock), hooks: Hooks.Transpiler);
-            batch.Add(typeof(SoldItem), nameof(SoldItem.TrackItem), typeof(CertificationSale), hooks: Hooks.Prefix);
-            batch.Add(typeof(SoldItem), nameof(SoldItem.SelectEligibleChemicalItem), typeof(CertificateFeedbackSelection), hooks: Hooks.Prefix | Hooks.Finalizer);
-            batch.Add(typeof(ChemicalFeedbackHelper), nameof(ChemicalFeedbackHelper.GetItemFeedbackLevel), typeof(CertificateFeedbackWeight));
-            batch.Add(typeof(ChemicalFeedbackHelper), nameof(ChemicalFeedbackHelper.GenerateReaction), typeof(CertificateFeedback), hooks: Hooks.Transpiler | Hooks.Finalizer);
-            batch.Add(typeof(StoreClientListSpec), nameof(StoreClientListSpec.CreateChemicalFeedbackClient), typeof(CertificationRefundAmount), hooks: Hooks.Transpiler);
             batch.Add(typeof(GameItem), nameof(GameItem.GetSplitItem), typeof(SplitCertifiedBatch));
             batch.Add(typeof(TypeHelper), "GetTypeDisplayName", typeof(ChemicalTypeLabel), hooks: Hooks.Prefix);
             foreach (var factory in NativeDrugFactories.TargetMethods())
@@ -85,6 +91,18 @@ namespace MedicineCraftingbyKuon
             batch.Add(typeof(ChemicalHelper), nameof(ChemicalHelper.HandleProteinPrecipitation), typeof(SalveReaction));
             batch.Add(typeof(ChemicalHelper), nameof(ChemicalHelper.HandleMicrobeHeat), typeof(SynaprestReaction), hooks: Hooks.Prefix | Hooks.Postfix);
         }
+
+        private static void RegisterAfterSales(PatchBatch batch)
+        {
+            batch.Add(typeof(SoldItem), nameof(SoldItem.TrackItem), typeof(CertificationSale), hooks: Hooks.Prefix);
+            batch.Add(typeof(SoldItem), nameof(SoldItem.SelectEligibleChemicalItem), typeof(CertificateFeedbackSelection), hooks: Hooks.Prefix | Hooks.Finalizer);
+            batch.Add(typeof(ChemicalFeedbackHelper), nameof(ChemicalFeedbackHelper.GetItemFeedbackLevel), typeof(CertificateFeedbackWeight));
+            batch.Add(typeof(ChemicalFeedbackHelper), nameof(ChemicalFeedbackHelper.GenerateReaction), typeof(CertificateFeedback), hooks: Hooks.Transpiler | Hooks.Finalizer);
+            batch.Add(typeof(StoreClientListSpec), nameof(StoreClientListSpec.CreateChemicalFeedbackClient), typeof(CertificationRefundAmount), hooks: Hooks.Transpiler);
+        }
+
+        private static void RegisterSmugglerStock(PatchBatch batch) =>
+            batch.Add(SmugglerChipStock.TargetMethod(), typeof(SmugglerChipStock), hooks: Hooks.Transpiler);
 
         private static void RegisterInventory(PatchBatch batch)
         {
@@ -151,7 +169,7 @@ namespace MedicineCraftingbyKuon
 
             internal void RollBack()
             {
-                // The three groups have disjoint targets. Leave other owners intact.
+                // Groups have disjoint targets. Leave other owners intact.
                 foreach (var original in targets)
                     harmony.Unpatch(original, HarmonyPatchType.All, harmony.Id);
             }

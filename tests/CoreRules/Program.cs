@@ -42,13 +42,13 @@ internal static class Program
             string Brand(string name) => name == "native" ? issuer : name;
             Check(!known || identity.ReferenceId == (id == "PE_immunivax" ? "large_purple_injector" : id), "Reference identity " + id);
             var stock = new DrugSnapshot(id, true, false, null, null, null);
-            Check(TradeRules.Status(stock) == (!patent ? Certification.Outside : id == "unlicensed_phagimycin_pill"
+            Check(CertificationRules.Status(stock) == (!patent ? Certification.Outside : id == "unlicensed_phagimycin_pill"
                 ? Certification.Pending : Certification.Correct), "Legacy credentials " + id);
             foreach (var (stamp, isotope, net, expected) in cases)
             {
                 var grade = !patent ? Certification.Outside : id == "unlicensed_phagimycin_pill" ? Certification.Pending : expected;
                 bool pending = grade == Certification.Pending;
-                var drug = new DrugSnapshot(id, true, true, Brand(stamp), Brand(isotope), Brand(net), owned: true, contraband: pending);
+                var drug = new DrugSnapshot(id, true, true, Brand(stamp), Brand(isotope), Brand(net));
                 foreach (var faction in new[] { "FACTION_UPPER_LEVEL", "FACTION_MID_LEVEL", "FACTION_LOWER_LEVEL" })
                 for (int flags = 0; flags < 256; flags++)
                 {
@@ -56,7 +56,7 @@ internal static class Program
                     bool buying = Flag(1), analyzer = Flag(2), security = Flag(4), smoke = Flag(8);
                     bool veto = Flag(16), contrabandBuyer = Flag(32), blackId = Flag(64), noEvidence = Flag(128);
                     var buyer = new BuyerSnapshot(faction, buying, security, analyzer, smoke, veto, false, false, contrabandBuyer, blackId, noEvidence);
-                    var verdict = TradeRules.Evaluate(drug, buyer, trade);
+                    var verdict = TradeRules.Evaluate(drug, buyer, trade, offered: true, contraband: pending);
                     bool upper = faction == "FACTION_UPPER_LEVEL";
                     var route = !known ? PurchaseRoute.Vanilla : pending && (veto || upper && buying) ? PurchaseRoute.Refuse :
                         pending && contrabandBuyer && !blackId ? PurchaseRoute.InspectActual : PurchaseRoute.CheckReference;
@@ -81,11 +81,11 @@ internal static class Program
         foreach (int veto in new[] { 1, 2, 4 })
         {
             var buyer = new BuyerSnapshot("FACTION_MID_LEVEL", true, false, true, false, veto == 1, veto == 2, veto == 4, true, false, false);
-            var stripped = new DrugSnapshot("PE_immunivax", true, true, null, "carmicheal", "pastel", true, false, true);
-            var result = TradeRules.Evaluate(stripped, buyer, trade);
+            var stripped = new DrugSnapshot("PE_immunivax", true, true, null, "carmicheal", "pastel");
+            var result = TradeRules.Evaluate(stripped, buyer, trade, offered: true, contraband: true);
             Check(result.Route == PurchaseRoute.Refuse && result.QuoteOverride == -25 && result.Status == Certification.Pending, "Veto after exposure " + veto);
-            var sample = new DrugSnapshot("PE_immunivax", true, true, null, null, null, true, true, true);
-            Check(TradeRules.Evaluate(sample, buyer, trade).Route == PurchaseRoute.Vanilla, "Sample recursion guard");
+            var sample = new DrugSnapshot("PE_immunivax", true, true, null, null, null);
+            Check(TradeRules.Evaluate(sample, buyer, trade, offered: false, contraband: true).Route == PurchaseRoute.Vanilla, "Sample recursion guard");
         }
     }
 

@@ -89,37 +89,4 @@ namespace MedicineCraftingbyKuon
         private static int Price(string company) => company == Carmicheal ? Settings.Current.Prices.CarmichealPlatePrice : Settings.Current.Prices.PastelPlatePrice;
 
     }
-
-    internal static class BrandConfrontation
-    {
-        internal static bool Prefix(ItemFeature __instance, ref Dialogue __result)
-        {
-            if (!Entry.Enabled || !BrandCertification.IsDefect(__instance)) return true;
-            __result = new Dialogue();
-            var buyer = PlayerStore.HasInstance ? PlayerStore.Instance.currentClientInstance?.GetClientBlueprint() : null;
-            var verdict = TradeAdapter.Verdict(DrugSnapshot.FromFeature(__instance.identifier), TradeAdapter.Buyer(buyer));
-            string defect = verdict.Status switch {
-                Certification.Poor => L.T("confront_poor", "只有图案，这批药的认证有问题。"),
-                Certification.WrongIsotope => L.T("confront_wrong_iso", "分析仪测出同位素与专利厂牌不符。"),
-                Certification.Flawed => L.T("confront_flawed", "分析仪显示认证记录不全。"),
-                _ => L.T("confront_wrong", "这家厂不生产这种药。")
-            };
-            string decision = verdict.Intent switch {
-                ConfrontationIntent.Refuse => L.T("confront_dec_upper", "这批药我不收。"),
-                ConfrontationIntent.AnalyzerPrice => L.T("confront_dec_chem", "我最多按{0}的无证价收。", L.QuoteFraction(Settings.Current.Trade.AnalyzerPricePercent)),
-                ConfrontationIntent.UnlicensedPrice => L.T("confront_dec_lower", "我只出无证药的价。"),
-                _ => ""
-            };
-            __result.SetText("CLIENT", defect + decision);
-            return false;
-        }
-    }
-
-    internal static class SplitCertifiedBatch
-    {
-        private static void Postfix(GameItem __instance, GameItem __result)
-        {
-            if (Entry.Enabled) BrandCertification.Split(__instance, __result);
-        }
-    }
 }

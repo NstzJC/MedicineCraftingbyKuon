@@ -109,6 +109,8 @@ function Item([string]$id,[int]$count=1) {
 }
 [PlayerStore].GetField('instance',$static).SetValue($null,[Runtime.Serialization.FormatterServices]::GetUninitializedObject([PlayerStore]))
 function CallBrand([string]$method,[object[]]$values) { $brand.GetMethod($method,$static).Invoke($null,$values) }
+$itemAdapter = $mod.GetType('MedicineCraftingbyKuon.MedicineItemAdapter')
+function CallItemAdapter([string]$method,[object[]]$values) { $itemAdapter.GetMethod($method,$static).Invoke($null,$values) }
 function Check([bool]$pass,[string]$msg) { if (!$pass) {throw $msg}; "OK $msg" }
 function HeaderLabel($item) {
     $builder = [RichTextBuilder]::new(120)
@@ -138,9 +140,9 @@ CallBrand 'Factory' @($pill)
 Check ($pill.name -ceq '无证噬菌霉素片' -and $pill.unitValue -eq 5 -and $pill.GetTagReadonly('manufacturer').GetString() -ceq 'spacer') 'Loose retail pills retain their native name, base price and manufacturer'
 Check ([ContrabandHelper]::IsContraband($pill) -and $pill.itemTypes.Contains('CONTRABAND') -and $pill.GetTagReadonly('CONTRABAND_LEVEL').GetString() -ceq 'CONTRABAND_LEVEL_MID') 'Retail loose pills retain the native medium contraband status'
 Check ((CallBrand 'Status' @($pill)).ToString() -ceq 'Pending' -and !(CallBrand 'CanExtract' @($pill))) 'Loose stock has no credentials and cannot supply branded isotope'
-foreach ($tag in 'PE_PHARMA_BRAND_STAMP','PE_PHARMA_ISOTOPE_V2','PE_PHARMA_NETWORK_V2') {CallBrand 'Set' @($pill,$tag,'carmicheal')}
-CallBrand 'Set' @($pill,'PE_PHARMA_ORIGIN_V2','original')
-CallBrand 'Set' @($pill,'PE_PHARMA_BASE_NAME','噬菌霉素片')
+foreach ($tag in 'PE_PHARMA_BRAND_STAMP','PE_PHARMA_ISOTOPE_V2','PE_PHARMA_NETWORK_V2') {CallItemAdapter 'Set' @($pill,$tag,'carmicheal')}
+CallItemAdapter 'Set' @($pill,'PE_PHARMA_ORIGIN_V2','original')
+CallItemAdapter 'Set' @($pill,'PE_PHARMA_BASE_NAME','噬菌霉素片')
 $pill.name='噬菌霉素片'
 [ContrabandHelper]::RemoveContrabandStatus($pill)
 $entry = [Activator]::CreateInstance($mod.GetType('MedicineCraftingbyKuon.Entry'))
@@ -185,7 +187,7 @@ foreach ($case in @(@('ISSUE_LABEL',''),@('ISSUE_COLOR',''),@('ISSUE_SERIAL','')
     $dose = Item 'large_purple_injector'
     CallBrand 'Factory' @($dose)
     $null = $dose.EnableTag($case[0])
-    CallBrand 'Set' @($dose,'INJECTOR_SERIAL',$case[1])
+    CallItemAdapter 'Set' @($dose,'INJECTOR_SERIAL',$case[1])
     CallBrand 'Restore' @($dose)
     Check ((OriginLine $dose) -ceq '来源：非原厂' -and !(CallBrand 'CanExtract' @($dose))) "Saved counterfeit Immunivax with $($case[0]) / '$($case[1])' is non-factory"
     CallBrand 'Stamp' @($dose,'carmicheal',$true,$true)
@@ -194,7 +196,7 @@ foreach ($case in @(@('ISSUE_LABEL',''),@('ISSUE_COLOR',''),@('ISSUE_SERIAL','')
 foreach ($issue in 'ISSUE_INDICATOR','ISSUE_BODY','ISSUE_SERIAL') {
     $dose = Item 'large_purple_injector'
     $null = $dose.EnableTag($issue)
-    CallBrand 'Set' @($dose,'INJECTOR_SERIAL',$recalled)
+    CallItemAdapter 'Set' @($dose,'INJECTOR_SERIAL',$recalled)
     CallBrand 'Restore' @($dose)
     Check ((OriginLine $dose) -ceq '来源：原厂') "Expired, damaged or recalled originals retain their provenance ($issue)"
 }
@@ -212,7 +214,7 @@ $medicalBuyer.clientBuyingTagList.Add('MEDICAL')
 foreach ($counterfeit in $false,$true) {
     $npc=Item 'large_purple_injector'
     $null=$npc.EnableTag('INS_INJECTOR_TAG')
-    CallBrand 'Set' @($npc,'INJECTOR_SERIAL','1234567')
+    CallItemAdapter 'Set' @($npc,'INJECTOR_SERIAL','1234567')
     if ($counterfeit) { $null=$npc.EnableTag('ISSUE_LABEL') }
     $activate=[Action[GameItem,GameInventory,SlotMarker]]{param($i,$slot,$marker)}
     $npc.onActivateSlotItemFunc=$activate
@@ -392,7 +394,7 @@ foreach ($invalid in -1,101,[double]::NaN,[double]::PositiveInfinity) {
 }
 $craftedDose = Item 'PE_immunivax' 2
 $null = $craftedDose.EnableTag('CHEMICAL_PRODUCT_TAG')
-CallBrand 'Set' @($craftedDose,'ACTIVATE_INGREDIENT_TAG','pe_immunivax')
+CallItemAdapter 'Set' @($craftedDose,'ACTIVATE_INGREDIENT_TAG','pe_immunivax')
 foreach ($case in @(@($craftedDose,$immunivax.GetMethod('IsEffective',$static),60.0),
                     @($syringe,$black.GetMethod('HasEffectivePurity',$static),30.0))) {
     $sample,$effective,$limit = $case
@@ -405,9 +407,9 @@ foreach ($case in @(@($craftedDose,$immunivax.GetMethod('IsEffective',$static),6
 }
 $ingredient = $blackRecipe.Ingredient
 try {
-    CallBrand 'Set' @($syringe,'ACTIVATE_INGREDIENT_TAG','different_ingredient')
+    CallItemAdapter 'Set' @($syringe,'ACTIVATE_INGREDIENT_TAG','different_ingredient')
     Check (!$black.GetMethod('HasRecipeComposition',$static).Invoke($null,@($syringe))) 'Black injector composition follows the current recipe ingredient'
-} finally { CallBrand 'Set' @($syringe,'ACTIVATE_INGREDIENT_TAG',$ingredient) }
+} finally { CallItemAdapter 'Set' @($syringe,'ACTIVATE_INGREDIENT_TAG',$ingredient) }
 $firstCan = $syringe.canActivateSlotItemFunc
 $measured = 100.0 * $syringe.GetTagReadonly('CURRENT_PART_SYNAPREST').GetInt() / [ChemicalHelper]::GetTotalVolume($syringe)
 foreach ($medicine in $samples) { $lateMedicine.Invoke($null,@($medicine)) }
@@ -1149,8 +1151,8 @@ foreach ($mode in 0..3) {
     $label = if ($mode -band 1) { '厂标不符、同位素不符' } else { '厂标不符' }
     Check ((HeaderLabel $stacks[0]) -ceq $label -and
         $stacks[0].GetTagReadonly('manufacturer').GetString() -ceq 'test_company' -and
-        ((CallBrand 'Credential' @($stacks[0],'PE_PHARMA_ISOTOPE_V2')) -ceq 'test_company') -eq [bool]($mode -band 1) -and
-        ((CallBrand 'Credential' @($stacks[0],'PE_PHARMA_NETWORK_V2')) -ceq 'test_company') -eq [bool]($mode -band 2)) "Operation $mode stamps the displayed issuer and records selected credentials without falsely marking cross-company isotope complete"
+        ((CallItemAdapter 'Credential' @($stacks[0],'PE_PHARMA_ISOTOPE_V2')) -ceq 'test_company') -eq [bool]($mode -band 1) -and
+        ((CallItemAdapter 'Credential' @($stacks[0],'PE_PHARMA_NETWORK_V2')) -ceq 'test_company') -eq [bool]($mode -band 2)) "Operation $mode stamps the displayed issuer and records selected credentials without falsely marking cross-company isotope complete"
     Check ((Stock $unit 'test_company') -eq (200-200*($mode -band 1)) -and
         $testChip.GetTagReadonly('PE_REGISTRATION_CHARGES').GetLong() -eq ($before-(($mode -band 2)/2)) -and
         (Stock $unit 'carmicheal') -eq 250) "Operation $mode only debits the selected credentials"
@@ -1201,8 +1203,8 @@ $tray.Add($original)
 Check ((Commit (ExtractPlan)) -and (Commit (CertPlan 1))) 'A factory dose can also be re-irradiated with a different plate'
 Display $original '厂标不符、同位素不符' '原厂' 'carmicheal'
 Check ((CallBrand 'Status' @($original)).ToString() -ceq 'Wrong' -and
-    (CallBrand 'Credential' @($original,'PE_PHARMA_ISOTOPE_V2')) -ceq 'carmicheal' -and
-    (CallBrand 'Credential' @($original,'PE_PHARMA_NETWORK_V2')) -ceq 'pastel') 'Wrong packaging is identified first while mismatched isotope is tracked'
+    (CallItemAdapter 'Credential' @($original,'PE_PHARMA_ISOTOPE_V2')) -ceq 'carmicheal' -and
+    (CallItemAdapter 'Credential' @($original,'PE_PHARMA_NETWORK_V2')) -ceq 'pastel') 'Wrong packaging is identified first while mismatched isotope is tracked'
 $machine.GetField('plate',$inst).SetValue($logic,(Slot (Item 'PE_pastel_certificate_master')))
 $reprintOnly = CertPlan 0
 Check ((Commit $reprintOnly) -and (CallBrand 'Status' @($original)).ToString() -ceq 'WrongIsotope') 'Reprinting the patent plate alone still exposes the mismatched isotope to chem analyzers'
@@ -1244,9 +1246,9 @@ foreach ($item in $tray) {
     Display $item '完整认证' '非原厂' 'carmicheal'
     Check ((CallBrand 'Status' @($item)).ToString() -ceq 'Correct' -and $null -eq $item.FindItemFeatureByID('PE_PHARMA_PARTIAL_CERT') -and $null -eq $item.FindItemFeatureByID('PE_PHARMA_WRONG_ISOTOPE')) 'Completed Carmicheal credentials clear all partial and mismatched-isotope defects'
 }
-Check ((CallBrand 'Credential' @($fromOtherPlate,'PE_PHARMA_NETWORK_V2')) -ceq 'pastel' -and
-    (CallBrand 'Credential' @($fromOtherPlate,'PE_PHARMA_ISOTOPE_V2')) -ceq 'carmicheal' -and
-    (CallBrand 'Credential' @($needsNetwork,'PE_PHARMA_ISOTOPE_V2')) -ceq 'carmicheal' -and
+Check ((CallItemAdapter 'Credential' @($fromOtherPlate,'PE_PHARMA_NETWORK_V2')) -ceq 'pastel' -and
+    (CallItemAdapter 'Credential' @($fromOtherPlate,'PE_PHARMA_ISOTOPE_V2')) -ceq 'carmicheal' -and
+    (CallItemAdapter 'Credential' @($needsNetwork,'PE_PHARMA_ISOTOPE_V2')) -ceq 'carmicheal' -and
     (Stock $unit 'carmicheal') -eq ($beforeStock-40) -and $testChip.GetTagReadonly('PE_REGISTRATION_CHARGES').GetLong() -eq 1 -and (ScreenReading $testChip) -ceq '01' -and
     (PlanFields (CertPlan 3) 'Count') -eq 0) 'Mixed batch preserves cross-plate network registration, overwrites mismatched isotope with the patent issuer, and spends exact resources'
 $tray.Clear()
@@ -1280,7 +1282,7 @@ foreach ($case in @(@(4,2),@(7,2),@(8,3))) {
         $quote = CertPlan $mode
         PutInteger $cell 'power_source_item_energy' 0
         Check (!(Commit $quote) -and $testChip.GetTagReadonly('PE_REGISTRATION_CHARGES').GetLong() -eq $rate -and
-            !(CallBrand 'HasCredential' @($dose,'PE_PHARMA_NETWORK_V2'))) "A failed power draw refunds all $rate charges and leaves five doses unregistered"
+            !(CallItemAdapter 'HasCredential' @($dose,'PE_PHARMA_NETWORK_V2'))) "A failed power draw refunds all $rate charges and leaves five doses unregistered"
         PutInteger $cell 'power_source_item_energy' 24
         Check ((Tip $mode $quote).Contains("$rate 次登记") -and (Commit (CertPlan $mode)) -and
             $testChip.GetTagReadonly('PE_REGISTRATION_CHARGES').GetLong() -eq 0) "Mode $mode quotes and debits $rate charges once for the whole stack"
@@ -1361,7 +1363,7 @@ Check ((Commit (ExtractPlan)) -and $cell.GetTagReadonly('power_source_item_energ
     (Stock $unit 'carmicheal') -eq ($beforeCarmicheal+15) -and (Stock $unit 'pastel') -eq ($beforePastel+10)) 'Smart extraction credits exactly the previewed net amounts for one batch charge'
 Check ((CallBrand 'Status' @($factoryStack)).ToString() -ceq 'Correct' -and !(HighlightAt $factoryStack 240) -and !(NeedsCert $factoryStack) -and
     (CallBrand 'Status' @($mismatched)).ToString() -ceq 'WrongIsotope' -and !(HighlightAt $mismatched 240) -and (NeedsCert $mismatched) -and
-    (CallBrand 'Credential' @($mismatched,'PE_PHARMA_ISOTOPE_V2')) -ceq 'carmicheal') 'Smart extraction preserves both full certification and an existing incorrect isotope'
+    (CallItemAdapter 'Credential' @($mismatched,'PE_PHARMA_ISOTOPE_V2')) -ceq 'carmicheal') 'Smart extraction preserves both full certification and an existing incorrect isotope'
 $splitSmart = Item 'pink_injector'
 CallBrand 'Split' @($factoryStack,$splitSmart)
 $savedDonor.itemState = $splitSmart.state.Clone()
@@ -1519,7 +1521,7 @@ foreach ($custom in '','样品') {
 }
 $brandedDose = Item 'PE_immunivax'
 $brandedDose.name = '免疫宁注射器'
-CallBrand 'Set' @($brandedDose,'INJECTOR_SERIAL','0123')
+CallItemAdapter 'Set' @($brandedDose,'INJECTOR_SERIAL','0123')
 CallBrand 'MarkOutput' @($brandedDose)
 CallBrand 'Stamp' @($brandedDose,'carmicheal',$true,$true)
 foreach ($custom in '','样品') {
@@ -1540,9 +1542,10 @@ Patch-SaleMethod ([StoreClient].GetMethod('IsClientRefusingItem')) @{
 Patch-SaleMethod ([StoreClient].GetMethod('IsClientBuyingThisItem',[type[]]@([GameItem],[bool]))) @{Prefixes=$buyerType.GetMethod('Prefix',$static)}
 Patch-SaleMethod ([StoreClient].GetProperty('willAcceptItem').GetMethod) @{Postfixes=$mod.GetType('MedicineCraftingbyKuon.MedicineBuyerDialogue').GetMethod('Postfix',$static)}
 
-$references=$buyerType.GetField('references',$static).GetValue($null)
+$tradeAdapter=$mod.GetType('MedicineCraftingbyKuon.TradeAdapter')
+$references=$tradeAdapter.GetField('references',$static).GetValue($null)
 $catalog=$mod.GetType('MedicineCraftingbyKuon.Catalog')
-$creating=$buyerType.GetField('CreatingReference',$static)
+$creating=$tradeAdapter.GetField('CreatingReference',$static)
 $factories=@{phagimycin_pill='PhagimycinPill';unlicensed_phagimycin_pill='UnlicensedPhagimycinPill';salve='HealingSalve';black_injector='SynaprestInjector'}
 $creating.SetValue($null,$true)
 try {
@@ -1598,7 +1601,7 @@ Check ($testBuyer.IsClientBuyingThisItem($mine)) 'A contraband-only buyer accept
 $testBuyer.clientBuyingIdList.Add('large_purple_injector')
 $testBuyer.clientFaction='FACTION_UPPER_LEVEL'
 Check (!$testBuyer.IsClientBuyingThisItem($mine)) 'An upper buyer who ordered the original still refuses an uncertified dose'
-CallBrand 'Set' @($mine,'INJECTOR_SERIAL','1234567')
+CallItemAdapter 'Set' @($mine,'INJECTOR_SERIAL','1234567')
 CallBrand 'Stamp' @($mine,'carmicheal',$true,$true)
 Check ($testBuyer.IsClientBuyingThisItem($mine)) 'The same buyer accepts the certified dose against the native order'
 $testBuyer.clientFaction='FACTION_BLACK_MARKET'
@@ -1625,7 +1628,7 @@ $null=$dose.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($dose,'starch',50)
 [ChemicalProductHelper]::InitChemicalProduct($dose,'pe_immunivax')
 Check ([ContrabandHelper]::IsContraband($dose) -and $merchant.IsClientRefusingItem($dose,$false) -and !$merchant.IsClientBuyingThisItem($dose)) 'Merchant refuses even a high-purity unlicensed dose'
-CallBrand 'Set' @($dose,'INJECTOR_SERIAL','1234567')
+CallItemAdapter 'Set' @($dose,'INJECTOR_SERIAL','1234567')
 CallBrand 'Stamp' @($dose,'carmicheal',$true,$true)
 Check (![ContrabandHelper]::IsContraband($dose) -and $merchant.IsClientBuyingThisItem($dose)) 'Merchant accepts the same dose after full certification'
 CallBrand 'RemovePrint' @($dose)
@@ -1835,13 +1838,13 @@ $immA=Item 'PE_immunivax'; $null=$immA.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($immA,'pe_immunivax',4000)
 [ChemicalProductHelper]::InitChemicalProduct($immA,'pe_immunivax')
 CallBrand 'MarkOutput' @($immA)
-CallBrand 'Set' @($immA,'INJECTOR_SERIAL','1234567')
+CallItemAdapter 'Set' @($immA,'INJECTOR_SERIAL','1234567')
 CallBrand 'Stamp' @($immA,'carmicheal',$true,$true)
 $immB=Item 'PE_immunivax'; $null=$immB.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($immB,'pe_immunivax',4000)
 [ChemicalProductHelper]::InitChemicalProduct($immB,'pe_immunivax')
 CallBrand 'MarkOutput' @($immB)
-CallBrand 'Set' @($immB,'INJECTOR_SERIAL','7654321')
+CallItemAdapter 'Set' @($immB,'INJECTOR_SERIAL','7654321')
 CallBrand 'Stamp' @($immB,'carmicheal',$true,$true)
 Check (CallBrand 'CanStack' @($immA,$immB)) 'Identical certified PE_immunivax doses with distinct random serials can stack'
 $immPending=Item 'PE_immunivax'; $null=$immPending.EnableTag('CHEM_ITEM_TAG')
@@ -1862,7 +1865,10 @@ Check ([ChemicalProductHelper]::GetPurity($salvePart) -eq 95 -and (CallBrand 'St
 $refundTranspiler=$mod.GetType('MedicineCraftingbyKuon.CertificationRefundAmount').GetMethod('Transpiler',$static)
 $createFeedback=[StoreClientListSpec].GetMethod('CreateChemicalFeedbackClient',$static)
 $feedbackIns=[HarmonyLib.PatchProcessor]::GetOriginalInstructions($createFeedback)
+$refundWrites = @($feedbackIns | Where-Object { $_.opcode -eq [Reflection.Emit.OpCodes]::Stfld -and $_.operand.Name -ceq 'refundAmount' })
 $patchedIns=@($refundTranspiler.Invoke($null,(,$feedbackIns)))
+$refundCalls = @($patchedIns | Where-Object { $_.operand -is [Reflection.MethodInfo] -and $_.operand.Name -ceq 'RefundAmount' })
+Check ($refundWrites.Count -gt 0 -and $refundCalls.Count -eq $refundWrites.Count) "Every one of the $($refundWrites.Count) native refund assignments uses the certification amount"
 $guardCalls=@($patchedIns | Where-Object { $_.operand -and $_.operand.ToString() -match 'GuardDecision' })
 Check ($guardCalls.Count -eq 2) 'CertificationRefundAmount Transpiler guards exactly 2 refund decision callbacks'
 

@@ -36,9 +36,9 @@ namespace MedicineCraftingbyKuon
         internal readonly bool Print, Irradiate, Register;
         internal CertificateWork(in DrugSnapshot drug, string issuer, int mode)
         {
-            Print = TradeRules.Credential(drug.Id, drug.HasOrigin, drug.Stamp) != issuer;
-            Irradiate = (mode & 1) != 0 && TradeRules.Credential(drug.Id, drug.HasOrigin, drug.Isotope) != issuer;
-            Register = (mode & 2) != 0 && string.IsNullOrEmpty(TradeRules.Credential(drug.Id, drug.HasOrigin, drug.Network));
+            Print = CertificationRules.Credential(drug.Id, drug.HasOrigin, drug.Stamp) != issuer;
+            Irradiate = (mode & 1) != 0 && CertificationRules.Credential(drug.Id, drug.HasOrigin, drug.Isotope) != issuer;
+            Register = (mode & 2) != 0 && string.IsNullOrEmpty(CertificationRules.Credential(drug.Id, drug.HasOrigin, drug.Network));
         }
     }
 

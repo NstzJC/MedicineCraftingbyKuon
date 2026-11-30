@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using static MedicineCraftingbyKuon.MedicineItemAdapter;
 using HarmonyLib;
 
 namespace MedicineCraftingbyKuon
@@ -27,18 +28,6 @@ namespace MedicineCraftingbyKuon
         internal const string Extracted = SaveKeys.Extracted;
         internal const string FlawedFeature = SaveKeys.FlawedFeature;
         internal const string WrongIsotopeFeature = SaveKeys.WrongIsotopeFeature;
-        private static string Field(GameItem item, string key) =>
-            item.state.IsTag(key) ? item.state.dict[key].GetString() : null;
-        internal static void Set(GameItem item, string key, string value)
-        {
-            if (string.IsNullOrEmpty(value)) item.DisableTag(key, skipValidate: true);
-            else item.ModifyTag(key, t => t.Enable().SetString(value), skipValidate: true);
-        }
-
-        // A loose vanilla pill has no credentials, including before the factory/load callback.
-        internal static string Credential(GameItem item, string key) =>
-            TradeRules.Credential(item.identifier, item.state.IsTag(Origin), Field(item, key));
-        internal static bool HasCredential(GameItem item, string key) => !string.IsNullOrEmpty(Credential(item, key));
         private static string Source(GameItem item)
         {
             string recorded = Field(item, Origin);
@@ -60,10 +49,10 @@ namespace MedicineCraftingbyKuon
         internal static bool Original(GameItem item) => Source(item) == MedicineOrigin.Original;
         internal static bool CanExtract(GameItem item) => CanLoad(item) && Original(item) && !item.IsTag(Extracted);
         internal static int Gate(string id) => MedicineCatalog.TryGetItem(id, out var item) ? Settings.Current.Drugs[item.Drug].CertificationQuality : 0;
-        internal static Certification Status(GameItem item) => TradeRules.Status(TradeAdapter.Item(item));
+        internal static Certification Status(GameItem item) => CertificationRules.Status(ReadCredentials(item));
 
         internal static bool IsDefect(ItemFeature feature) => feature != null &&
-            TradeRules.FeatureGrade(feature.identifier) is Certification.Wrong or Certification.WrongIsotope or Certification.Flawed or Certification.Poor;
+            CertificationRules.FeatureGrade(feature.identifier) is Certification.Wrong or Certification.WrongIsotope or Certification.Flawed or Certification.Poor;
         internal static bool CanLoad(GameItem item) => item != null && item.unitCount > 0 && NativeCompany(item.identifier) != null;
         internal static bool IsManagedMedicine(GameItem item) =>
             MedicineCatalog.TryGetItem(item?.identifier, out _);
@@ -136,10 +125,10 @@ namespace MedicineCraftingbyKuon
             }
         }
 
-        private static void SyncPriceFeature(GameItem item, TradeVerdict verdict, bool preserveExposure = false)
+        private static void SyncPriceFeature(GameItem item, Certification status, bool preserveExposure = false)
         {
-            var status = verdict.Status;
-            string id = TradeRules.FeatureId(status);
+            int baseValueMod = Settings.Current.Trade.PendingValueMod;
+            string id = CertificationRules.FeatureId(status);
             var feature = id == null ? null : item.FindItemFeatureByID(id);
             item.itemFeatures.RemoveAll(f => f != null && f != feature &&
                 (IsDefect(f) || f.identifier == PendingFeatureId || f.identifier == CertifiedFeatureId));
@@ -168,7 +157,7 @@ namespace MedicineCraftingbyKuon
                 feature.isExposable = false;
                 feature.isFeatureMatch = true;
                 feature.SetActualDisplay(certNo).SetPublicDisplay(certNo);
-                feature.SetPreExposedValueMod(verdict.BaseValueMod).SetValueModifier(verdict.BaseValueMod);
+                feature.SetPreExposedValueMod(baseValueMod).SetValueModifier(baseValueMod);
                 return;
             }
             feature.isExposable = true;
@@ -178,7 +167,7 @@ namespace MedicineCraftingbyKuon
                 : L.T("cert_defect_wrong", "认证厂牌不匹配");
             feature.SetConditions(
                 new ItemCondition { category = Category, identifier = SaveKeys.RegularLabel, display = certYes },
-                new ItemCondition { category = Category, identifier = id, display = defectDisplay, modValue = verdict.BaseValueMod });
+                new ItemCondition { category = Category, identifier = id, display = defectDisplay, modValue = baseValueMod });
             feature.SetExposed(preserveExposure && exposed);
         }
 
@@ -220,26 +209,26 @@ namespace MedicineCraftingbyKuon
 
         internal static void RefreshLabel(GameItem item)
         {
-            if (CanLoad(item)) SyncPriceFeature(item, TradeAdapter.Verdict(TradeAdapter.Item(item)), true);
+            if (CanLoad(item)) SyncPriceFeature(item, Status(item), true);
         }
 
         private static void Sync(GameItem item, bool preserveExposure = false)
         {
-            var verdict = TradeAdapter.Verdict(TradeAdapter.Item(item));
-            var status = verdict.Status;
+            var status = Status(item);
             bool pending = status == Certification.Pending;
             Set(item, UncertifiedTag, pending ? item.name : null);
             Set(item, CertifiedTag, pending ? null : item.name);
             if (pending)
             {
+                int level = CertificationRules.ContrabandLevel(item.identifier, status);
                 if (item.identifier == PharmaCertificate.PillId && Source(item) == MedicineOrigin.Unlicensed)
                 {
-                    ContrabandHelper.InitContrabandItem(item, verdict.ContrabandLevel);
+                    ContrabandHelper.InitContrabandItem(item, level);
                     item.EnableManufacturer("spacer");
                 }
                 else
                 {
-                    ApplyPendingContraband(item, verdict.ContrabandLevel);
+                    ApplyPendingContraband(item, level);
                     item.DisableTag("manufacturer", true);
                 }
             }
@@ -250,7 +239,7 @@ namespace MedicineCraftingbyKuon
                 ApplyBrand(item, Credential(item, IssuerTag));
             }
             if (item.identifier == PharmaCertificate.PillId && Source(item) == MedicineOrigin.Self) item.unitValue = LicensedPillValue;
-            SyncPriceFeature(item, verdict, preserveExposure);
+            SyncPriceFeature(item, status, preserveExposure);
             item.ValidateShapeState();
         }
 
@@ -414,7 +403,7 @@ namespace MedicineCraftingbyKuon
                 item.unitValue = value;
                 item.useSpriteFromMod = modSprite;
                 item.SetSprite(atlas, sprite);
-                SyncPriceFeature(item, TradeAdapter.Verdict(TradeAdapter.Item(item)));
+                SyncPriceFeature(item, Status(item));
                 item.ValidateShapeState();
             };
         }
@@ -460,7 +449,7 @@ namespace MedicineCraftingbyKuon
 
     internal static class OriginalMedicineFactory
     {
-        private static void Postfix(GameItem __result) { if (Entry.Enabled && !MedicineBuyer.CreatingReference) BrandCertification.Factory(__result); }
+        private static void Postfix(GameItem __result) { if (Entry.Enabled && !TradeAdapter.CreatingReference) BrandCertification.Factory(__result); }
     }
 
     // The vanilla factory applies the counterfeit variant after DirectoryMaster.Item has initialized the dose.
@@ -469,7 +458,7 @@ namespace MedicineCraftingbyKuon
         private static void Postfix(GameItem gameItem)
         {
             if (Entry.Enabled && gameItem.identifier == Immunivax.NativeItemId)
-                BrandCertification.Set(gameItem, BrandCertification.Origin, MedicineOrigin.Unlicensed);
+                MedicineItemAdapter.Set(gameItem, BrandCertification.Origin, MedicineOrigin.Unlicensed);
         }
     }
 
