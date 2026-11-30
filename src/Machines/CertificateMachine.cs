@@ -277,13 +277,18 @@ namespace MedicineCraftingbyKuon
             _ => null
         };
 
+        internal static string LockedNames(CertifierBatch batch) => string.Join(L.T("list_sep", "、"),
+            batch.Locked.Select(dose => batch.Extracting
+                ? L.T("certifier_locked_perf", "{0}（需 {1}% 性能）", dose.Name, dose.Gate)
+                : L.T("certifier_locked_qual", "{0}（需 {1}% 质量）", dose.Name, dose.Gate)));
+
         private static void UpdateButton(MachineryButton button, string tip, CertifierBatch batch)
         {
             string reason = Reason(batch);
             if (batch.Count > 0 && batch.Power > 0) tip += L.T("certifier_btn_power", "\n本批耗电 {0} kJ。", batch.Power);
             if (batch.Locked.Count > 0)
             {
-                string lockedList = string.Join(L.T("list_sep", "、"), batch.Locked);
+                string lockedList = LockedNames(batch);
                 tip += batch.Extracting
                     ? L.T("certifier_btn_locked_perf", "\n性能不足 {0} 件：{1}", batch.BelowGate, lockedList)
                     : L.T("certifier_btn_locked_qual", "\n质量不足 {0} 件：{1}", batch.BelowGate, lockedList);

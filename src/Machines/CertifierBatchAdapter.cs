@@ -8,7 +8,7 @@ namespace MedicineCraftingbyKuon
     internal sealed class CertifierBatch
     {
         internal readonly List<(GameItem Drug, CertificateWork Work)> Items = new List<(GameItem, CertificateWork)>();
-        internal readonly HashSet<string> Locked = new HashSet<string>();
+        internal readonly HashSet<(string Name, int Gate)> Locked = new HashSet<(string, int)>();
         internal long Count, BelowGate;
         internal int Power, Mode;
         internal bool Network;
@@ -116,7 +116,7 @@ namespace MedicineCraftingbyKuon
                 if (performance < gate)
                 {
                     b.BelowGate += drug.unitCount;
-                    b.Locked.Add(L.T("certifier_locked_perf", "{0}（需 {1}% 性能）", drug.name, gate));
+                    b.Locked.Add((drug.name, gate));
                     continue;
                 }
                 long amount = (long)drug.unitCount * b.ExtractionPerUnitUL;
@@ -143,7 +143,7 @@ namespace MedicineCraftingbyKuon
                 if (quality < gate)
                 {
                     b.BelowGate += drug.unitCount;
-                    b.Locked.Add(L.T("certifier_locked_qual", "{0}（需 {1}% 质量）", drug.name, gate));
+                    b.Locked.Add((drug.name, gate));
                     continue;
                 }
                 b.Items.Add((drug, work));

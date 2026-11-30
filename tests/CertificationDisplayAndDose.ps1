@@ -837,6 +837,7 @@ try {
 } finally { $mesh.Dispose() }
 function PlanFields($batch, $name) {
     if ($name -eq 'Reason') { return $machine.GetMethod('Reason',$static).Invoke($null,@($batch)) }
+    if ($name -eq 'Locked') { return $machine.GetMethod('LockedNames',$static).Invoke($null,@($batch)) }
     $batch.GetType().GetField($name,$inst).GetValue($batch)
 }
 function BatchAdapter { $machine.GetProperty('Operations',$inst).GetValue($logic) }

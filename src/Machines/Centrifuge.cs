@@ -93,14 +93,35 @@ namespace MedicineCraftingbyKuon
                 default: return null;
             }
         }
-        private static string Readout(Contents contents, CentrifugeRatings r, Batch prediction, string blocker, bool hasReceiver, Func<Liquid, string> colorFor)
+        private static string NameOf(Liquid liquid) => string.IsNullOrWhiteSpace(liquid.displayName) ? liquid.identifier ?? L.T("liq_unknown", "未知成分") : liquid.displayName;
+
+        private static string Reason(Issue issue, CentrifugeRatings r) => issue switch
+        {
+            Issue.Disabled => L.T("centrifuge_err_disabled", "模组已停用"),
+            Issue.MachineNotOwned => L.T("centrifuge_err_buy", "购买后可使用"),
+            Issue.Broken => L.T("centrifuge_err_broken", "需要先修理机器"),
+            Issue.NoInput => L.T("centrifuge_err_no_in", "请放入输入瓶"),
+            Issue.NoReceiver => L.T("centrifuge_err_no_out", "请放入接收瓶"),
+            Issue.InvalidContainers => L.T("centrifuge_err_containers", "两边各放一只独立的液体容器"),
+            Issue.NoBattery => L.T("centrifuge_err_no_bat", "请装入电池"),
+            Issue.NotOwned => L.T("centrifuge_err_not_owned", "请使用自己的瓶子和电池"),
+            Issue.Full => L.T("centrifuge_err_out_full", "接收瓶已满"),
+            Issue.NoCapacity => L.T("centrifuge_err_low_perf", "性能过低，调整模组后可启动"),
+            Issue.SmallParticles => L.T("centrifuge_err_small_particle", "剩余成分粒径小于 {0}", r.Threshold),
+            Issue.Empty => L.T("centrifuge_err_empty", "输入瓶是空的"),
+            Issue.Power => L.T("centrifuge_err_power", "电量不足，需要 {0} kJ", r.Cost),
+            Issue.Unavailable => L.T("centrifuge_err_unavail", "该成分已不可分离"),
+            _ => null
+        };
+
+        private static string Readout(Contents contents, CentrifugeRatings r, Batch prediction, Issue issue, bool hasReceiver, Func<Liquid, string> colorFor)
         {
             string label = L.T("centrifuge_avail_label", "当前可分离出的物质：");
             string text = label + MachineReadout.Names(contents.Available.Select(v => NameOf(v.liquid)), label.Length, ReadoutLineLength,
                 (i, name) => $"<link=\"{i}\"><color=#{colorFor(contents.Available[i].liquid)}><u>{name}</u></color></link>");
             if (contents.Next.Count > 0)
             {
-                text += MachineReadout.Next(r.QualityNeeded(contents.NextSize), L.T("centrifuge_sep_verb", "分离"), contents.Next, ReadoutLineLength);
+                text += MachineReadout.Next(r.QualityNeeded(contents.NextSize), L.T("centrifuge_sep_verb", "分离"), contents.Next.Select(NameOf), ReadoutLineLength);
             }
             if (prediction.Valid)
             {
@@ -112,6 +133,7 @@ namespace MedicineCraftingbyKuon
                 if (!hasReceiver) amount = L.T("centrifuge_upto", "最多 {0}", amount);
                 text += "\n" + L.T(yieldKey, fallback, component, MachineReadout.Value(amount));
             }
+            string blocker = Reason(issue, r);
             return blocker == null ? text : text + "\n" + blocker;
         }
 
@@ -122,9 +144,9 @@ namespace MedicineCraftingbyKuon
 
         private Batch Current(CentrifugeRatings r, Contents contents = null, Liquid requested = null)
         {
-            if (!Entry.Enabled) return new Batch(L.T("centrifuge_err_disabled", "模组已停用"));
-            if (!GeneralHelper.IsItemEffectivelyOwned(machine)) return new Batch(L.T("centrifuge_err_buy", "购买后可使用"));
-            if (machine.IsTag("BROKEN_MACHINE_TAG")) return new Batch(L.T("centrifuge_err_broken", "需要先修理机器"));
+            if (!Entry.Enabled) return new Batch(Issue.Disabled);
+            if (!GeneralHelper.IsItemEffectivelyOwned(machine)) return new Batch(Issue.MachineNotOwned);
+            if (machine.IsTag("BROKEN_MACHINE_TAG")) return new Batch(Issue.Broken);
             return PreviewContents(input.childItem, output.childItem, battery.childItem, r, contents, requested);
         }
 

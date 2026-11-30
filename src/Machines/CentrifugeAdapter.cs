@@ -1,32 +1,36 @@
-using System;
 using System.Collections.Generic;
 
 namespace MedicineCraftingbyKuon
 {
     internal static class CentrifugeAdapter
     {
+        internal enum Issue
+        {
+            None, Disabled, MachineNotOwned, Broken, NoInput, NoReceiver, InvalidContainers,
+            NoBattery, NotOwned, Full, NoCapacity, SmallParticles, Empty, Power, Unavailable
+        }
+
         internal readonly struct Batch
         {
             internal readonly Liquid Component;
             internal readonly int Amount, Cost;
-            internal readonly string Blocker;
+            internal readonly Issue Blocker;
             internal bool Valid => Component != null;
-            internal Batch(string reason) { Component = null; Amount = Cost = 0; Blocker = reason; }
+            internal Batch(Issue reason) { Component = null; Amount = Cost = 0; Blocker = reason; }
             internal Batch(Liquid component, int amount, int cost)
             {
                 Component = component; Amount = amount; Cost = cost;
-                Blocker = null;
+                Blocker = Issue.None;
             }
             internal bool Same(Batch b) => Component == b.Component && Amount == b.Amount && Cost == b.Cost;
         }
-        internal static string NameOf(Liquid liquid) => string.IsNullOrWhiteSpace(liquid.displayName) ? liquid.identifier ?? L.T("liq_unknown", "未知成分") : liquid.displayName;
         internal static bool CanSeparate(GameItem item) => !BrandCertification.CanLoad(item) &&
             item.IsTag("LIQUID_CONTAINER_TAG");
 
         internal sealed class Contents
         {
             internal readonly List<(Liquid liquid, int amount)> Available = new List<(Liquid, int)>();
-            internal readonly List<string> Next = new List<string>();
+            internal readonly List<Liquid> Next = new List<Liquid>();
             internal int NextSize = -1;
             internal bool HasLiquid;
 
@@ -43,7 +47,7 @@ namespace MedicineCraftingbyKuon
                     {
                         if (liquid.particleSize > NextSize) Next.Clear();
                         NextSize = liquid.particleSize;
-                        Next.Add(NameOf(liquid));
+                        Next.Add(liquid);
                     }
                 }
                 Available.Sort((a, b) => CentrifugeRatings.CompareComponents(
@@ -66,21 +70,21 @@ namespace MedicineCraftingbyKuon
 
         internal static Batch PreviewContents(GameItem source, GameItem target, GameItem cell, CentrifugeRatings r, Contents contents, Liquid requested = null)
         {
-            if (source == null) return new Batch(L.T("centrifuge_err_no_in", "请放入输入瓶"));
-            if (target == null) return new Batch(L.T("centrifuge_err_no_out", "请放入接收瓶"));
+            if (source == null) return new Batch(Issue.NoInput);
+            if (target == null) return new Batch(Issue.NoReceiver);
             if (source == target || !CanSeparate(source) || !target.IsTag("LIQUID_CONTAINER_TAG") ||
-                source.unitCount != 1 || target.unitCount != 1) return new Batch(L.T("centrifuge_err_containers", "两边各放一只独立的液体容器"));
-            if (cell == null) return new Batch(L.T("centrifuge_err_no_bat", "请装入电池"));
+                source.unitCount != 1 || target.unitCount != 1) return new Batch(Issue.InvalidContainers);
+            if (cell == null) return new Batch(Issue.NoBattery);
             if (!GeneralHelper.IsItemEffectivelyOwned(source) || !GeneralHelper.IsItemEffectivelyOwned(target) || !GeneralHelper.IsItemEffectivelyOwned(cell))
-                return new Batch(L.T("centrifuge_err_not_owned", "请使用自己的瓶子和电池"));
+                return new Batch(Issue.NotOwned);
             int space = WaterHelper.GetFreeCapacity(target);
-            if (space <= 0) return new Batch(L.T("centrifuge_err_out_full", "接收瓶已满"));
-            if (r.Limit == 0) return new Batch(L.T("centrifuge_err_low_perf", "性能过低，调整模组后可启动"));
+            if (space <= 0) return new Batch(Issue.Full);
+            if (r.Limit == 0) return new Batch(Issue.NoCapacity);
             contents ??= new Contents(source, r);
-            if (contents.Available.Count == 0) return new Batch(contents.HasLiquid ? L.T("centrifuge_err_small_particle", "剩余成分粒径小于 {0}", r.Threshold) : L.T("centrifuge_err_empty", "输入瓶是空的"));
-            if (!PowerHelper.CanDrawPowerSource(cell, r.Cost)) return new Batch(L.T("centrifuge_err_power", "电量不足，需要 {0} kJ", r.Cost));
+            if (contents.Available.Count == 0) return new Batch(contents.HasLiquid ? Issue.SmallParticles : Issue.Empty);
+            if (!PowerHelper.CanDrawPowerSource(cell, r.Cost)) return new Batch(Issue.Power);
             int index = contents.IndexOf(requested);
-            return index < 0 ? new Batch(L.T("centrifuge_err_unavail", "该成分已不可分离")) : contents.BatchAt(index, r, space);
+            return index < 0 ? new Batch(Issue.Unavailable) : contents.BatchAt(index, r, space);
         }
         internal static bool Transfer(GameItem source, GameItem target, GameItem cell, Batch plan)
         {
