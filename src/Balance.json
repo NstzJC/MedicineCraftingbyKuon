@@ -2,9 +2,9 @@
   "Prices": {
     "CertificateMachinePrice": 300,
     "CentrifugePrice": 400,
-    "ChipPrice": 3000,
+    "ChipPrice": 2500,
     "CarmichealPlatePrice": 800,
-    "PastelPlatePrice": 2700,
+    "PastelPlatePrice": 2300,
     "LicensedPillValue": 25
   },
   "Trade": {
@@ -17,14 +17,15 @@
     "BaseNightGain": 50,
     "ExtractionUL": 20,
     "IrradiationUL": 20,
-    "EfficiencyStep": 10,
-    "EfficiencyCap": 150
+    "EfficiencyStep": 5,
+    "EfficiencyCap": 75,
+    "NightGainPerPerformance": 1
   },
   "Centrifuge": {
     "LimitUL": 20000,
     "LimitPerPerformanceUL": 200,
-    "ParticleThreshold": 200,
-    "QualityPerParticle": 2,
+    "ParticleThreshold": 180,
+    "QualityPerParticle": 1,
     "PowerKJ": 12
   },
   "UpgradeCosts": [
@@ -33,8 +34,8 @@
     3000
   ],
   "ExtractionPerformance": {
-    "carmicheal": 100,
-    "pastel": 240
+    "carmicheal": 50,
+    "pastel": 120
   },
   "Drugs": {
     "Phagimycin": {
@@ -43,7 +44,7 @@
     },
     "Oxymo": {
       "DoseUL": 4000,
-      "CertificationQuality": 50
+      "CertificationQuality": 25
     },
     "Salve": {
       "DoseUL": 5000
@@ -51,12 +52,12 @@
     "Immunivax": {
       "DoseUL": 4000,
       "Value": 160,
-      "CertificationQuality": 100,
+      "CertificationQuality": 50,
       "MinimumPurity": 60
     },
     "Synaprest": {
       "DoseUL": 4000,
-      "CertificationQuality": 200,
+      "CertificationQuality": 100,
       "MinimumPurity": 30
     }
   },

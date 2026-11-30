@@ -16,7 +16,7 @@ Push-Location -LiteralPath $dir
 try {
     $refs = 'mscorlib','netstandard','System','System.Core','System.Xml','System.Xml.Linq','0Harmony','Assembly-CSharp','UnityEngine.CoreModule','UnityEngine.AudioModule','UnityEngine.UI','Unity.Localization'
     $refs = $refs | ForEach-Object { '/reference:' + (Join-Path $managed "$_.dll") }
-    & dotnet $csc /nologo /noconfig /nostdlib+ /platform:x64 /out:WaterQualityProbe.exe @refs (Join-Path $PSScriptRoot 'WaterQualityProbe.cs')
+    & dotnet $csc /nologo /noconfig /nostdlib+ /platform:x64 /out:WaterQualityProbe.exe @refs (Join-Path $PSScriptRoot 'WaterQualityProbe.cs') (Join-Path $PSScriptRoot 'MachineWindowProbe.cs')
     if ($LASTEXITCODE) { throw "Could not compile the water quality probe ($LASTEXITCODE)." }
     Copy-Item -LiteralPath $mod -Destination $dir
     $package = Split-Path -LiteralPath $mod

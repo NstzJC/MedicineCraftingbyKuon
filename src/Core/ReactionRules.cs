@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace MedicineCraftingbyKuon
 {
@@ -17,12 +16,13 @@ namespace MedicineCraftingbyKuon
         internal readonly string ProductPart, ProgressTag;
         internal readonly IReadOnlyList<Reagent> Reagents;
         internal readonly int Yield;
-        internal ReactionSpec(Drug drug, string progressTag, params Reagent[] reagents)
+        internal ReactionSpec(Drug drug, int yield, string progressTag, params Reagent[] reagents)
         {
             Drug = drug;
-            ProductPart = Liquids.CurrentPart(MedicineCatalog.Guide.First(item => item.Drug == drug).Ingredient);
+            ProductPart = Liquids.CurrentPart(MedicineCatalog.For(drug).Ingredient);
             ProgressTag = progressTag;
-            Reagents = Array.AsReadOnly(reagents); Yield = reagents.Sum(r => r.Consumed);
+            Reagents = Array.AsReadOnly(reagents);
+            Yield = yield;
         }
     }
 
@@ -30,9 +30,8 @@ namespace MedicineCraftingbyKuon
     {
         internal readonly int A, B, C, D, Product;
         internal readonly double Temperature;
-        internal readonly bool Unlocked;
-        internal ReactionInput(int a, int b, int c, int d, int product, double temperature, bool unlocked = true)
-        { A = a; B = b; C = c; D = d; Product = product; Temperature = temperature; Unlocked = unlocked; }
+        internal ReactionInput(int a, int b, int c, int d, int product, double temperature)
+        { A = a; B = b; C = c; D = d; Product = product; Temperature = temperature; }
         internal int Amount(int index) => index switch { 0 => A, 1 => B, 2 => C, _ => D };
     }
 
@@ -62,13 +61,13 @@ namespace MedicineCraftingbyKuon
     internal static class ReactionRules
     {
         private static readonly Dictionary<Drug, ReactionSpec> recipes = new Dictionary<Drug, ReactionSpec> {
-            [Drug.Phagimycin] = new ReactionSpec(Drug.Phagimycin, "PE_PHAGIMYCIN_REMAINING_UL_V1",
+            [Drug.Phagimycin] = new ReactionSpec(Drug.Phagimycin, 1, "PE_PHAGIMYCIN_REMAINING_UL_V1",
                 new Reagent(Liquids.Nightmare), new Reagent(Liquids.Microbe, 0)),
-            [Drug.Oxymo] = new ReactionSpec(Drug.Oxymo, null, new Reagent(Liquids.Dream), new Reagent(Liquids.Acid)),
-            [Drug.Salve] = new ReactionSpec(Drug.Salve, "PE_SALVE_BATCH_V1", new Reagent(Liquids.Antibiotic), new Reagent(Liquids.Plant, 2)),
-            [Drug.Immunivax] = new ReactionSpec(Drug.Immunivax, "PE_IMMUNIVAX_BATCH_V1",
+            [Drug.Oxymo] = new ReactionSpec(Drug.Oxymo, 2, null, new Reagent(Liquids.Dream), new Reagent(Liquids.Acid)),
+            [Drug.Salve] = new ReactionSpec(Drug.Salve, 2, "PE_SALVE_BATCH_V1", new Reagent(Liquids.Antibiotic), new Reagent(Liquids.Plant, 2)),
+            [Drug.Immunivax] = new ReactionSpec(Drug.Immunivax, 4, "PE_IMMUNIVAX_BATCH_V1",
                 new Reagent(Liquids.Caffeine, 2), new Reagent(Liquids.Methylol), new Reagent(Liquids.Antibiotic)),
-            [Drug.Synaprest] = new ReactionSpec(Drug.Synaprest, null,
+            [Drug.Synaprest] = new ReactionSpec(Drug.Synaprest, 2, null,
                 new Reagent(Liquids.Fanta), new Reagent(Liquids.Immunivax), new Reagent(Liquids.Microbe), new Reagent(Liquids.Nightmare))
         };
         internal static ReactionSpec For(Drug drug) => recipes[drug];
@@ -90,7 +89,8 @@ namespace MedicineCraftingbyKuon
             if (!previous.Present) return default;
             if (spec.Drug == Drug.Phagimycin)
             {
-                int left = input.B > 0 ? Math.Min(previous.Initial, input.A) : 0;
+                int extract = input.A, microbes = input.B;
+                int left = microbes > 0 ? Math.Min(previous.Initial, extract) : 0;
                 return left != previous.Initial || left <= 0 ? Pending(0, left) : default;
             }
             return new ReactionStep(0, previous.Remaining != Available(spec, input));
@@ -104,14 +104,15 @@ namespace MedicineCraftingbyKuon
             int available = Available(spec, input);
             long room = ((long)int.MaxValue - input.Product) / spec.Yield;
             if (spec.Drug == Drug.Synaprest)
-                return input.Unlocked && available > 0 ? new ReactionStep((int)Math.Min(available, room)) : default;
+                return available > 0 ? new ReactionStep((int)Math.Min(available, room)) : default;
             bool hot = input.Temperature >= tuning.MinTemperature && input.Temperature <= tuning.MaxTemperature;
             if (spec.Drug == Drug.Phagimycin)
             {
-                int pending = input.B >= tuning.StartUL && input.A >= tuning.StartUL ? input.A : Math.Min(input.A, previous.Initial);
-                if (pending <= 0 || input.B <= 0) return LiquidChanged(spec, input, previous);
+                int extract = input.A, microbes = input.B;
+                int pending = microbes >= tuning.StartUL && extract >= tuning.StartUL ? extract : Math.Min(extract, previous.Initial);
+                if (pending <= 0 || microbes <= 0) return LiquidChanged(spec, input, previous);
                 if (!hot) return default;
-                long rate = Math.Max(1L, (long)input.B * tuning.CatalystPermille / 1000);
+                long rate = Math.Max(1L, (long)microbes * tuning.CatalystPermille / 1000);
                 int units = (int)Math.Min(pending, Math.Min(rate, room));
                 return units > 0 ? Pending(units, pending - units) : default;
             }
@@ -123,7 +124,8 @@ namespace MedicineCraftingbyKuon
                 return pairs <= room ? new ReactionStep(pairs) : default;
             }
             // Immunivax historically checks its second reagent before testing the temperature.
-            if (available <= 0 && (spec.Drug == Drug.Salve || input.B <= 0 || hot)) return LiquidChanged(spec, input, previous);
+            bool noMethylol = spec.Drug == Drug.Immunivax && input.B <= 0;
+            if (available <= 0 && (spec.Drug == Drug.Salve || noMethylol || hot)) return LiquidChanged(spec, input, previous);
             if (!hot) return default;
             bool resume = previous.Present && previous.Remaining == available && previous.Initial >= available &&
                 previous.Elapsed >= 0 && previous.Elapsed < 100;

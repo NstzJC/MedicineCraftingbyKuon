@@ -132,13 +132,14 @@ namespace MedicineCraftingbyKuon
         {
             if (!Enabled || sessionReady) return;
             StorePatches.OnInventoryReady();
-            if (localizedManifest != null) ChemistryRegistry.EnsureChemistrySynced();
+            ChemistryRegistry.PrepareDoseIngredients();
             IsotopeHighlights.Clear();
             SessionItems.ReprojectAllManagedItems();
             Progress.Loaded();
             if (ModHook.Instance != null && ModHook.Instance.GetComponent<ExpansionTick>() == null)
                 ModHook.Instance.gameObject.AddComponent<ExpansionTick>();
             sessionReady = true;
+            if (localizedManifest != null) ChemistryRegistry.EnsureChemistrySynced();
             RefreshLocalizedSession();
         }
 
@@ -195,7 +196,8 @@ namespace MedicineCraftingbyKuon
         private void AssetsLoaded(LoadedMod mod)
         {
             if (!Enabled || mod?.Manifest?.ID != Id) return;
-            if (localizedManifest == null)
+            bool firstAssets = localizedManifest == null;
+            if (firstAssets)
             {
                 localizedManifest = mod.Manifest;
                 defaultName = localizedManifest.Name;
@@ -206,6 +208,7 @@ namespace MedicineCraftingbyKuon
             StorePatches.TryInstallLocalized();
             ChemistryRegistry.EnsureChemistrySynced();
             RefreshLocalizedSession();
+            if (firstAssets && sessionReady) Progress.Loaded(); // A previously unavailable guide can now be delivered.
         }
 
         public static bool IsRecipeUnlocked(string itemId)

@@ -1,19 +1,7 @@
-using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
-
 namespace MedicineCraftingbyKuon
 {
     internal static class NativeDrugFactories
     {
-        internal static IEnumerable<MethodBase> TargetMethods()
-        {
-            yield return AccessTools.Method(typeof(MedsItemDirectory), "UnlicensedPhagimycinPill");
-            yield return AccessTools.Method(typeof(MedsItemDirectory), "PhagimycinPill");
-            yield return AccessTools.Method(typeof(MedsItemDirectory), "HealingSalve");
-            yield return AccessTools.Method(typeof(MedsItemDirectory), "SynaprestInjector");
-        }
-
         private static void Postfix(GameItem __result)
         {
             if (Entry.Enabled && __result != null)

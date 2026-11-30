@@ -85,7 +85,7 @@ namespace MedicineCraftingbyKuon
         private static void DeliverGuide(SupplyReceipt state, int tier)
         {
             if (tier < SupplyRules.GuideTier || state.CertificationGuideDelivered) return;
-            bool needsGift = !HasGuide(EmporiumEntry.Instance.GetAllOwnedItems());
+            bool needsGift = !HasGuide(OwnedItems());
             if (needsGift)
             {
                 var guide = DirectoryMaster.Create<GameItem>(MedicineCatalog.GuideItem);
@@ -120,6 +120,22 @@ namespace MedicineCraftingbyKuon
                 if (Current == client) { CancelRetry(); Opened(); }
             };
             Dialogue dialogue = client.mainDialogue;
+            if (dialogue == null) return;
+            // Vanilla places its equipment in the first line's end action; reserve the plate slots first.
+            var usualStock = dialogue.endAction;
+            dialogue.endAction = () =>
+            {
+                try
+                {
+                    if (Active && Current == client && EmporiumEntry.Instance?.frontInvinvElement != null)
+                    {
+                        var receipt = BeginStock(visit);
+                        OfferStock(client, receipt, platesOnly: true);
+                    }
+                }
+                catch (Exception ex) { Entry.Warn("化学家优先供货失败：" + ex.Message); }
+                usualStock?.Invoke();
+            };
             while (dialogue.nextDialogue != null)
             {
                 dialogue = dialogue.nextDialogue;
@@ -128,31 +144,28 @@ namespace MedicineCraftingbyKuon
             {
                 if (Active && Current == client)
                 {
-                    BeginStock(visit);
+                    if (visit.Session != sessionNumber) BeginStock(visit);
                     Opened();
                 }
             };
         }
 
         private const string SynaprestInjector = MedicineCatalog.Black;
-        private static readonly string[] ChemistStock = { MedicineCatalog.GuideItem, CompanyPlates.CarmichealPlate, CompanyPlates.PastelPlate };
+        private static readonly string[] ChemistStock = { CompanyPlates.CarmichealPlate, CompanyPlates.PastelPlate, MedicineCatalog.GuideItem };
 
         private static bool ShouldStockItem(string id, int tier)
         {
             if (tier < SupplyRules.GuideTier) return false;
             if (id == SynaprestInjector) return tier >= SupplyRules.SynaprestTier;
             if (id == MedicineCatalog.GuideItem)
-                return ShouldStockGuide(tier, EmporiumEntry.Instance.GetAllOwnedItems(), EmporiumEntry.Instance.frontInvinvElement.childItems);
+                return ShouldStockGuide(tier, OwnedItems(), EmporiumEntry.Instance.frontInvinvElement.childItems);
             return SupplyRules.PlateUnlocked(id, tier) && !OwnedItems().Any(item => item.identifier == id);
         }
 
-        private static void BeginStock(Visit visit)
+        private static SupplyReceipt BeginStock(Visit visit)
         {
             SupplyReceipt state = Read();
-            if (state == null)
-            {
-                return;
-            }
+            if (state == null) return null;
             visit.Session = sessionNumber;
             bool changed = state.StockDay != Day || state.StockVisit != VisitCount;
             if (changed)
@@ -171,9 +184,10 @@ namespace MedicineCraftingbyKuon
                 changed = true;
             }
             if (changed) Save(state);
+            return state;
         }
 
-        private static void OfferStock(StoreClient client, SupplyReceipt state)
+        private static void OfferStock(StoreClient client, SupplyReceipt state, bool platesOnly = false)
         {
             if (!Active || Current != client || PlayerStore.Instance.storeState != PlayerStore.StoreState.OPEN)
             {
@@ -189,15 +203,16 @@ namespace MedicineCraftingbyKuon
                 bool placed = TryOfferItem(id, out bool blocked);
                 if (blocked) RetryWhenSpaceOpens(Opened);
                 return placed;
-            });
+            }, platesOnly);
         }
 
-        private static void FillChemistCounter(SupplyReceipt state, Func<string, int, bool> offer)
+        private static void FillChemistCounter(SupplyReceipt state, Func<string, int, bool> offer, bool platesOnly)
         {
             var remaining = SupplyRules.Remaining(state.StockItemIds, state.StockOfferedIds);
             var blocked = new HashSet<string>();
             foreach (string stockItemId in remaining)
             {
+                if (platesOnly && !SupplyRules.PlateUnlocked(stockItemId, state.StockTier)) continue;
                 if (blocked.Contains(stockItemId)) continue;
                 if (!offer(stockItemId, state.StockTier))
                 {
@@ -207,7 +222,7 @@ namespace MedicineCraftingbyKuon
                 state.StockOfferedIds.Add(stockItemId);
                 Save(state);
             }
-            if (blocked.Count > 0) return;
+            if (platesOnly || blocked.Count > 0) return;
             state.StockDone = true;
             Save(state);
         }

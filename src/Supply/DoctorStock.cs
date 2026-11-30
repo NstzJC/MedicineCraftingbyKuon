@@ -14,7 +14,9 @@ namespace MedicineCraftingbyKuon
         {
             if (!AtDoctor) return;
             SupplyReceipt state = Read();
-            if (state != null) StockMachines(state, playerItems);
+            if (state == null || EmporiumEntry.Instance?.frontInvinvElement == null) return;
+            StockMachines(state, playerItems);
+            StockChip(state);
         }
 
         internal static void Arrived(string location)
@@ -68,13 +70,19 @@ namespace MedicineCraftingbyKuon
             bool guidePending = DoctorGuidePending;
             CancelRetry();
             StockMachines(state, null);
+            StockChip(state);
             var counter = EmporiumEntry.Instance.frontInvinvElement;
             if (guidePending && ShouldStockGuide(ChemistUpgrades.Tier, OwnedItems(), counter.childItems))
             {
                 TryOfferItem(MedicineCatalog.GuideItem, out DoctorGuidePending);
                 if (DoctorGuidePending) RetryWhenSpaceOpens(ResumeDoctorStock);
             }
-            if (!SupplyRules.OfferMondayChip(Day, state.ChipOfferedDay)) return;
+        }
+
+        private static void StockChip(SupplyReceipt state)
+        {
+            var counter = EmporiumEntry.Instance.frontInvinvElement;
+            if (!SupplyRules.OfferChip(Day, state.ChipOfferedDay, PlayerStore.Instance.saveSlotId)) return;
             if (!HasCounterSpace(counter, CertificationSupplies.ChipCells, CertificationSupplies.ChipCells))
             {
                 RetryWhenSpaceOpens(ResumeDoctorStock);

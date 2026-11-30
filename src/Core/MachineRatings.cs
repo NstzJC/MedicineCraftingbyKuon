@@ -41,15 +41,18 @@ namespace MedicineCraftingbyKuon
         }
     }
 
+    [Flags]
+    internal enum CertificationMode { Print = 0, Isotope = 1, Network = 2, Full = Isotope | Network }
+
     internal readonly struct CertificateWork
     {
         internal readonly bool Print, Irradiate, Register;
         internal bool Required => Print || Irradiate || Register;
-        internal CertificateWork(in DrugSnapshot drug, string issuer, int mode)
+        internal CertificateWork(in DrugSnapshot drug, string issuer, CertificationMode mode)
         {
             Print = CertificationRules.Credential(drug.Id, drug.HasOrigin, drug.Stamp) != issuer;
-            Irradiate = (mode & 1) != 0 && CertificationRules.Credential(drug.Id, drug.HasOrigin, drug.Isotope) != issuer;
-            Register = (mode & 2) != 0 && string.IsNullOrEmpty(CertificationRules.Credential(drug.Id, drug.HasOrigin, drug.Network));
+            Irradiate = (mode & CertificationMode.Isotope) != 0 && CertificationRules.Credential(drug.Id, drug.HasOrigin, drug.Isotope) != issuer;
+            Register = (mode & CertificationMode.Network) != 0 && string.IsNullOrEmpty(CertificationRules.Credential(drug.Id, drug.HasOrigin, drug.Network));
         }
     }
 
@@ -94,7 +97,7 @@ namespace MedicineCraftingbyKuon
             var c = tuning.Certifier;
             BatchPower = MachinePower.Cost(c.BatchPowerKJ, efficiency);
             NightPower = MachinePower.Cost(c.NightPowerKJ, efficiency);
-            NightGain = (int)Math.Min(int.MaxValue, Math.Max(0L, c.BaseNightGain + (long)c.BaseNightGain * performance / 100));
+            NightGain = (int)Math.Min(int.MaxValue, Math.Max(0L, c.BaseNightGain + (long)c.NightGainPerPerformance * performance));
             IrradiationUL = c.IrradiationUL - Math.Min(c.EfficiencyCap, Math.Max(0, efficiency)) / c.EfficiencyStep;
             ExtractionUL = c.ExtractionUL;
             SmartExtractionUL = ExtractionUL - IrradiationUL;

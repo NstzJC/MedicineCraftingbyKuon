@@ -109,10 +109,10 @@
         {"type":"text","id":"centrifuge_use","text":"装入电池和两个瓶子，默认选粒径最大的成分。点带下划线的名称预览分离量，再点「启动」。基础上限 {0} mL，耗电 {1} kJ。性能提高上限，质量可让更小的颗粒分离，效率降低耗电。","slot":"guide_p3_cent_use","x":84,"y":91,"w":203,"h":63,"fontSize":9,"style":"body","align":"left","valign":"top"},
         {"type":"text","id":"finisher_name","text":"化学制剂成型机","loc":"guide_p3_fin_name","x":42,"y":158,"w":248,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
         {"type":"image","id":"finisher_art","sprite":"items_tool2/chem_finisher","x":44,"y":176,"w":32,"h":32,"fit":"fit"},
-        {"type":"text","id":"finisher_use","text":"放入蒸干的混液，选择已学会的配方。每剂按瓶内成分比例取样。机器会把剂量的 12% 换成杂质，装入 1 至 4 件升级模组后依次降至 6%、3%、1%、0%。","loc":"guide_p3_fin_use","x":84,"y":176,"w":203,"h":57,"fontSize":9,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"finisher_use","text":"五种药从开局即可制作。将干料装入成型机，按整瓶比例取一剂。机器基础混入 12% 杂质，装 1 至 4 件升级模组后降至 6%、3%、1%、0%。","loc":"guide_p3_fin_use","x":84,"y":176,"w":203,"h":57,"fontSize":9,"style":"body","align":"left","valign":"top"},
         {"type":"text","id":"certifier_name","text":"药品认证机","loc":"guide_p3_cert_name","x":42,"y":243,"w":248,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
         {"type":"image","id":"certifier_art","sprite":"MedicineCraftingbyKuon:pe_labeler_2026_11_08","x":44,"y":261,"w":32,"h":32,"fit":"fit"},
-        {"type":"text","id":"certifier_use","text":"博士出售离心机和认证机，每周一还卖网络入侵芯片。认证机属中级违禁品。装好电池，用对应母版给药品认证。母版可重复使用，属高级违禁品。自制药通过认证后，来源仍为「非原厂」。","loc":"guide_p3_cert_use","x":84,"y":261,"w":203,"h":68,"fontSize":9,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"certifier_use","text":"博士卖两台机器。芯片周一必供，其余日子有 10% 机会。认证机属中级违禁品，母版属高级违禁品。自制药盖章后仍是非原厂。","loc":"guide_p3_cert_use","x":84,"y":261,"w":203,"h":68,"fontSize":9,"style":"body","align":"left","valign":"top"},
         {"type":"text","id":"extraction","text":"提取原厂同位素所需性能加成\n卡迈克尔 +{0}%，帕斯泰尔 +{1}%。","slot":"guide_p3_extract","x":42,"y":337,"w":245,"h":32,"fontSize":9,"style":"body","align":"left","valign":"top"}
       ]
     }

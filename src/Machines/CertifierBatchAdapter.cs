@@ -10,7 +10,8 @@ namespace MedicineCraftingbyKuon
         internal readonly List<(GameItem Drug, CertificateWork Work)> Items = new List<(GameItem, CertificateWork)>();
         internal readonly HashSet<(string Name, int Gate)> Locked = new HashSet<(string, int)>();
         internal long Count, BelowGate;
-        internal int Power, Mode;
+        internal int Power;
+        internal CertificationMode Mode;
         internal bool Network;
         internal int NetworkRate;
         internal Dictionary<string, long> ExtractedUL;
@@ -49,7 +50,7 @@ namespace MedicineCraftingbyKuon
         internal static CertifierRatings Ratings(int performance = 0, int quality = 0, int efficiency = 0) =>
             new CertifierRatings(Settings.Current, performance, quality, efficiency);
 
-        internal CertifierBatch Preview(int mode)
+        internal CertifierBatch Preview(CertificationMode mode)
         {
             int quality = Stat(ModuleHelper.TOTAL_PERCENTAGE_QUALITY_BONUS_INT);
             var company = CompanyPlates.Company(plate.childItem);

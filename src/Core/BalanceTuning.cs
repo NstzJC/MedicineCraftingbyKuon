@@ -58,13 +58,14 @@ namespace MedicineCraftingbyKuon
 
     internal readonly struct CertifierTuning
     {
-        internal readonly int BatchPowerKJ, NightPowerKJ, BaseNightGain, ExtractionUL, IrradiationUL, EfficiencyStep, EfficiencyCap;
-        internal CertifierTuning(int batchPowerKJ, int nightPowerKJ, int baseNightGain, int extractionUL,
+        internal readonly int BatchPowerKJ, NightPowerKJ, BaseNightGain, NightGainPerPerformance, ExtractionUL, IrradiationUL, EfficiencyStep, EfficiencyCap;
+        internal CertifierTuning(int batchPowerKJ, int nightPowerKJ, int baseNightGain, int nightGainPerPerformance, int extractionUL,
             int irradiationUL, int efficiencyStep, int efficiencyCap)
         {
             BatchPowerKJ = batchPowerKJ;
             NightPowerKJ = nightPowerKJ;
             BaseNightGain = baseNightGain;
+            NightGainPerPerformance = nightGainPerPerformance;
             ExtractionUL = extractionUL;
             IrradiationUL = irradiationUL;
             EfficiencyStep = efficiencyStep;

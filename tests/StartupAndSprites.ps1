@@ -84,11 +84,14 @@ $store.networkUpgrade['RETIRED_CHEMIST'] = [Runtime.Serialization.FormatterServi
 $store.networkUpgrade['RETIRED_CHEMIST'].state = 2
 $store.networkUpgrade[$ids[0]].state = 2
 $unlock = $upgrades.GetMethod('IsRecipeUnlocked', $static)
-Check ($unlock.Invoke($null,@('pink_injector')) -and $unlock.Invoke($null,@('unlicensed_phagimycin_pill')) -and !$unlock.Invoke($null,@('large_purple_injector'))) 'Tier II unlocks its recipes without requiring an item'
+$store.networkUpgrade['RETIRED_CHEMIST'].state = 0
+foreach ($product in 'unlicensed_phagimycin_pill','pink_injector','salve','large_purple_injector','black_injector') {
+    Check ($unlock.Invoke($null,@($product)) -and $null -eq $entry.GetType().GetMethod('LockedReason').Invoke($null,@($product))) "A new shop can form $product before the chemist referral"
+}
+Check (!$unlock.Invoke($null,@('phagimycin_pill'))) 'Licensed pills still require certification'
+$store.networkUpgrade['RETIRED_CHEMIST'].state = 2
 $store.networkUpgrade[$ids[1]].state = 2
-Check ($unlock.Invoke($null,@('salve')) -and $unlock.Invoke($null,@('large_purple_injector')) -and !$unlock.Invoke($null,@('black_injector'))) 'Tier III unlocks salve and Immunivax'
 $store.networkUpgrade[$ids[2]].state = 2
-Check ($unlock.Invoke($null,@('black_injector')) -and $unlock.Invoke($null,@('large_purple_injector'))) 'Tier IV retains earlier recipes and adds Synaprest'
 $tierNumber = $upgrades.GetProperty('Tier',$static)
 $store.networkUpgrade[$ids[0]].state = 0
 Check ($tierNumber.GetValue($null) -eq 1) 'A save with levels III and IV but no level II only grants level I'
@@ -159,19 +162,22 @@ $narrowCounter = [Func[string,int,bool]]{
     $attempts.Add($itemId)
     return $itemId -ceq $doseId -and ($attempts -ceq $doseId).Count -le 2
 }
-$fillCounter.Invoke($null,@($snapshot,$narrowCounter))
+$fillCounter.Invoke($null,@($snapshot,$narrowCounter,$true))
+Check ($attempts.Count -eq 1 -and $attempts[0] -ceq $plateId -and !$snapshot.StockDone) 'Only eligible plates are attempted before vanilla stock; the pending order remains available'
+$attempts.Clear()
+$fillCounter.Invoke($null,@($snapshot,$narrowCounter,$false))
 Check (!$snapshot.StockDone -and ($attempts -ceq $plateId).Count -eq 1 -and ($attempts -ceq $doseId).Count -eq 3 -and
     ($snapshot.StockOfferedIds -ceq $doseId).Count -eq 2) 'A blocked plate allows two fitting syringes; the first blocked syringe stops duplicate attempts'
 $beginStock.Invoke($null,@($chemistVisit))
 $snapshot = $read.Invoke($null,$null)
 $attempts.Clear()
 $freeCounter = [Func[string,int,bool]]{ param($itemId,$tier) $attempts.Add($itemId); return $true }
-$fillCounter.Invoke($null,@($snapshot,$freeCounter))
+$fillCounter.Invoke($null,@($snapshot,$freeCounter,$false))
 Check ($snapshot.StockDone -and ($attempts -ceq $doseId).Count -eq 3 -and ($attempts -ceq $plateId).Count -eq 1) 'Reloading and freeing space offers exactly the missing three syringes and the plate'
 $beginStock.Invoke($null,@($chemistVisit))
 $snapshot = $read.Invoke($null,$null)
 $attempts.Clear()
-$fillCounter.Invoke($null,@($snapshot,$freeCounter))
+$fillCounter.Invoke($null,@($snapshot,$freeCounter,$false))
 Check ($snapshot.StockDone -and $attempts.Count -eq 0) 'Returning to the same completed visit never restocks purchased syringes'
 $offerType = $mod.GetType("$id.DoctorMachineOffer")
 $prepare = $offerType.GetMethod('Prepare',$static -bor [Reflection.BindingFlags]::Instance)
@@ -240,7 +246,7 @@ $issuers = $iv.pages | Where-Object name -ceq '专利药与厂牌'
 $columns = @($issuers.elements | Where-Object id -like '*_quality')
 Check ($columns.Count -eq 2 -and $columns[0].align -ceq 'right' -and $columns[1].align -ceq 'right' -and
     $columns[0].x+$columns[0].w -eq $columns[1].x+$columns[1].w -and
-    (($columns | ForEach-Object { $ui.ResolveText($_,$issuers) }) -join "`n") -ceq "+0%`n+50%`n+100%`n+200%") 'All four issuer thresholds share the same right edge'
+    (($columns | ForEach-Object { $ui.ResolveText($_,$issuers) }) -join "`n") -ceq "+0%`n+25%`n+50%`n+100%") 'All four issuer thresholds share the same right edge'
 foreach ($company in 'carmicheal','pastel') {
     $art = $issuers.elements | Where-Object id -ceq "${company}_art"
     $names = $issuers.elements | Where-Object id -ceq "${company}_use"
@@ -248,7 +254,7 @@ foreach ($company in 'carmicheal','pastel') {
     Check ($art.w -eq 48 -and $art.h -eq 48 -and $art.x+$art.w -lt $names.x -and $names.y -eq $values.y -and
         $names.h -eq $values.h -and $names.valign -ceq $values.valign -and $names.fontSize -eq $values.fontSize) "$company seal and rows share a band without overlapping"
 }
-Check ($iv.pages[4].slots['materials'] -match '芬太、伊缪宁维克、微生物、梦魇菇萃取物' -and $iv.pages[4].slots['reaction'] -match '各消耗 1 mL，生成 4 mL') 'The Synaprest page gives all four reagents and their yield'
+Check ($iv.pages[4].slots['materials'] -match '芬太、伊缪宁维克、微生物、梦魇菇萃取物' -and $iv.pages[4].slots['reaction'] -match '各消耗 1 mL，生成 2 mL') 'The Synaprest page gives all four reagents and their yield'
 $inst = [Reflection.BindingFlags]'Public,NonPublic,Instance'
 function New-TestItem([string]$identifier) {
     $item = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([GameItemElement])
@@ -278,11 +284,11 @@ function Check-Reaction([int[]]$start, [int[]]$expected, [bool]$reacted, [string
     Check ($reactionArgs[1] -eq $reacted -and ($actual -join ',') -ceq ($expected -join ',') -and
         $bottle.state.GetTag('CURRENT_PART_WATER').GetInt() -eq 250) $message
 }
-Check-Reaction @(1000,1000,1000,1000,0) @(0,0,0,0,4000) $true 'One millilitre of each reagent becomes four millilitres of Synaprest'
-Check-Reaction @(3000,2500,4000,2000,250) @(1000,500,2000,0,8250) $true 'Multiple doses preserve surplus reagents, existing product and unrelated liquid'
+Check-Reaction @(1000,1000,1000,1000,0) @(0,0,0,0,2000) $true 'One millilitre of each reagent makes two millilitres of Synaprest'
+Check-Reaction @(3000,2500,4000,2000,250) @(1000,500,2000,0,4250) $true 'Multiple doses preserve surplus reagents, existing product and unrelated liquid'
 Check-Reaction @(1000,1000,0,1000,4000) @(1000,1000,0,1000,4000) $false 'A missing reagent leaves the bottle untouched'
 $store.networkUpgrade[$ids[2]].state = 0
-Check-Reaction @(1000,1000,1000,1000,0) @(1000,1000,1000,1000,0) $false 'The reaction waits for the tier IV recipe'
+Check-Reaction @(1000,1000,1000,1000,0) @(0,0,0,0,2000) $true 'Synaprest reacts before the tier IV handbook page'
 $motion = $mod.GetType("$id.MachineMotion").GetMethod('KeyFor',$static)
 Check ($motion.Invoke($null,@('PE_pharma_certifier_2026_11_07')) -ceq 'pe_labeler_2026_11_08' -and
     $motion.Invoke($null,@('PE_centrifuge')) -ceq 'pe_centrifuge') 'Machine types resolve to their packaged animation keys'

@@ -182,7 +182,7 @@ $shopInstance.SetValue($null,$shop)
 $normalLoad = [ModHook].GetField('OnGameLoadedNormal',$static).GetValue($null)
 $lateHooks = [ModHook].GetField('OnGameLoadedLate',$static).GetValue($null).GetInvocationList()
 $restoreStore = $mod.GetType('MedicineCraftingbyKuon.SessionItems').GetMethod('ReprojectAllManagedItems',$static)
-Check ($lateHooks.Count -eq 1 -and $lateHooks[0].Method.Name -ceq 'OnSessionReady') 'One late callback owns chemistry, claims and projection'
+Check ($lateHooks.Count -eq 1 -and $lateHooks[0].Method.Name -ceq 'OnSessionReady') 'One late callback coordinates chemistry and inventory restoration'
 $gradeDifference = [ChemicalFeedbackHelper].GetMethod('GetPurityGradeDifference',$static)
 $feedbackLevel = [ChemicalFeedbackHelper].GetMethod('GetItemFeedbackLevel',$static)
 try {
@@ -207,6 +207,7 @@ try {
     $restoreStore.Invoke($null,@())
     $restoreStore.Invoke($null,@())
     $mod.GetType('MedicineCraftingbyKuon.SessionItems').GetMethod('FinishGrades',$static).Invoke($null,@())
+    $mod.GetType('MedicineCraftingbyKuon.SessionItems').GetMethod('RefreshLanguage',$static).Invoke($null,@($shop))
     Check ([ChemicalProductHelper]::GetPurity($inertDose) -eq 0 -and $inertDose.GetTagReadonly('CURRENT_PART_STARCH').GetInt() -eq 1000 -and
         $null -ne [ChemicalProductHelper]::GetChemicalFeature($inertDose)) 'A hireling pill with 1000 uL of filler and no product tag keeps its zero-active composition'
     for ($i=0; $i -lt $soldDoses.Count; $i++) {
@@ -247,7 +248,6 @@ foreach ($case in @(
     @('unlicensed_phagimycin_pill','pe_antibiotic',1000,72.25,723),
     @('salve','pe_salve',5000,0,0),
     @('black_injector','synaprest',4000,100,4000),
-    @('PE_immunivax','pe_immunivax',4000,45,1800),
     @('large_purple_injector','pe_immunivax',4000,10,400),
     @('pink_injector','pe_oxymo',4000,99,3960))) {
     $id,$ingredient,$volume,$saved,$active = $case
@@ -576,60 +576,28 @@ foreach ($count in 8,2) {
     CallBrand 'MarkOutput' @($stack)
     $stacks.Add($stack)
 }
-# Tag slots excerpted from the November 28 pre-load ES3 backup, decoded by the native save node.
-$savedNodes = Get-Content (Join-Path $PSScriptRoot 'fixtures/November28SaveNodes.json') -Raw | ConvertFrom-Json -AsHashtable
-foreach ($saved in $savedNodes) {
-    $node = [SaveItemNode]::new()
-    $keys = [Collections.Generic.List[string]]::new()
-    $values = [Collections.Generic.List[TagState]]::new()
-    for ($i = 0; $i -lt $saved._keys.Count; $i++) {
-        $keys.Add($saved._keys[$i])
-        $tag = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([TagState])
-        foreach ($pair in $saved._values[$i].GetEnumerator()) {
-            $field = [TagState].GetField($pair.Key,$inst)
-            $field.SetValue($tag,[Convert]::ChangeType($pair.Value,$field.FieldType))
-        }
-        $values.Add($tag)
-    }
-    [SaveItemNode].GetField('_keys',$inst).SetValue($node,$keys)
-    [SaveItemNode].GetField('_values',$inst).SetValue($node,$values)
-    $node.OnAfterDeserialize()
-    $restored = Item $saved.identifier
-    $restored.state = $node.itemState
-    $data = $restored.state
-    if ($saved.identifier -eq 'PE_network_registration_chip') {
-        Check ($data.GetTag('PE_REGISTRATION_CHARGES').GetLong() -eq 8 -and $data.GetTag('PE_REGISTRATION_PROGRESS').GetInt() -eq 50) 'November 28 chip retains eight charges and fifty points'
-    } elseif ($saved.identifier -eq 'PE_pharma_certifier_2026_11_07') {
-        Check ($certifierAdapter.GetMethod('Stock',$static).Invoke($null,@($restored,'carmicheal')) -eq 10 -and
-            $certifierAdapter.GetMethod('Stock',$static).Invoke($null,@($restored,'pastel')) -eq 210) 'November 28 machine restores both issuer stocks'
-    } else {
-        $lateMedicine.Invoke($null,@($restored))
-        Check ((CallBrand 'Status' @($restored)).ToString() -ceq 'Correct' -and
-            (CallBrand 'Original' @($restored)) -eq ($saved.identifier -ne 'PE_immunivax') -and
-            (CallBrand 'CanExtract' @($restored)) -eq ($saved.identifier -eq 'black_injector')) "November 28 credentials, source and extraction flag for $($saved.identifier)"
-        foreach ($key in $keys | Where-Object { $_.StartsWith('CURRENT_PART_') }) {
-            Check ($restored.GetTagReadonly($key).GetInt() -eq $saved._values[$keys.IndexOf($key)].valueInt) "November 28 liquid quantity $key"
-        }
-    }
+if ($mod.GetType('MedicineCraftingbyKuon.November2026Save')) {
+    & (Join-Path $PSScriptRoot '../src/Compatibility/LegacySaves/fixtures/CheckPublishedNodes.ps1')
 }
+$modeType=$mod.GetType('MedicineCraftingbyKuon.CertificationMode',$true)
 function IsotopeCost([int]$mode, [int]$efficiency=0) {
     $rating=$certifierAdapter.GetMethod('Ratings',$static).Invoke($null,@(0,0,$efficiency))
     $perUnit=$rating.GetType().GetField('IrradiationUL',$inst).GetValue($rating)
     $batch = [Activator]::CreateInstance($mod.GetType('MedicineCraftingbyKuon.CertifierBatch'),$true)
     $batch.GetType().GetField('UnitIsotopeUL',$inst).SetValue($batch,$perUnit)
-    $batch.GetType().GetField('Mode',$inst).SetValue($batch,$mode)
+    $batch.GetType().GetField('Mode',$inst).SetValue($batch,[Enum]::ToObject($modeType,$mode))
     $batch.GetType().GetField('Company',$inst).SetValue($batch,'pastel')
     $null = $plan.Invoke($null,@($batch,$stacks,200))
     $batch.GetType().GetProperty('IsotopeCost',$inst).GetValue($batch)
 }
-foreach ($case in @(@(-200,20),@(0,20),@(9,20),@(10,19),@(19,19),@(100,10),@(149,6),@(150,5),@(300,5))) {
+foreach ($case in @(@(-200,20),@(0,20),@(4,20),@(5,19),@(9,19),@(50,10),@(74,6),@(75,5),@(300,5))) {
     Check ((IsotopeCost 3 $case[0]) -eq (10*$case[1])) "Ten doses at $($case[0])% efficiency cost $($case[1]) µL each"
 }
 $stacks[0].unitCount=[int]::MaxValue
 Check ((IsotopeCost 1) -eq ((2L+[int]::MaxValue)*20L)) 'The total isotope quote uses 64-bit arithmetic'
 $stacks[0].unitCount=8
 CallBrand 'Stamp' @($stacks[0],'pastel',$true,$false)
-Check ((IsotopeCost 3 100) -eq 20) 'At +100% only the two outstanding doses in a ten-dose mixed batch need 20 µL in total'
+Check ((IsotopeCost 3 50) -eq 20) 'At +50% only the two outstanding doses in a ten-dose mixed batch need 20 µL in total'
 foreach ($stack in $stacks) { CallBrand 'Stamp' @($stack,'pastel',$true,$false) }
 Check ((IsotopeCost 3) -eq 0) 'Network-only upgrade does not consume isotope'
 $guideFile = Join-Path $ModFolder 'Books/certification_guide.json'
@@ -666,8 +634,8 @@ $guideText = ($edition.pages | ForEach-Object {
         if ($element.slot) { $page.slots[$element.slot] } else { $element.text }
     }
 }) -join ' '
-Check ($guideText.Contains('20 µL') -and $guideText.Contains('+150%') -and $guideText.Contains('5 µL') -and $guideText.Contains('芯片数码屏')) 'The guide documents the dose cost, efficiency floor and chip counter'
-Check ($guideText.Contains('提取原厂同位素所需性能') -and $guideText.Contains('卡迈克尔 +100%，帕斯泰尔 +240%')) 'The guide assigns both issuer thresholds to performance'
+Check ($guideText.Contains('20 µL') -and $guideText.Contains('+75%') -and $guideText.Contains('5 µL') -and $guideText.Contains('芯片数码屏')) 'The guide documents the dose cost, efficiency floor and chip counter'
+Check ($guideText.Contains('提取原厂同位素所需性能') -and $guideText.Contains('卡迈克尔 +50%，帕斯泰尔 +120%')) 'The guide assigns both issuer thresholds to performance'
 
 function PutInteger($item, $key, [int]$amount) {
     $null = $item.state.GetTag($key).Enable().SetInt($amount)
@@ -735,7 +703,7 @@ function PlanFields($batch, $name) {
 }
 function BatchAdapter { $machine.GetProperty('Operations',$inst).GetValue($logic) }
 function ExtractPlan { $certifierAdapter.GetMethod('ExtractionPreview',$inst).Invoke((BatchAdapter),@()) }
-function CertPlan([int]$mode=1) { $certifierAdapter.GetMethod('Preview',$inst).Invoke((BatchAdapter),@($mode)) }
+function CertPlan([int]$mode=1) { $certifierAdapter.GetMethod('Preview',$inst).Invoke((BatchAdapter),@([Enum]::ToObject($modeType,$mode))) }
 function Commit($batch) { $certifierAdapter.GetMethod('Commit',$inst).Invoke((BatchAdapter),(,$batch)) }
 function Stock($item,$company) { $certifierAdapter.GetMethod('Stock',$static).Invoke($null,@($item,$company)) }
 function SetQuality([int]$quality) { PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_QUALITY_BONUS_INT) $quality }
@@ -751,7 +719,7 @@ PutInteger $readerChip 'PE_REGISTRATION_PROGRESS' 90
 $supplies.GetMethod('SetCount',$static).Invoke($null,@($readerChip,[long]2))
 $rows = @(ChipRows $readerChip)
 Check ($rows.Count -eq 4 -and $rows[0] -match '预计每晚破解进度：\s*\+0 点（未装机，基础 50 点）' -and
-    $rows[1] -match '机器性能每 \+1%：\s*每晚 \+0\.5 点' -and $rows[2] -match '当前破解进度：\s*90/100\s*\[={9} \]' -and
+    $rows[1] -match '机器性能每 \+1%：\s*每晚 \+1 点' -and $rows[2] -match '当前破解进度：\s*90/100\s*\[={9} \]' -and
     $rows[3] -match '已积攒可入侵次数：\s*2 次') 'Loose chip shows four lines including its reference rate, nine of ten bar segments and saved charges'
 $socket = Slot $readerChip
 [GameSlotInventory].GetField('validateLock',$inst).SetValue($socket,$true)
@@ -761,11 +729,11 @@ $hosts.Add($socket,$logic)
 $parent = [GameItem].GetProperty('parentInventory',$inst)
 $parent.SetValue($readerChip,$socket)
 PutInteger $cell 'power_source_item_energy' 10
-foreach($case in @(@(0,50),@(1,50),@(2,51),@(99,99),@(100,100),@(-250,0))) {
+foreach($case in @(@(0,50),@(1,51),@(2,52),@(49,99),@(50,100),@(-50,0))) {
     SetPerformance $case[0]
     Check ((ChipRows $readerChip)[0] -match ("\+" + $case[1] + ' 点$')) "Installed chip forecasts $($case[1]) per normal night at $($case[0])% performance"
 }
-SetPerformance 100
+SetPerformance 50
 PutInteger $cell 'power_source_item_energy' 9
 Check ((ChipRows $readerChip)[0] -match '\+0 点（供电不足）') 'A chip with insufficient power projects zero gain'
 PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_POWER_BONUS_INT) 10
@@ -850,7 +818,7 @@ Check ((HasFlag $dualHit 'HasDonor') -and (HasFlag $dualHit 'HasNeedsCert') -and
     (HasFlag $matchesByNode[$pink] 'Donor') -and (HasFlag $matchesByNode[$crafted] 'NeedsCert') -and
     (HasFlag ($pageMatches.Invoke($null,@($tabs,1))) 'HasDonor') -and
     (HasFlag ($pageMatches.Invoke($null,@($tabs,0))) 'HasNeedsCert')) 'Tabbed container marks donor and incomplete pages separately and combines both on the outer container'
-$lowPerfHit = ScanBox 99
+$lowPerfHit = ScanBox 49
 Check (!(HasFlag $lowPerfHit 'HasDonor') -and (HasFlag $lowPerfHit 'HasNeedsCert') -and
     ([int]$matchesByNode[$nestedBox] -eq 0)) 'Lowering machine performance clears donor container markers while preserving incomplete drug markers'
 [GameSlotInventory].GetField('currentItem',$inst).SetValue($nestedSlot,$null)
@@ -885,13 +853,13 @@ SetQuality 240
 SetPerformance 0
 Check ((PlanFields (ExtractPlan) 'Reason') -eq '请提高机器性能后再提取') 'High quality alone cannot unlock either extraction issuer'
 SetQuality 0
-foreach ($case in @(@(99,0),@(100,3),@(239,3),@(240,5))) {
+foreach ($case in @(@(49,0),@(50,3),@(119,3),@(120,5))) {
     SetPerformance $case[0]
-    Check ((HighlightAt $pink $case[0]) -eq ($case[0] -ge 100) -and
-        (HighlightAt $black $case[0]) -eq ($case[0] -ge 240)) "Donor highlights follow the two extraction gates at +$($case[0])% performance"
+    Check ((HighlightAt $pink $case[0]) -eq ($case[0] -ge 50) -and
+        (HighlightAt $black $case[0]) -eq ($case[0] -ge 120)) "Donor highlights follow the two extraction gates at +$($case[0])% performance"
     Check ((PlanFields (ExtractPlan) 'Count') -eq $case[1]) "Extraction at +$($case[0])% performance and zero quality processes $($case[1]) originals"
-    if ($case[0] -eq 239) {
-        Check (((PlanFields (ExtractPlan) 'Locked') -join '') -match '需 240% 性能') 'Mixed batches name performance for the locked issuer'
+    if ($case[0] -eq 119) {
+        Check (((PlanFields (ExtractPlan) 'Locked') -join '') -match '需 120% 性能') 'Mixed batches name performance for the locked issuer'
     }
 }
 PutInteger $cell 'power_source_item_energy' 11
@@ -942,7 +910,7 @@ foreach ($stack in $stacks) { CallBrand 'MarkOutput' @($stack); $tray.Add($stack
 $master = Item 'PE_pastel_certificate_master'
 $machine.GetField('plate',$inst).SetValue($logic,(Slot $master))
 Check ((PlanFields (CertPlan) 'Reason') -eq '请提高机器质量后再认证') 'High performance alone cannot certify Synaprest'
-Check (((PlanFields (CertPlan) 'Locked') -join '') -match '需 200% 质量') 'The certification button names quality for a locked drug'
+Check (((PlanFields (CertPlan) 'Locked') -join '') -match '需 100% 质量') 'The certification button names quality for a locked drug'
 SetPerformance 0
 SetQuality 200
 Check ((PlanFields (CertPlan) 'Reason') -match '不足 200') 'At zero efficiency ten doses require 200 µL'
@@ -983,11 +951,11 @@ Check (!$refused.GetType().GetProperty('Valid',$inst).GetValue($refused)) 'Centr
 
 function CapabilityText([int]$q,[int]$p) { $machine.GetMethod('CapabilityText',$static).Invoke($null,@($q,$p)) -replace '<[^>]+>','' }
 Check ((CapabilityText -1 0) -match '可认证的药品：无\n还差 1% 质量即可认证噬菌霉素片') 'Negative quality shows the first reachable drug'
-Check ((CapabilityText 49 240) -match '噬菌霉素片\n还差 1% 质量即可认证奥克西莫' -and (CapabilityText 49 240) -notmatch '可提取') 'Next drug still needs quality after both extraction issuers unlock'
-Check ((CapabilityText 100 0) -match '噬菌霉素片、奥克西莫、免疫宁\n还差 100% 质量即可认证塞纳普斯') 'Quality readout follows the actual drug gates'
-Check ((CapabilityText 0 99) -match '还差 1% 性能即可提取卡迈克尔制药的认证用标志性同位素') 'First extraction threshold names performance'
-Check ((CapabilityText 0 100) -match '还差 140% 性能即可提取帕斯泰尔公司的认证用标志性同位素') 'Second issuer appears as soon as the first is unlocked'
-Check ((CapabilityText 350 200) -notmatch '质量即可认证' -and (CapabilityText 350 200) -match '还差 40% 性能即可提取帕斯泰尔公司') 'The screenshot case uses performance independently of quality'
+Check ((CapabilityText 24 120) -match '噬菌霉素片\n还差 1% 质量即可认证奥克西莫' -and (CapabilityText 24 120) -notmatch '可提取') 'Next drug still needs quality after both extraction issuers unlock'
+Check ((CapabilityText 50 0) -match '噬菌霉素片、奥克西莫、免疫宁\n还差 50% 质量即可认证塞纳普斯') 'Quality readout follows the actual drug gates'
+Check ((CapabilityText 0 49) -match '还差 1% 性能即可提取卡迈克尔制药的认证用标志性同位素') 'First extraction threshold names performance'
+Check ((CapabilityText 0 50) -match '还差 70% 性能即可提取帕斯泰尔公司的认证用标志性同位素') 'Second issuer appears as soon as the first is unlocked'
+Check ((CapabilityText 350 100) -notmatch '质量即可认证' -and (CapabilityText 350 100) -match '还差 20% 性能即可提取帕斯泰尔公司') 'The screenshot case uses performance independently of quality'
 Check ((CapabilityText 200 240) -notmatch '还差' -and (CapabilityText 200 240) -match '塞纳普斯') 'Both hints disappear at their respective final thresholds'
 $effects = $mod.GetType('MedicineCraftingbyKuon.MachineBonusTooltip')
 function BonusRows($item) {
@@ -1004,9 +972,9 @@ foreach($i in $rotor,$unit){
     PutInteger $i ([ModuleHelper]::TOTAL_PERCENTAGE_QUALITY_BONUS_INT) 49
 }
 $rows=BonusRows $rotor
-Check ($rows -match '性能 +\+100% +单次上限 20→40 mL\n效率 +\+224% +每次耗电 12→1 kJ\n质量 +\+49% +最低粒径 200→176') 'Centrifuge native tooltip pairs each nonzero stat with its actual effect on the same row'
+Check ($rows -match '性能 +\+100% +单次上限 20→40 mL\n效率 +\+224% +每次耗电 12→1 kJ\n质量 +\+49% +最低粒径 180→131') 'Centrifuge native tooltip pairs each nonzero stat with its actual effect on the same row'
 $rows=BonusRows $unit
-Check ($rows -match '性能 +\+100% +每晚破解 50→100 · 可提取 1/2 家\n效率 +\+224% +每批 12→1 kJ · 每晚 10→1 kJ · 辐照每件 20→5 µL\n质量 +\+49% +可认证 1/4 种药品') 'Certifier tooltip shows the effective isotope discount alongside the power costs'
+Check ($rows -match '性能 +\+100% +每晚破解 50→150 · 可提取 1/2 家\n效率 +\+224% +每批 12→1 kJ · 每晚 10→1 kJ · 辐照每件 20→5 µL\n质量 +\+49% +可认证 2/4 种药品') 'Certifier tooltip shows the effective isotope discount alongside the power costs'
 SetPerformance -200
 SetQuality -1
 $rows=BonusRows $unit
@@ -1034,7 +1002,7 @@ function PlateLine($issuer,$label) {
     $machine.GetMethod('PlateReadout',$inst).Invoke($logic,@($issuer,$label)) -replace '<[^>]+>',''
 }
 function Tip($mode,$batch) {
-    $machine.GetMethod('CertificationTip',$static).Invoke($null,@($mode,'测试制药',$batch))
+    $machine.GetMethod('CertificationTip',$static).Invoke($null,@([Enum]::ToObject($modeType,[int]$mode),'测试制药',$batch))
 }
 Check ((PlateLine 'carmicheal' '卡迈克尔制药') -ceq '已放入的母版：卡迈克尔制药　可用同位素 250 µL' -and
     (PlateLine 'pastel' '帕斯泰尔公司') -ceq '已放入的母版：帕斯泰尔公司　可用同位素 40 µL' -and
@@ -1159,13 +1127,13 @@ $mixedPink = Item 'pink_injector'
 $mixedBlack = Item 'black_injector'
 CallBrand 'MarkOutput' @($mixedPink); CallBrand 'MarkOutput' @($mixedBlack)
 $tray.Add($mixedPink); $tray.Add($mixedBlack)
-SetQuality 100
+SetQuality 50
 $supplies.GetMethod('SetCount',$static).Invoke($null,@($testChip,[long]2))
 $partialNet = CertPlan 2
-Check ((PlanFields $partialNet 'Count') -eq 1 -and (PlanFields $partialNet 'BelowGate') -eq 1 -and (Commit $partialNet)) 'Mixed-brand network registration at 100% quality certifies only eligible drugs'
-SetQuality 200
+Check ((PlanFields $partialNet 'Count') -eq 1 -and (PlanFields $partialNet 'BelowGate') -eq 1 -and (Commit $partialNet)) 'Mixed-brand network registration at 50% quality certifies only eligible drugs'
+SetQuality 100
 $restNet = CertPlan 2
-Check ((PlanFields $restNet 'Count') -eq 1 -and (PlanFields $restNet 'Network') -and (Commit $restNet)) 'Raising quality to 200% registers the remaining Synaprest without re-charging already registered Oxymo'
+Check ((PlanFields $restNet 'Count') -eq 1 -and (PlanFields $restNet 'Network') -and (Commit $restNet)) 'Raising quality to 100% registers the remaining Synaprest without re-charging already registered Oxymo'
 
 foreach ($case in @(@(4,2),@(7,2),@(8,3))) {
     PutInteger $unit 'PE_CERTIFIER_TRAY_INGOTS' $case[0]
@@ -1224,12 +1192,12 @@ SetQuality 0
 PutInteger $cell 'power_source_item_energy' 100
 Check (!(PlanFields (ExtractPlan) 'PreserveIsotope') -and (PlanFields (ExtractPlan) 'ExtractionPerUnitUL') -eq 20) 'A machine without a saved setting defaults to normal extraction'
 $toggle.Invoke($logic,@($true))
-foreach ($case in @(@(-50,0),@(0,0),@(9,0),@(10,1),@(49,4),@(50,5),@(149,14),@(150,15),@(240,15))) {
+foreach ($case in @(@(-50,0),@(0,0),@(4,0),@(5,1),@(24,4),@(25,5),@(74,14),@(75,15),@(120,15))) {
     PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_POWER_BONUS_INT) $case[0]
     $plan = ExtractPlan
     Check ((PlanFields $plan 'ExtractionPerUnitUL') -eq $case[1]) "Smart yield at $($case[0])% efficiency is $($case[1]) µL per unit"
     if ($case[1] -eq 0) {
-        Check ((PlanFields $plan 'Reason') -match '0 µL.*\+10%' -and !(Commit $plan) -and
+        Check ((PlanFields $plan 'Reason') -match '0 µL.*\+5%' -and !(Commit $plan) -and
             $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 100 -and (CallBrand 'CanExtract' @($factoryStack))) 'Zero yield blocks extraction before consuming energy or donors'
     }
 }
@@ -1255,14 +1223,14 @@ $plan = ExtractPlan
 $previewText = $machine.GetMethod('ExtractionAmounts',$static).Invoke($null,@($plan))
 $beforeCarmicheal = Stock $unit 'carmicheal'
 $beforePastel = Stock $unit 'pastel'
-Check ($previewText.Contains('卡迈克尔制药 15 µL') -and $previewText.Contains('帕斯泰尔公司 10 µL')) 'Mixed smart extraction previews the net yield for each original brand'
+Check ($previewText.Contains('卡迈克尔制药 30 µL') -and $previewText.Contains('帕斯泰尔公司 20 µL')) 'Mixed smart extraction previews the net yield for each original brand'
 PutInteger $cell 'power_source_item_energy' 0
 Check (!(Commit $plan) -and (Stock $unit 'carmicheal') -eq $beforeCarmicheal -and (Stock $unit 'pastel') -eq $beforePastel -and
     (CallBrand 'CanExtract' @($factoryStack)) -and (CallBrand 'CanExtract' @($mismatched)) -and
     (CallBrand 'Status' @($mismatched)).ToString() -ceq 'WrongIsotope') 'Failed smart extraction restores both balances and donor states'
 PutInteger $cell 'power_source_item_energy' 6
 Check ((Commit (ExtractPlan)) -and $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 0 -and
-    (Stock $unit 'carmicheal') -eq ($beforeCarmicheal+15) -and (Stock $unit 'pastel') -eq ($beforePastel+10)) 'Smart extraction credits exactly the previewed net amounts for one batch charge'
+    (Stock $unit 'carmicheal') -eq ($beforeCarmicheal+30) -and (Stock $unit 'pastel') -eq ($beforePastel+20)) 'Smart extraction credits exactly the previewed net amounts for one batch charge'
 Check ((CallBrand 'Status' @($factoryStack)).ToString() -ceq 'Correct' -and !(HighlightAt $factoryStack 240) -and !(NeedsCert $factoryStack) -and
     (CallBrand 'Status' @($mismatched)).ToString() -ceq 'WrongIsotope' -and !(HighlightAt $mismatched 240) -and (NeedsCert $mismatched) -and
     (CallItemAdapter 'Credential' @($mismatched,'PE_PHARMA_ISOTOPE_V2')) -ceq 'carmicheal') 'Smart extraction preserves both full certification and an existing incorrect isotope'
@@ -1374,7 +1342,7 @@ try {
     $null=SpinForecast
     ClickName 1
     $null=SpinForecast
-    $other.particleSize=199
+    $other.particleSize=179
     StartSpin
     Check ($cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 88 -and ((SpinForecast) -replace '<[^>]+>','') -match '此次离心可获得淀粉的量：3.777 mL') 'Losing the quality gate invalidates the choice before Start'
     $other.particleSize=210
@@ -1704,12 +1672,8 @@ try {
     $nativeFactoryClass.Invoke($null,@($decodingPill))
     Check ($decodingPill.IsTag('CHEM_ITEM_TAG') -and ![ChemicalProductHelper]::HasChemicalPurity($decodingPill)) 'NativeDrugFactories skips composition fill while SaveManager.IsDecoding is true'
 } finally { $decoding.SetValue($null,$false) }
-$legacyBlack=Item 'black_injector'
-$legacyBlack.SetGameItemType('NARCOTIC')
-$lateMedicine.Invoke($null,@($legacyBlack))
-Check (!$legacyBlack.IsGameItemType('NARCOTIC') -and !$legacyBlack.IsTag('NARCOTIC')) 'RestoreMedicineAfterLoad strips legacy NARCOTIC from black_injector'
 
-# #13B Option B: identical managed medicines (except large_purple_injector) can stack; mismatched or native Immunivax cannot
+# Equal managed doses can stack when vanilla permits it. For Immunivax, inspection marks and serials must match.
 $mod.GetType('MedicineCraftingbyKuon.ChemistryRegistry').GetMethod('EnsureChemistrySynced',$static).Invoke($null,@())
 $salveA=Item 'salve'
 $null=$salveA.EnableTag('CHEM_ITEM_TAG')
@@ -1789,7 +1753,7 @@ $immPending=Item 'large_purple_injector'; $null=$immPending.EnableTag('CHEM_ITEM
 [ChemicalHelper]::SetChemContentUL($immPending,'pe_immunivax',4000)
 [ChemicalProductHelper]::InitChemicalProduct($immPending,'pe_immunivax')
 CallBrand 'MarkOutput' @($immPending)
-Check (!(CallStacking 'CanStack' @($immA,$immPending))) 'Certified and Pending PE_immunivax doses cannot stack'
+Check (!(CallStacking 'CanStack' @($immA,$immPending))) 'Certified and pending Immunivax doses cannot stack'
 
 $nativeImmA=Item 'large_purple_injector'; CallBrand 'Restore' @($nativeImmA)
 $nativeImmB=Item 'large_purple_injector'; CallBrand 'Restore' @($nativeImmB)
@@ -1859,13 +1823,24 @@ try {
 } finally { $null=[ChemFinisherRecipe]::chemFinisherRecipes.Remove($foreignRecipe) }
 $null=$finisherStub.ModifyTag('SELECTED_CHEM_ID_TAG',[Action[TagState]]{param($t) $null=$t.Enable().SetString('salve')})
 [ChemicalHelper]::SetChemContentUL($reagentBottle,'pe_salve',5000)
-Check (![MachineChemFinisher]::CanOutput($finisherStub,$finisherSlot)) 'FinisherRecipeGuard blocks locked Tier III salve at Tier II'
+Check ([MachineChemFinisher]::CanOutput($finisherStub,$finisherSlot)) 'Finisher permits salve before the handbook teaches it'
 $u3=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([NetworkUpgrade])
 [NetworkUpgrade].GetField('state',$inst).SetValue($u3,2)
 $upgrades['PE_RETIRED_CHEMIST_III']=$u3
 [ChemicalHelper]::RemoveAllLiquid($reagentBottle)
 [ChemicalHelper]::SetChemContentUL($reagentBottle,'pe_salve',5000)
 Check ([MachineChemFinisher]::CanOutput($finisherStub,$finisherSlot)) 'FinisherRecipeGuard allows salve once Tier III is unlocked and volume is sufficient'
+
+$upgrades.Clear()
+foreach ($row in @(
+    @('unlicensed_phagimycin_pill','pe_antibiotic',1000), @('pink_injector','pe_oxymo',4000),
+    @('salve','pe_salve',5000), @('large_purple_injector','pe_immunivax',4000), @('black_injector','synaprest',4000)
+)) {
+    $null=$finisherStub.ModifyTag('SELECTED_CHEM_ID_TAG',[Action[TagState]]{param($t) $null=$t.Enable().SetString($row[0])})
+    [ChemicalHelper]::RemoveAllLiquid($reagentBottle)
+    [ChemicalHelper]::SetChemContentUL($reagentBottle,$row[1],$row[2])
+    Check ([MachineChemFinisher]::CanOutput($finisherStub,$finisherSlot)) "At tier zero the real finisher accepts $($row[0])"
+}
 
 # Exercise the original game callbacks on bottles whose contents change between reaction ticks.
 function New-ReactionBottle([hashtable]$contents, [int]$capacity = 20000, [double]$temperature = 20) {
@@ -1976,6 +1951,52 @@ try {
     PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_POWER_BONUS_INT) 10
     $null = $unit.ModifyTag('PE_CERTIFIER_PASTEL_UL',[Action[TagState]]{ param($t) $null = $t.Enable().SetLong(100) })
     $plan = CertPlan 1
-    Check ((PlanFields $plan 'UnitIsotopeUL') -eq 28 -and (Tip 1 $plan).Contains('28') -and (BonusRows $unit).Contains('29→28')) 'Custom irradiation agrees in the button and module hover'
-    Check ((Commit $plan) -and (Stock $unit 'pastel') -eq 72 -and $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 89) 'Paid batch debits the displayed custom isotope and power amounts'
+    Check ((PlanFields $plan 'UnitIsotopeUL') -eq 27 -and (Tip 1 $plan).Contains('27') -and (BonusRows $unit).Contains('29→27')) 'Custom irradiation agrees in the button and module hover'
+    Check ((Commit $plan) -and (Stock $unit 'pastel') -eq 73 -and $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 89) 'Paid batch debits the displayed custom isotope and power amounts'
 } finally { $current.SetValue($null,$previousBalance) }
+
+
+# The native quote and BuyItem share the discounted final amount; purchase clears just the temporary offer.
+$chemistPrice = $mod.GetType('MedicineCraftingbyKuon.ChemistOfferPrice',$true)
+Patch-SaleMethod ([GameItem].GetMethod('GetNegociatedValue')) @{Postfixes=$chemistPrice.GetMethod('Postfix',$static)}
+$store = [PlayerStore]::Instance
+$store.storeReputations = [Collections.Generic.List[StoreReputation]]::new()
+$merchant = [StoreClient]::new()
+$merchant.identifier = 'retired_chemist'
+$holder = [Runtime.Serialization.FormatterServices]::GetUninitializedObject($clientInstanceType)
+$clientInstanceType.GetField('storeClient',$inst).SetValue($holder,$merchant)
+$store.currentClientInstance = $holder
+$option = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([EmporiumOption])
+[UnityEngine.Object].GetField('m_CachedPtr',$inst).SetValue($option,[IntPtr]1)
+[EmporiumOption].GetField('<Instance>k__BackingField',$static).SetValue($null,$option)
+$option.moveBoughtItemsToInventory = $false
+$tablet = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([NegociationUIManager])
+$ask = [NegociationUIManager].GetMethod('GetFinalOfferValue',$inst)
+foreach ($purityPercent in 80,99) {
+    $syringe = Item 'black_injector'
+    $null = $syringe.DisableTag('IS_OWNED_TAG')
+    $syringe.unitValue = 350
+    $null = $syringe.EnableTag('CHEM_ITEM_TAG')
+    [ChemicalHelper]::SetChemContentUL($syringe,'synaprest',40*$purityPercent)
+    [ChemicalHelper]::SetChemContentUL($syringe,'starch',40*(100-$purityPercent))
+    [ChemicalProductHelper]::InitChemicalProduct($syringe,'synaprest')
+    $markup = [ItemFeatureList]::PremiumBuy15()
+    $syringe.AddItemFeature($markup)
+    $other = [ItemFeature]::new('ExtraFinalModifier')
+    $other.identifier = 'extra_final_modifier'
+    $other.valueStage = [ItemFeature+ValueStage]::Final
+    $null = $other.SetPreExposedValueMod(11)
+    $syringe.AddItemFeature($other)
+    $normal = $syringe.GetNegociatedValue()
+    $chemistPrice.GetMethod('Mark',$static).Invoke($null,@($syringe))
+    $chemistPrice.GetMethod('Mark',$static).Invoke($null,@($syringe))
+    $expected = [long][Math]::Round([decimal]$normal * 85 / 100,[MidpointRounding]::ToEven)
+    $merchant.identifier = 'other_seller'
+    Check ($syringe.GetNegociatedValue() -eq $normal) 'The offer is specific to the retired chemist'
+    $merchant.identifier = 'retired_chemist'
+    Check ($markup.GetCurrentValueMod() -gt 0 -and $ask.Invoke($tablet,@($syringe)) -eq $expected) "The $purityPercent% factory syringe's actual counter price is $expected after supplier markup, another final modifier, and the visit discount (ordinary price $normal)"
+    $store.playerCash = 10000
+    $store.BuyItem($syringe)
+    Check ($store.playerCash -eq 10000-$expected -and $syringe.GetTagReadonly('BOUGHT_PRICE_TAG').GetInt() -eq $expected -and
+        $null -eq $syringe.FindItemFeatureByID('PE_CHEMIST_SYNAPREST_OFFER') -and $syringe.GetNegociatedValue() -eq $normal) 'Native purchase records and debits the displayed amount and removes the visit discount'
+}

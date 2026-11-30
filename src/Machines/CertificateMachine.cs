@@ -14,11 +14,11 @@ namespace MedicineCraftingbyKuon
         internal const string ItemId = MedicineCatalog.Certifier;
         internal const string SpriteKey = "pe_labeler_2026_11_08";
         private const string TrayIngotsTag = SaveKeys.TrayIngots;
-        private static string ModeName(int mode) => mode switch
+        private static string ModeName(CertificationMode mode) => mode switch
         {
-            0 => L.T("cert_btn_0", "仅图案认证"),
-            1 => L.T("cert_btn_1", "同位素认证"),
-            2 => L.T("cert_btn_2", "联网登记认证"),
+            CertificationMode.Print => L.T("cert_btn_0", "仅图案认证"),
+            CertificationMode.Isotope => L.T("cert_btn_1", "同位素认证"),
+            CertificationMode.Network => L.T("cert_btn_2", "联网登记认证"),
             _ => L.T("cert_btn_3", "完整认证")
         };
         private readonly GameSlotInventory battery = new GameSlotInventory();
@@ -72,8 +72,8 @@ namespace MedicineCraftingbyKuon
             // The save format addresses inventories by index. Resize the original processing grid at 2.
             for (int i = 0; i < certify.Length; i++)
             {
-                int mode = i;
-                certify[i] = new MachineryButton(ModeName(i), () => Run(mode), 62);
+                var mode = (CertificationMode)i;
+                certify[i] = new MachineryButton(ModeName(mode), () => Run(mode), 62);
             }
             smartExtraction = new MachineryRadioButton(SmartText, false, SetSmartExtraction).SetDescription(SmartTip);
             var language = new MachineWindowLanguage();
@@ -126,7 +126,7 @@ namespace MedicineCraftingbyKuon
         private void RefreshWindowControls()
         {
             machine.contentWindow.SetTitle(MachineName);
-            for (int i = 0; i < certify.Length; i++) certify[i].SetText(ModeName(i));
+            for (int i = 0; i < certify.Length; i++) certify[i].SetText(ModeName((CertificationMode)i));
             extract.SetText(ExtractText);
             smartExtraction.SetText(SmartText).SetDescription(SmartTip);
             Refresh();
@@ -212,8 +212,9 @@ namespace MedicineCraftingbyKuon
             if (status.GetText() != shown) status.SetText(shown);
             for (int i = 0; i < certify.Length; i++)
             {
-                var b = Operations.Preview(i);
-                UpdateButton(certify[i], CertificationTip(i, company == null ? L.T("certifier_issuer_placeholder", "母版所属公司") : issuer, b), b);
+                var mode = (CertificationMode)i;
+                var b = Operations.Preview(mode);
+                UpdateButton(certify[i], CertificationTip(mode, company == null ? L.T("certifier_issuer_placeholder", "母版所属公司") : issuer, b), b);
             }
             var e = Operations.ExtractionPreview();
             smartExtraction.SetOn(e.PreserveIsotope, notify: false);
@@ -229,17 +230,17 @@ namespace MedicineCraftingbyKuon
                 MachineReadout.Value(L.T("volume_ul", "{0} µL", Stock(machine, company))));
         }
 
-        private static string CertificationTip(int mode, string issuer, CertifierBatch b)
+        private static string CertificationTip(CertificationMode mode, string issuer, CertifierBatch b)
         {
             string drugs = b.Count > 0
                 ? L.T("certifier_drugs_count", "本批放入的 {0} 件待认证药品", b.Count)
                 : L.T("certifier_drugs_generic", "本批放入的待认证药品");
             string print = L.T("certifier_tip_print", "为{0}印上{1}的厂标。", drugs, issuer);
-            if (mode == 0) return print;
+            if (mode == CertificationMode.Print) return print;
 
             // An empty tray describes the action. A populated tray quotes only the missing credentials.
-            bool isotope = b.Count == 0 ? (mode & 1) != 0 : b.Isotope;
-            bool network = b.Count == 0 ? (mode & 2) != 0 : b.Network;
+            bool isotope = b.Count == 0 ? (mode & CertificationMode.Isotope) != 0 : b.Isotope;
+            bool network = b.Count == 0 ? (mode & CertificationMode.Network) != 0 : b.Network;
             if (!isotope && !network) return L.T("certifier_tip_reprint_only", "{0}\n所选认证记录已具备，本批只需补印厂标。", print);
 
             string irradiation = b.IrradiatedUnits > 0
@@ -314,7 +315,7 @@ namespace MedicineCraftingbyKuon
             if (reason == null) button.Enable(); else button.Disable();
         }
 
-        private void Run(int? mode)
+        private void Run(CertificationMode? mode)
         {
             if (busy) return;
             var b = mode.HasValue ? Operations.Preview(mode.Value) : Operations.ExtractionPreview();

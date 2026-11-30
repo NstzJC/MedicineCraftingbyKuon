@@ -28,6 +28,7 @@ namespace MedicineCraftingbyKuon
 
         internal static void OnInventoryReady()
         {
+            if (!inGame) OnDifficultyApplied();
             InstallEarlyGroups(); // Retry unavailable targets once the inventory exists.
             Install(Tooltip);
             Install(Expansion);
@@ -68,17 +69,19 @@ namespace MedicineCraftingbyKuon
             Install(ChemicalType);
             Install(Stacking);
             Install(OriginalFactories);
-            Install(IngredientFactories);
+            InstallIngredientFactories();
             Install(DrugEffects);
             Install(Trade);
             Install(Chemist);
+            Install(ChemistPrice);
             Install(SmugglerStock);
-            Install(FinisherGuards);
+            Install(OutputEligibility);
+            Install(FinisherSelection);
             bool marked = Install(OutputMarking);
             // A visible recipe must not emit an unmarked item that looks factory-made.
             MarkingFailed = !marked;
             if (MarkingFailed) ChemistryRegistry.RemoveUnmarkedPatentRecipes();
-            Install(Reactions);
+            InstallReactions();
             Install(ConsumeSynaprest);
         }
 
@@ -97,11 +100,14 @@ namespace MedicineCraftingbyKuon
             batch.Add(typeof(InsInjectorHelper), nameof(InsInjectorHelper.SetCounterfeit), typeof(CounterfeitImmunivaxOrigin));
         }
 
-        private static void IngredientFactories(PatchBatch batch)
+        private static void InstallIngredientFactories()
         {
-            foreach (var factory in NativeDrugFactories.TargetMethods()) batch.Add(factory, typeof(NativeDrugFactories));
-            batch.Add(typeof(MedsItemDirectory), "ImmunivaxInjector", typeof(Immunivax));
-            batch.Add(typeof(MedsItemDirectory), "Injector", typeof(Oxymo));
+            Install(b => b.Add(typeof(MedsItemDirectory), "UnlicensedPhagimycinPill", typeof(NativeDrugFactories)));
+            Install(b => b.Add(typeof(MedsItemDirectory), "PhagimycinPill", typeof(NativeDrugFactories)));
+            Install(b => b.Add(typeof(MedsItemDirectory), "HealingSalve", typeof(NativeDrugFactories)));
+            Install(b => b.Add(typeof(MedsItemDirectory), "SynaprestInjector", typeof(NativeDrugFactories)));
+            Install(b => b.Add(typeof(MedsItemDirectory), "ImmunivaxInjector", typeof(Immunivax)));
+            Install(b => b.Add(typeof(MedsItemDirectory), "Injector", typeof(Oxymo)));
         }
 
         private static void DrugEffects(PatchBatch batch)
@@ -124,12 +130,17 @@ namespace MedicineCraftingbyKuon
 
         private static void Chemist(PatchBatch batch) =>
             batch.Add(typeof(StoreClientListSpec), "CreateRetiredChemist", typeof(RetiredChemistExpansion));
+        private static void ChemistPrice(PatchBatch batch) =>
+            batch.Add(typeof(GameItem), nameof(GameItem.GetNegociatedValue), typeof(ChemistOfferPrice));
+
         private static void SmugglerStock(PatchBatch batch) =>
             batch.Add(SmugglerChipStock.TargetMethod(), typeof(SmugglerChipStock), hooks: Hooks.Transpiler);
 
-        private static void FinisherGuards(PatchBatch batch)
-        {
+        private static void OutputEligibility(PatchBatch batch) =>
             batch.Add(typeof(ChemFinisherRecipe), "CanOutput", typeof(FinisherRecipeGuard), hooks: Hooks.Prefix);
+
+        private static void FinisherSelection(PatchBatch batch)
+        {
             batch.Add(typeof(ChemFinisherUIManager), "OnChemRecipeSelected", typeof(FinisherSelectionGuard), hooks: Hooks.Prefix);
             batch.Add(typeof(ChemFinishElement), "OnButtonClick", typeof(FinisherElementGuard), hooks: Hooks.Prefix);
         }
@@ -139,13 +150,13 @@ namespace MedicineCraftingbyKuon
         private static void ConsumeSynaprest(PatchBatch batch) =>
             batch.Add(typeof(ConsumableHelper), "InitSynaprest", typeof(SynaprestPurity));
 
-        private static void Reactions(PatchBatch batch)
+        private static void InstallReactions()
         {
-            batch.Add(typeof(ChemicalHelper), "HandleDreamCapExtractDegradation", typeof(OxymoReaction));
-            batch.Add(typeof(ChemicalHelper), "HandleNightmareCapExtractDegradation", typeof(PhagimycinReaction));
-            batch.Add(typeof(ChemicalHelper), "HandleMethylolHeatReaction", typeof(ImmunivaxReaction));
-            batch.Add(typeof(ChemicalHelper), nameof(ChemicalHelper.HandleProteinPrecipitation), typeof(SalveReaction));
-            batch.Add(typeof(ChemicalHelper), nameof(ChemicalHelper.HandleMicrobeHeat), typeof(SynaprestReaction), hooks: Hooks.Prefix | Hooks.Postfix);
+            Install(b => b.Add(typeof(ChemicalHelper), "HandleDreamCapExtractDegradation", typeof(OxymoReaction)));
+            Install(b => b.Add(typeof(ChemicalHelper), "HandleNightmareCapExtractDegradation", typeof(PhagimycinReaction)));
+            Install(b => b.Add(typeof(ChemicalHelper), "HandleMethylolHeatReaction", typeof(ImmunivaxReaction)));
+            Install(b => b.Add(typeof(ChemicalHelper), nameof(ChemicalHelper.HandleProteinPrecipitation), typeof(SalveReaction)));
+            Install(b => b.Add(typeof(ChemicalHelper), nameof(ChemicalHelper.HandleMicrobeHeat), typeof(SynaprestReaction), hooks: Hooks.Prefix | Hooks.Postfix));
         }
 
         private static void Tooltip(PatchBatch batch) =>

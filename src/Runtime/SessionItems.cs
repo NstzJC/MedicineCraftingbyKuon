@@ -7,7 +7,13 @@ namespace MedicineCraftingbyKuon
     internal static partial class SessionItems
     {
         private static ILookup<int, ItemFeature> savedPurity;
-        internal static void Reset() => savedPurity = null;
+        private static readonly HashSet<GameItem> unreadable = new HashSet<GameItem>();
+
+        internal static void Reset()
+        {
+            savedPurity = null;
+            unreadable.Clear();
+        }
 
         internal static void RememberSavedPurity()
         {
@@ -19,9 +25,11 @@ namespace MedicineCraftingbyKuon
 
         private static IEnumerable<GameItem> StoreItems(EmporiumEntry store)
         {
-            // Vanilla's general inventory walk omits the sold and hireling roots.
+            // The shop's general inventory walk omits these separately saved roots.
             return store.GetAllItems().Concat(GraphUtils.FindAllChildrenType<GameItem>(store.soldElement))
-                .Concat(GraphUtils.FindAllChildrenType<GameItem>(store.hirelingInv)).Where(item => item != null).Distinct();
+                .Concat(GraphUtils.FindAllChildrenType<GameItem>(store.hirelingInv))
+                .Concat(GraphUtils.FindAllChildrenType<GameItem>(store.cassettePlayerElement))
+                .Concat(GraphUtils.FindAllChildrenType<GameItem>(store.trashcanInvElement)).Where(item => item != null).Distinct();
         }
 
         internal static void ReprojectAllManagedItems()
@@ -40,9 +48,14 @@ namespace MedicineCraftingbyKuon
 
         internal static void ReprojectItem(GameItem item)
         {
+            if (unreadable.Contains(item)) return;
             bool readable = true;
             MigrateLegacyItem(item, ref readable);
-            if (!readable) return;
+            if (!readable)
+            {
+                unreadable.Add(item);
+                return;
+            }
             RefreshAppearance(item);
             if (item.identifier == MedicineCatalog.Black) SynaprestPurity.Bind(item);
             if (item.identifier == MedicineCatalog.Immunivax)
@@ -81,7 +94,7 @@ namespace MedicineCraftingbyKuon
             if (store == null || !ChemistryRegistry.CanProjectGrades) return;
             foreach (var item in StoreItems(store))
             {
-                if (!MedicineCatalog.TryGetItem(item.identifier, out var medicine)) continue;
+                if (unreadable.Contains(item) || !MedicineCatalog.TryGetItem(item.identifier, out var medicine)) continue;
                 try
                 {
                     var grade = savedPurity?[item.uniqueId].FirstOrDefault();
@@ -114,6 +127,7 @@ namespace MedicineCraftingbyKuon
         {
             foreach (var item in StoreItems(store))
             {
+                if (unreadable.Contains(item)) continue;
                 RefreshAppearance(item);
                 BrandCertification.RefreshLabel(item);
                 MachineWindowLanguage.Refresh(item);

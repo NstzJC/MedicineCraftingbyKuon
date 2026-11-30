@@ -28,11 +28,13 @@ immunivax_self_batch,Self-Crafted
 # Network Upgrades & Progression
 channel_chemist,Chemist
 channel_chemist_tier,Chemist {0}
-upgrade_chemist_2,Receive the Patent Medicine Guide and unlock Phagimycin & Oxymo. Chemist sells the Carmicheal Master Plate. Lost guides can be rebought from the Chemist or Dr. Jackson.
-upgrade_chemist_3,Unlocks Nightingale Salve and Immunivax in the guide. Buy the Medicine Certifier from Dr. Jackson and boost Quality with standard modules.
-upgrade_chemist_4,Unlocks Synaprest in the guide. Chemist sells the Pastel Master Plate plus {0} factory-original Synaprest Injectors per visit.
+upgrade_chemist_2,Receive the guide with pages for Phagimycin and Oxymo. The Chemist starts selling the Carmicheal master plate.
+upgrade_chemist_3,Adds Nightingale Salve and Immunivax to the guide.
+upgrade_chemist_4,Adds Synaprest to the guide. The Chemist brings the Pastel plate and {0} original Synaprest injectors per visit at {1}% of the usual price.
+chemist_visit_discount,Retired Chemist offer · {0}% of the usual price
 notify_guide_delivered,Patent Medicine & Certification Guide delivered to your back counter or inventory.
 mod_disabled_restart,Patent Medicine Crafting & Certification is disabled. Please restart the game.
+locked_marking_unavailable,Patented output is paused because its source cannot be recorded.
 locked_licensed_pill,Craft Unlicensed Phagimycin Pills first, then certify them in the Medicine Certifier.
 locked_need_save,Load a save with Patent Medicine Crafting & Certification enabled.
 locked_need_tier,Unlock Retired Chemist {0} first.
@@ -89,20 +91,13 @@ confront_dec_upper, I won't buy this batch.
 confront_dec_chem, I'll pay at most {0} unlicensed price.
 confront_dec_lower, I'll only pay unlicensed price.
 
-# Post-Sale Feedback
-sale_defect_wrong,brand stamp mismatches the patent holder
-sale_defect_wrong_iso,isotope signature mismatches the patent brand
-sale_defect_poor,only carries a stamped brand mark without valid certification
-sale_defect_flawed,corporate certification records are incomplete
-sale_feedback_line,{0} (x{1}): {2}.
-
 # Network Intrusion Chip
 chip_name,Network Intrusion Chip
 chip_desc,Hot darknet hardware of unknown origin. Capable of far riskier jobs, but staying alive means keeping it modest—like slotting it into a Medicine Certifier to inject genuine serials into pharma databases.
 chip_tip_night_label,Est. Nightly Crack: 
 chip_tip_night_val,+{0} pts{1}
 chip_tip_perf_label,Per +1% Performance: 
-chip_tip_perf_val,+{0} pts/night (floored)
+chip_tip_perf_val,+{0} points per night
 chip_tip_prog_label,Crack Progress: 
 chip_tip_charges_label,Stored Registrations: 
 chip_tip_charges_val,{0}
@@ -271,9 +266,9 @@ guide_p3_sec,Centrifuge, Finisher & Certifier
 guide_p3_cent_name,Centrifuge
 guide_p3_cent_use,Add battery & two bottles. Click underlined names to preview, then Start. Base {0} mL max, {1} kJ. Perf. raises cap, Qual. lowers min size, Eff. cuts power.
 guide_p3_fin_name,Chem Finisher
-guide_p3_fin_use,Insert dried mix and pick a learned recipe. Samples proportionally; adds 12% impurity (6%/3%/1%/0% with 1–4 upgrade modules).
+guide_p3_fin_use,"All five recipes work from day one. Pack a dose from the dried mix in its original proportions. Impurity starts at 12%, falling to 6%, 3%, 1% or 0% with 1–4 modules."
 guide_p3_cert_name,Medicine Certifier
-guide_p3_cert_use,Dr. Jackson sells Centrifuge, Certifier (Mid Contraband), and Monday Intrusion Chips. Reusable Plates are High Contraband. Self-crafted drugs stay Non-Factory.
+guide_p3_cert_use,Dr. Jackson sells both machines. Chips are guaranteed on Mondays and have a 10% chance on other days. The certifier is mid contraband and plates are high contraband. Stamping keeps the original source.
 guide_p3_extract,Performance needed for isotope extraction:\nCarmicheal +{0}%, Pastel +{1}%.
 
 guide_part_nightmare_extract,Nightmare Extract

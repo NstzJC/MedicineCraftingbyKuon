@@ -114,6 +114,10 @@ namespace MedicineCraftingbyKuon
         internal static void Split(GameItem source, GameItem part)
         {
             if (!Entry.Enabled || part == null || !IsManagedMedicine(source)) return;
+            if (ReferenceEquals(part.state, source.state)) part.state = CopyTags(part.state);
+            if (ReferenceEquals(part.modifiedState, source.modifiedState)) part.modifiedState = CopyTags(part.modifiedState);
+            var priorOverrides = part.modifiedState.dict.Where(pair => !IsBatchTag(pair.Key) &&
+                (!part.state.dict.TryGetValue(pair.Key, out var value) || !ReferenceEquals(value, pair.Value))).ToArray();
             CopyBatchTags(source.state, part.state);
             CopyBatchTags(source.modifiedState, part.modifiedState);
             foreach (var type in source.itemTypes)
@@ -141,6 +145,10 @@ namespace MedicineCraftingbyKuon
                 }
             }
             else part.ValidateShapeState();
+            // ValidateShapeState rebuilds the derived dictionary. Preserve earlier postfix
+            // values which exist only on the child and its independently mutable dose tags.
+            CopyBatchTags(source.modifiedState, part.modifiedState);
+            foreach (var pair in priorOverrides) part.modifiedState.dict[pair.Key] = pair.Value.Clone();
             if (Immunivax.IsCrafted(part)) Immunivax.BindCrafted(part);
         }
     }

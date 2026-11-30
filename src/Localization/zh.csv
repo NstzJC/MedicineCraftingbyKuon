@@ -28,11 +28,13 @@ immunivax_self_batch,自制批次
 # 人脉与进度
 channel_chemist,化学家
 channel_chemist_tier,化学家 {0}
-upgrade_chemist_2,获赠《专利药制作及认证指南》，解锁噬菌霉素片和奥克西莫配方。化学家出售卡迈克尔母版。指南丢失后可向化学家或博士补购。
-upgrade_chemist_3,指南新增南丁格尔软膏和免疫宁配方。药品认证机可向博士购买。可使用通用模组提高机器质量。
-upgrade_chemist_4,指南新增塞纳普斯配方。化学家开始出售帕斯泰尔母版，每次来访另售 {0} 支原厂塞纳普斯注射器。
+upgrade_chemist_2,获赠指南，添入噬菌霉素片和奥克西莫两页配方。化学家开始出售卡迈克尔母版。
+upgrade_chemist_3,指南添入南丁格尔软膏和免疫宁的配方。
+upgrade_chemist_4,指南添入塞纳普斯配方。化学家开始出售帕斯泰尔母版，每次来访另售 {0} 支原厂黑针，价格为正常报价的 {1}%。
+chemist_visit_discount,退休化学家来访价 · 正常报价的 {0}%
 notify_guide_delivered,《专利药制作及认证指南》已送达，请查看后柜或随身库存。
 mod_disabled_restart,专利药制作与认证已停用，请重启游戏。
+locked_marking_unavailable,无法记录成品来源，专利药成型暂不可用。
 locked_licensed_pill,请先制作无证噬菌霉素片，再用药品认证机办理认证。操作见《专利药制作及认证指南》。
 locked_need_save,载入存档并启用专利药制作与认证后可用。
 locked_need_tier,先升至退休化学家 {0}。
@@ -89,20 +91,13 @@ confront_dec_upper,这批药我不收。
 confront_dec_chem,我最多按{0}的无证价收。
 confront_dec_lower,我只出无证药的价。
 
-# 售后反馈
-sale_defect_wrong,厂标与专利企业不符
-sale_defect_wrong_iso,同位素与专利厂牌不符
-sale_defect_poor,包装仅有仿印厂标，缺乏有效认证
-sale_defect_flawed,企业认证记录不全
-sale_feedback_line,{0}（{1}件）{2}。
-
 # 网络入侵芯片
 chip_name,网络入侵芯片
 chip_desc,暗网里的紧俏货，来源不明。它本能做成更加惊天动地的事，但是为了你的小命着想，还是低调一些为妙，比如说……装进药品认证机里搞搞药厂的服务器，往他们的数据库里填点正版药品序列号？
 chip_tip_night_label,预计每晚破解进度：
 chip_tip_night_val,+{0} 点{1}
 chip_tip_perf_label,机器性能每 +1%：
-chip_tip_perf_val,每晚 +{0} 点（加成取整）
+chip_tip_perf_val,每晚 +{0} 点
 chip_tip_prog_label,当前破解进度：
 chip_tip_charges_label,已积攒可入侵次数：
 chip_tip_charges_val,{0} 次
@@ -271,9 +266,9 @@ guide_p3_sec,分离、成型与认证
 guide_p3_cent_name,离心机
 guide_p3_cent_use,装入电池和两个瓶子，默认选粒径最大的成分。点带下划线的名称预览分离量，再点「启动」。基础上限 {0} mL，耗电 {1} kJ。性能提高上限，质量可让更小的颗粒分离，效率降低耗电。
 guide_p3_fin_name,化学制剂成型机
-guide_p3_fin_use,放入蒸干的混液，选择已学会的配方。每剂按瓶内成分比例取样。机器会把剂量的 12% 换成杂质，装入 1 至 4 件升级模组后依次降至 6%、3%、1%、0%。
+guide_p3_fin_use,五种药从开局即可制作。将干料装入成型机，按整瓶比例取一剂。机器基础混入 12% 杂质，装 1 至 4 件升级模组后降至 6%、3%、1%、0%。
 guide_p3_cert_name,药品认证机
-guide_p3_cert_use,博士出售离心机和认证机，每周一还卖网络入侵芯片。认证机属中级违禁品。装好电池，用对应母版给药品认证。母版可重复使用，属高级违禁品。自制药通过认证后，来源仍为「非原厂」。
+guide_p3_cert_use,博士卖两台机器。芯片周一必供，其余日子有 10% 机会。认证机属中级违禁品，母版属高级违禁品。自制药盖章后仍是非原厂。
 guide_p3_extract,提取原厂同位素所需性能加成\n卡迈克尔 +{0}%，帕斯泰尔 +{1}%。
 
 guide_part_nightmare_extract,梦魇菇萃取物

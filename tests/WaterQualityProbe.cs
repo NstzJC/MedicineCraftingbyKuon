@@ -254,10 +254,13 @@ public static class WaterQualityChecks
         CheckFinisherNames(stockRecipes, renamed);
         var ownedRow = ChemFinisherRecipe.GetRecipeById("large_purple_injector");
         var lostLiquid = Liquid.LiquidDict["pe_salve"];
+        var colors = new[] { "pe_antibiotic", "pe_oxymo", "pe_salve", "pe_immunivax" }.Select(id => Liquid.LiquidDict[id].color).ToArray();
+        Check(colors.Distinct().Count() == colors.Length, "The four new solid ingredients have distinct fill colors");
+        lostLiquid.color = "123456";
         Liquid.LiquidDict.Remove("pe_salve");
         ChemFinisherRecipe.chemFinisherRecipes.Remove(ownedRow);
         loadAssets();
-        Check(ReferenceEquals(lostLiquid, Liquid.LiquidDict["pe_salve"]) &&
+        Check(ReferenceEquals(lostLiquid, Liquid.LiquidDict["pe_salve"]) && lostLiquid.color == "123456" &&
             Liquid.Liquids.Count(x => x.identifier == "pe_salve") == 1 &&
             ChemFinisherRecipe.chemFinisherRecipes.Count(x => x.identifier == "large_purple_injector") == 1 &&
             ChemFinisherRecipe.GetRecipeById("large_purple_injector").displayName == Translate("item_large_purple_injector_name"),
@@ -294,11 +297,12 @@ public static class WaterQualityChecks
         {
             CheckTrayExpansion(mod, headless);
             CheckRetiredClaims(harmony);
+            CheckProductionAtTierZero();
             CheckStockEvents(mod, tick);
             CheckMotionWakeup(mod, tick);
         }
         string nextLanguage = language == "ru" ? "en" : "ru";
-        SelectLanguage(nextLanguage);
+        MachineWindowProbe.Check(mod, package, SelectLanguage, language, nextLanguage);
         CheckFinisherNames(stockRecipes, renamed);
         Check(ReferenceEquals(ChemFinisherRecipe.GetRecipeById("caffeine_pill"), coffee) && coffee.requiredVolume == 4321 &&
             ChemFinisherRecipe.GetRecipeById(foreignRecipe.identifier) == foreignRecipe && foreignRecipe.displayName == "Custom label",
@@ -316,14 +320,52 @@ public static class WaterQualityChecks
         harmony.UnpatchAll(Owner);
         harmony.PatchAll(mod);
         entry.OnEnable();
-        WantedLocale = Locale;
-        ((Action<LoadedMod>)AccessTools.Field(typeof(ModHook), "OnModAssetsLoaded").GetValue(null))(package);
+        var recheck = new Harmony("test.locale.recheck");
+        int beforeRecheck = scheduled;
+        WantedLocale = language == "en" ? "unavailable-locale" : Locale;
+        if (language == "en")
+            recheck.Patch(AccessTools.Method(typeof(ModHelper), "Delay"), prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(CaptureDelay)));
+        var assets = (Action<LoadedMod>)AccessTools.Field(typeof(ModHook), "OnModAssetsLoaded").GetValue(null);
+        assets(package);
         difficulty.Invoke(null, new object[] { "normal" });
         ((Action)AccessTools.Field(typeof(ModHook), "OnGameLoadedLate").GetValue(null))();
+        if (language == "en")
+        {
+            var wait = AccessTools.Property(mod.GetType(ModId + ".StorePatches"), "WaitingForLocale");
+            assets(package);
+            Check((bool)wait.GetValue(null, null) && scheduled == beforeRecheck + 1 &&
+                (bool)AccessTools.Field(entry.GetType(), "sessionReady").GetValue(entry),
+                "Mismatched selected locale schedules one recheck after completing numeric session recovery");
+            pendingDelivery();
+            Check(!(bool)wait.GetValue(null, null) && Installed("OnLiquidChanged") && scheduled == beforeRecheck + 1,
+                "A persistent language override finalizes the selected locale once");
+            recheck.UnpatchAll(recheck.Id);
+        }
         Check(Installed("IsClientRefusingItem") && Installed("GetTooltipBasic") && Liquid.Liquids.Count(l => l.identifier == "pe_immunivax") == 1 &&
             ChemFinisherRecipe.chemFinisherRecipes.Count(r => r.identifier == "large_purple_injector") == 1,
             "A fresh enable restores a single registration after removing this owner's resources and hooks");
         entry.OnDisable();
+        if (language != "ru")
+        {
+            harmony.UnpatchAll(Owner);
+            harmony.PatchAll(mod);
+            entry.OnEnable();
+            WantedLocale = Locale;
+            unavailableTarget = language == "zh" ? "IntroduceImpurity" : "HandleDreamCapExtractDegradation";
+            changed.Patch(add, prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(SimulateChangedTarget)));
+            assets(package);
+            difficulty.Invoke(null, new object[] { "normal" });
+            ((Action)AccessTools.Field(typeof(ModHook), "OnGameLoadedLate").GetValue(null))();
+            if (language == "zh")
+                Check(!Installed("IntroduceImpurity") && Installed("CanOutput") && Installed("IsClientRefusingItem") &&
+                    ChemFinisherRecipe.GetRecipeById("large_purple_injector") == null && ChemFinisherRecipe.GetRecipeById("salve") != null,
+                    "Unavailable origin marking removes only patent recipe rows and retains ordinary production and trade");
+            else
+                Check(!Installed(unavailableTarget) && Installed("HandleMethylolHeatReaction") && Installed("HandleMicrobeHeat") &&
+                    Installed("IntroduceImpurity"), "One changed bottle reaction leaves all other production paths installed");
+            changed.UnpatchAll(changed.Id);
+            entry.OnDisable();
+        }
         return 0;
     }
 
@@ -386,6 +428,7 @@ public static class WaterQualityChecks
             Check(book.pages.Count == count + 3 && book.pages.Take(count).Select(p => p.name).SequenceEqual(titles.Take(count).Select(k => text[k])),
                 Locale + " guide unlocks the translated recipes at tier " + tier);
         }
+        Check(book.pages[2].slots["reaction"].Contains("2") && book.pages[4].slots["reaction"].Contains("2"), Locale + " recipe pages display the two non-conserving yields");
         foreach (var page in book.pages)
         {
             var elements = page.elements.Concat(book.chrome);
@@ -401,7 +444,7 @@ public static class WaterQualityChecks
         }
         Console.WriteLine("OK  " + Locale + " paper reader resolves all eight pages");
         string readout = (string)AccessTools.Method(mod.GetType(ModId + ".CertificateMachine"), "CapabilityText")
-            .Invoke(null, new object[] { 200, 240 });
+            .Invoke(null, new object[] { 100, 120 });
         Check(new[] { "drug_phagimycin_short", "drug_oxymo_short", "drug_immunivax_short", "drug_synaprest_short" }
             .All(k => readout.Contains(text[k])), Locale + " certifier lists all four patent medicines");
     }
@@ -440,6 +483,12 @@ public static class WaterQualityChecks
             Check(Dose() == 4000, "Invalid division step rejects entire configuration");
             Reload("{\"Drugs\":{\"Immunivax\":{\"DoseUL\":7000}},\"Certifier\":{\"IrradiationUL\":29,\"ExtractionUL\":31},\"Trade\":{\"AnalyzerPricePercent\":83},\"Reactions\":{\"Oxymo\":{\"FastTemperature\":57,\"FastPercent\":17},\"Phagimycin\":{\"CatalystPermille\":135}}}");
             Check(Dose() == 7000, "New sparse tuning overrides only selected values");
+            var ratingsType = mod.GetType(ModId + ".CertifierBatchAdapter");
+            int Gain() {
+                var ratings = AccessTools.Method(ratingsType, "Ratings").Invoke(null, new object[] { 50, 0, 0 });
+                return (int)AccessTools.Field(ratings.GetType(), "NightGain").GetValue(ratings);
+            }
+            Check(Gain() == 100, "Default +50% performance grants an entire registration overnight");
             var source = ModHelper.ParsePaperBook(File.ReadAllText("certification_guide.json"));
             var edition = (PaperBookData)AccessTools.Method(mod.GetType(ModId + ".PharmaGuide"), "Edition").Invoke(null, new object[] { source, 4 });
             var slots = edition.pages.SelectMany(p => p.slots).ToList();
@@ -449,6 +498,11 @@ public static class WaterQualityChecks
             Check(edition.pages[3].slots["forming"].Contains("7") && slots.Single(k => k.Key == "guide_p1_trade").Value.Contains("83%") &&
                 slots.Single(k => k.Key == "guide_p2_iso_cost").Value.Contains("29") && slots.Single(k => k.Key == "guide_p2_iso_use").Value.Contains("31"),
                 Locale + " renders configured dose, quote and machine yields in the handbook");
+            Reload("{\"Certifier\":{\"BaseNightGain\":40,\"NightGainPerPerformance\":2}}");
+            Check(Gain() == 140, "Changing the base and performance increment independently updates nightly work");
+            var tunedGuide = (PaperBookData)AccessTools.Method(mod.GetType(ModId + ".PharmaGuide"), "Edition").Invoke(null, new object[] { source, 4 });
+            var registration = tunedGuide.pages.SelectMany(p => p.slots).Single(k => k.Key == "guide_p2_reg_use");
+            Check(registration.Value.Contains("40") && registration.Value.Contains("2"), Locale + " handbook uses the same custom chip rates");
         }
         finally { Reload(original); }
     }
@@ -507,6 +561,88 @@ public static class WaterQualityChecks
         }
     }
 
+    private static GameItem finishedDose, gradedForAchievement;
+
+    private static bool BlankFinisherOutput(string __0, ref GameItem __result)
+    {
+        __result = NewItem(__0);
+        __result.EnableTag("CHEM_ITEM_TAG");
+        GeneralHelper.SetItemOwned(__result);
+        // Stock factory composition must be replaced by the mix taken from the bottle.
+        ChemicalHelper.SetChemContentUL(__result, "starch", 1000);
+        return false;
+    }
+
+    private static bool ReceiveFinishedDose(GameItem __1, ref int __result)
+    {
+        finishedDose = __1;
+        __result = 1;
+        return false;
+    }
+
+    private static bool RecordAchievementDose(GameItem __0)
+    {
+        gradedForAchievement = __0;
+        return false;
+    }
+
+    private static void CheckProductionAtTierZero()
+    {
+        var scene = new Harmony("test.finisher.scene");
+        var playerField = AccessTools.Field(typeof(PlayerStore), "instance");
+        var playerBefore = playerField.GetValue(null);
+        var tracker = AccessTools.Field(typeof(AchievementTracker), "<Instance>k__BackingField");
+        var trackerBefore = tracker.GetValue(null);
+        try
+        {
+            void Before(MethodBase method, string handler) =>
+                scene.Patch(method, prefix: new HarmonyMethod(typeof(WaterQualityChecks), handler));
+            Before(AccessTools.Method(typeof(DirectoryMaster), nameof(DirectoryMaster.Item), new[] { typeof(string), typeof(bool) }),
+                nameof(BlankFinisherOutput));
+            Before(AccessTools.Method(typeof(SpriteHelper), nameof(SpriteHelper.UpdateWaterContainerSprite)), nameof(SkipRendering));
+            Before(AccessTools.Method(typeof(GraphUtils), nameof(GraphUtils.TryAcceptAll)), nameof(ReceiveFinishedDose));
+            Before(AccessTools.Method(typeof(AchievementTracker), nameof(AchievementTracker.CheckLabPure)), nameof(RecordAchievementDose));
+            tracker.SetValue(null, StandIn<AchievementTracker>());
+            var player = StandIn<PlayerStore>();
+            player.networkUpgrade = new Dictionary<string, NetworkUpgrade>();
+            playerField.SetValue(null, player);
+            var callback = typeof(MachineChemFinisher).GetNestedTypes(AccessTools.all)
+                .SelectMany(t => t.GetMethods(BindingFlags.Instance | BindingFlags.DeclaredOnly | BindingFlags.NonPublic | BindingFlags.Public))
+                .Single(m => m.ReturnType == typeof(void) && m.GetParameters().Length == 0 &&
+                    PatchProcessor.GetOriginalInstructions(m).Any(i => i.Calls(AccessTools.Method(typeof(MachineChemFinisher), nameof(MachineChemFinisher.IntroduceImpurity)))));
+            var action = Activator.CreateInstance(callback.DeclaringType, true);
+            var machine = NewItem("chem_finisher");
+            var slot = StandIn<GameSlotInventory>();
+            AccessTools.Field(callback.DeclaringType, "machine").SetValue(action, machine);
+            AccessTools.Field(callback.DeclaringType, "containerSlot").SetValue(action, slot);
+            AccessTools.Field(callback.DeclaringType, "outputGrid").SetValue(action, StandIn<GameGridInventory>());
+            foreach (string id in new[] { "unlicensed_phagimycin_pill", "pink_injector", "salve", "large_purple_injector", "black_injector" })
+            {
+                var recipe = ChemFinisherRecipe.GetRecipeById(id);
+                var bottle = NewItem("test_dry_bottle");
+                bottle.EnableTag("LIQUID_CONTAINER_TAG");
+                bottle.ModifyTag("LIQUID_CONTAINER_CAPACITY", tag => tag.Enable().SetInt(50000));
+                ChemicalHelper.SetChemContentUL(bottle, recipe.activeIngredientId, recipe.requiredVolume);
+                AccessTools.Field(typeof(GameSlotInventory), "currentItem").SetValue(slot, bottle);
+                machine.ModifyTag("SELECTED_CHEM_ID_TAG", tag => tag.Enable().SetString(id));
+                finishedDose = gradedForAchievement = null;
+                callback.Invoke(action, null);
+                Check(finishedDose?.identifier == id && ReferenceEquals(finishedDose, gradedForAchievement) &&
+                    ChemicalHelper.GetTotalVolume(bottle) == 0 && ChemicalHelper.GetTotalVolume(finishedDose) == recipe.requiredVolume &&
+                    Math.Abs(ChemicalProductHelper.GetPurity(finishedDose) - 88) < 0.001 &&
+                    (id == "salve" || finishedDose.GetTagReadonly("PE_PHARMA_ORIGIN_V2").GetString() == "self"),
+                    "Tier zero native finisher packs one actual 88% dose and grades " + id);
+            }
+        }
+        finally
+        {
+            scene.UnpatchAll(scene.Id);
+            playerField.SetValue(null, playerBefore);
+            tracker.SetValue(null, trackerBefore);
+            finishedDose = gradedForAchievement = null;
+        }
+    }
+
     private static void CheckRetiredClaims(Harmony owner)
     {
         var targets = owner.GetPatchedMethods().ToArray();
@@ -516,6 +652,24 @@ public static class WaterQualityChecks
                 m.Name == nameof(ChemicalFeedbackHelper.GenerateReaction)) ||
             m.DeclaringType == typeof(StoreClientListSpec) && m.Name == nameof(StoreClientListSpec.CreateChemicalFeedbackClient)),
             "Native feedback, selection, and payments have no certification claim patches");
+        var playerField = AccessTools.Field(typeof(PlayerStore), "instance");
+        var previous = playerField.GetValue(null);
+        try
+        {
+            var player = StandIn<PlayerStore>();
+            player.networkUpgrade = new Dictionary<string, NetworkUpgrade>();
+            player.storeClientManager = new StoreClientManager();
+            const string key = ModId + ":certificate_refund_v2_707";
+            const string receipt = "{\"Sale\":{\"itemUniqueId\":707,\"soldPrice\":100},\"Units\":1,\"Reputation\":-4,\"Lines\":[\"historical\"]}";
+            player.modData = new Dictionary<string, string> { [key] = receipt };
+            playerField.SetValue(null, player);
+            AccessTools.Method(typeof(ModHook), "FireOnDifficultyApplied").Invoke(null, new object[] { "normal" });
+            foreach (string hook in new[] { "OnGameLoadedLate", "OnShutterOpenedLate", "OnWakingUpLate" })
+                ((Action)AccessTools.Field(typeof(ModHook), hook).GetValue(null))();
+            Check(player.modData[key] == receipt && player.storeClientManager.chemicalFeedbackStack.Count == 0 &&
+                player.storeClientManager.clientStack.Count == 0, "An outstanding legacy claim stays dormant through loading, opening and waking");
+        }
+        finally { playerField.SetValue(null, previous); }
     }
 
     private static int progressReads, scheduled, chipsPlaced;
@@ -558,6 +712,15 @@ public static class WaterQualityChecks
     {
         if (__0.identifier != "PE_network_registration_chip") throw new Exception("Unexpected doctor stock");
         chipsPlaced++;
+        __result = true;
+        return false;
+    }
+
+    private static readonly List<string> chemistShelf = new List<string>();
+    private static bool PlaceChemistOffer(string __0, ref bool __1, ref bool __result)
+    {
+        chemistShelf.Add(__0);
+        __1 = false;
         __result = true;
         return false;
     }
@@ -662,6 +825,47 @@ public static class WaterQualityChecks
                 previousCallback();
                 Check(progressReads == readsBefore && chipsPlaced == 1, "A fresh load invalidates retries even when the save slot repeats (" + slot + ")");
             }
+
+            var early = (Action<List<GameItem>>)AccessTools.Field(typeof(ModHook), "OnPlaceInventorInventoryItemEarly").GetValue(null);
+            player.saveSlotId = 2;
+            grid.SetShape(2, 2);
+            foreach (int weekday in new[] { 5, 6 })
+            {
+                day.dayCounter = weekday;
+                player.modData[key] = "{\"CentrifugeSale\":{\"Day\":" + weekday + ",\"Placed\":true},\"CertifierSale\":{\"Day\":" + weekday + ",\"Placed\":true}}";
+                int beforeChip = chipsPlaced;
+                early(new List<GameItem>());
+                int expected = beforeChip + (weekday == 5 ? 1 : 0);
+                Check(chipsPlaced == expected, "The weekday chip draw is resolved before ordinary doctor stock on day " + weekday);
+                late(new List<GameItem>());
+                arrive(AfterhourLocation.DR_JACKSON);
+                early(new List<GameItem>());
+                Check(chipsPlaced == expected, "Late placement and repeated visits preserve the weekday draw and receipt");
+            }
+
+            // Exercise the actual introduction callback and receipts. A recorder supplies shelf space.
+            Before(AccessTools.Method(mod.GetType(ModId + ".SupplyCounterAdapter"), "TryOfferItem"), "PlaceChemistOffer");
+            player.playerLocation = PlayerStore.PlayerLocation.IN_STORE;
+            player.storeState = PlayerStore.StoreState.OPEN;
+            player.modData[key] = "{\"CertificationGuideDelivered\":true}";
+            foreach (string upgradeId in new[] { "PE_RETIRED_CHEMIST_III", "PE_RETIRED_CHEMIST_IV" })
+            {
+                var upgrade = StandIn<NetworkUpgrade>();
+                upgrade.state = 2;
+                player.networkUpgrade[upgradeId] = upgrade;
+            }
+            var chemist = new StoreClient { identifier = "retired_chemist", mainDialogue = new Dialogue() };
+            var holder = StandIn<StoreClientInstance>();
+            AccessTools.Field(typeof(StoreClientInstance), "storeClient").SetValue(holder, chemist);
+            player.currentClientInstance = holder;
+            chemist.mainDialogue.endAction = () => chemistShelf.Add("vanilla");
+            AccessTools.Method(mod.GetType(ModId + ".Progress"), "ConfigureClient").Invoke(null, new object[] { chemist });
+            chemist.mainDialogue.endAction();
+            Check(chemistShelf.Take(3).SequenceEqual(new[] { "PE_pharma_certificate_2026_11_07", "PE_pastel_certificate_master", "vanilla" }) &&
+                chemistShelf.Count(id => id == "black_injector") == 5, "Both plates precede vanilla equipment; the completed visit supplies exactly five syringes");
+            int delivered = chemistShelf.Count;
+            opened();
+            Check(chemistShelf.Count == delivered, "A repeated shutter event reuses each chemist stock receipt");
         }
         finally
         {

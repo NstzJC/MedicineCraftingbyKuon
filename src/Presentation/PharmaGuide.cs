@@ -156,9 +156,6 @@ namespace MedicineCraftingbyKuon
             var c = balance.Certifier;
             var baseRatings = new CertifierRatings(balance, 0, 0, 0);
             var maximum = new CertifierRatings(balance, 0, 0, c.EfficiencyCap);
-            // Express the per-night performance bonus as the smallest whole-number ratio.
-            int divisor = 100, remainder = c.BaseNightGain;
-            while (remainder != 0) (divisor, remainder) = (remainder, divisor % remainder);
             foreach (var page in book.pages.Where(p => p.template != Template))
             foreach (var element in page.elements)
             {
@@ -172,7 +169,7 @@ namespace MedicineCraftingbyKuon
                     "guide_p1_trade" => Format(L.QuoteFraction(balance.Trade.PendingPricePercent), L.QuoteFraction(balance.Trade.AnalyzerPricePercent)),
                     "guide_p2_iso_use" => Format(c.ExtractionUL),
                     "guide_p2_iso_cost" => Format(c.ExtractionUL, c.IrradiationUL, c.EfficiencyStep, maximum.IrradiationUL, c.EfficiencyCap),
-                    "guide_p2_reg_use" => Format(baseRatings.NightPower, c.BaseNightGain, c.BaseNightGain / divisor, 100 / divisor),
+                    "guide_p2_reg_use" => Format(baseRatings.NightPower, c.BaseNightGain, c.NightGainPerPerformance, 1),
                     "guide_p2_buttons" => Format(baseRatings.BatchPower),
                     "guide_p3_cent_use" => Format((balance.Centrifuge.LimitUL / 1000m).ToString("g", L.NumberCulture), balance.Centrifuge.PowerKJ),
                     "guide_p3_extract" => Format(balance.ExtractionPerformance[MedicineCatalog.Carmicheal], balance.ExtractionPerformance[MedicineCatalog.Pastel]),

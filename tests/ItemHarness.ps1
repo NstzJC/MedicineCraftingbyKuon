@@ -35,6 +35,12 @@ public static class AddictionTreatmentProbe
 '@
 $bytes=[IO.MemoryStream]::new()
 try {
+    $warning=$module.GetType('Debug').Methods | Where-Object { $_.Name -eq 'LogWarning' -and $_.Parameters.Count -eq 1 }
+    $warning.Body=[Mono.Cecil.Cil.MethodBody]::new($warning)
+    $il=$warning.Body.GetILProcessor()
+    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
+    $il.Emit([Mono.Cecil.Cil.OpCodes]::Call,$module.ImportReference([Console].GetMethod('WriteLine',[type[]]@([object]))))
+    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
     # Record the handoff to the game's random treatment and notification service.
     # Eligibility, callback dispatch and stack consumption still run on the actual dose.
     $treat = $module.GetType('HealthData').Methods | Where-Object Name -eq 'RemoveOneRandomAddiction'
@@ -90,6 +96,23 @@ try {
     $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldfld,($element.Fields | Where-Object Name -eq 'destroyed'))
     $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
     if ($SaveRoundTrip) {
+        $roll=$module.GetType('RNG').Methods | Where-Object { $_.Name -eq 'Roll' -and $_.Parameters.Count -eq 1 -and $_.Parameters[0].ParameterType.FullName -eq 'System.Int32' }
+        $roll.Body=[Mono.Cecil.Cil.MethodBody]::new($roll)
+        $il=$roll.Body.GetILProcessor()
+        $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldc_I4_1)
+        $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
+        $loc=$module.GetType('LocHelper').Methods | Where-Object Name -eq 'RelocalizeIfMissing'
+        $loc.Body=[Mono.Cecil.Cil.MethodBody]::new($loc)
+        $il=$loc.Body.GetILProcessor()
+        $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
+        $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
+        $visuals = @($element.Methods | Where-Object Name -eq 'HandleInnateModSprite') +
+            @($module.GetType('GameGridInventory').Methods | Where-Object Name -eq 'Validate') +
+            @($module.GetType('AchievementTracker').Methods | Where-Object Name -eq 'Unlock')
+        foreach ($visual in $visuals) {
+            $visual.Body=[Mono.Cecil.Cil.MethodBody]::new($visual)
+            $visual.Body.GetILProcessor().Emit([Mono.Cecil.Cil.OpCodes]::Ret)
+        }
         # A decoded save restores the actual serialized shapes and sprite identifiers. Only
         # the scene-side object allocation and atlas graphics are replaced for the drill.
         $ctor=$element.Methods | Where-Object Name -eq '.ctor'

@@ -13,11 +13,9 @@ namespace MedicineCraftingbyKuon
         {
             int ReadPart(int i) => i < recipe.Reagents.Count ? Amount(bottle, recipe.Reagents[i].Part) : 0;
             int a = ReadPart(0), b = ReadPart(1), c = ReadPart(2), d = ReadPart(3);
-            bool unlocked = !tick || recipe.Drug != Drug.Synaprest ||
-                (a > 0 && b > 0 && c > 0 && d > 0 && ChemistUpgrades.IsRecipeUnlocked(MedicineCatalog.Black));
             return new ReactionInput(a, b, c, d,
                 tick ? Amount(bottle, recipe.ProductPart) : 0,
-                tick && recipe.Drug != Drug.Synaprest ? bottle.GetTagReadonly("CONTAINER_TEMP_TAG").GetDouble() : 0, unlocked);
+                tick && recipe.Drug != Drug.Synaprest ? bottle.GetTagReadonly("CONTAINER_TEMP_TAG").GetDouble() : 0);
         }
 
         private static void ApplyProgress(GameItem bottle, ReactionSpec recipe, ReactionStep step)

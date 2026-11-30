@@ -74,35 +74,22 @@ namespace MedicineCraftingbyKuon
         {
             return tier switch
             {
-                2 => L.T("upgrade_chemist_2", "获赠《专利药制作及认证指南》，解锁噬菌霉素片和奥克西莫配方。化学家出售卡迈克尔母版。指南丢失后可向化学家或博士补购。"),
+                2 => L.T("upgrade_chemist_2", "获赠《专利药制作及认证指南》，记载噬菌霉素片和奥克西莫配方。化学家出售卡迈克尔母版。指南丢失后可向化学家或博士补购。"),
                 3 => L.T("upgrade_chemist_3", "指南新增南丁格尔软膏和免疫宁配方。药品认证机可向博士购买。可使用通用模组提高机器质量。"),
-                _ => L.T("upgrade_chemist_4", "指南新增塞纳普斯配方。化学家开始出售帕斯泰尔母版，每次来访另售 {0} 支原厂塞纳普斯注射器。", SupplyRules.SynaprestPerVisit),
+                _ => L.T("upgrade_chemist_4", "指南新增塞纳普斯配方。化学家开始出售帕斯泰尔母版，每次来访另售 {0} 支原厂塞纳普斯注射器，售价为当次正常报价的 {1}%。", SupplyRules.SynaprestPerVisit, ChemistOfferPrice.Percent),
             };
         }
 
         internal static bool IsRecipeUnlocked(string id)
         {
-            if (id == MedicineCatalog.LicensedPill) return false;
-            var recipe = RecipeSpec.Find(id);
-            return recipe == null || Tier >= recipe.Tier;
+            return id != MedicineCatalog.LicensedPill && (RecipeSpec.Find(id) == null || Active);
         }
 
         internal static string LockedReason(string id)
         {
             if (id == MedicineCatalog.LicensedPill)
-            {
                 return L.T("locked_licensed_pill", "请先制作无证噬菌霉素片，再用药品认证机办理认证。操作见《专利药制作及认证指南》。");
-            }
-            if (IsRecipeUnlocked(id))
-            {
-                return null;
-            }
-            if (!Active)
-            {
-                return L.T("locked_need_save", "载入存档并启用专利药制作与认证后可用。");
-            }
-            var recipe = RecipeSpec.Find(id);
-            return L.T("locked_need_tier", "先升至退休化学家 {0}。", Roman[recipe.Tier]);
+            return IsRecipeUnlocked(id) ? null : L.T("locked_need_save", "载入存档并启用专利药制作与认证后可用。");
         }
 
     }

@@ -64,7 +64,7 @@ namespace MedicineCraftingbyKuon
             var t = root["Trade"];
             var trade = new TradeTuning(Number(t["PendingPricePercent"], 0, 100), Number(t["AnalyzerPricePercent"], 0, 100));
             var c = root["Certifier"];
-            var cert = new CertifierTuning(Number(c["BatchPowerKJ"], 1), Number(c["NightPowerKJ"], 1), Number(c["BaseNightGain"], 1),
+            var cert = new CertifierTuning(Number(c["BatchPowerKJ"], 1), Number(c["NightPowerKJ"], 1), Number(c["BaseNightGain"], 1), Number(c["NightGainPerPerformance"]),
                 Number(c["ExtractionUL"], 1), Number(c["IrradiationUL"], 1), Number(c["EfficiencyStep"], 1), Number(c["EfficiencyCap"]));
             if (cert.ExtractionUL < cert.IrradiationUL || cert.IrradiationUL <= cert.EfficiencyCap / cert.EfficiencyStep ||
                 (cert.ExtractionUL == cert.IrradiationUL && cert.EfficiencyCap < cert.EfficiencyStep))
@@ -77,7 +77,7 @@ namespace MedicineCraftingbyKuon
             var gates = MedicineCatalog.Issuers.ToDictionary(i => i.Id, i => Number(root["ExtractionPerformance"][i.Id]));
             var drugs = new Dictionary<Drug, DrugTuning>();
             var reactions = new Dictionary<Drug, ReactionTuning>();
-            foreach (var item in MedicineCatalog.Guide)
+            foreach (var item in MedicineCatalog.Recipes)
             {
                 var d = root["Drugs"][item.Drug.ToString()];
                 drugs.Add(item.Drug, new DrugTuning(Number(d["DoseUL"], 100, 50000), Number(d["Value"] ?? 0, item.Drug == Drug.Immunivax ? 1 : 0),

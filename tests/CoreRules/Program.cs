@@ -82,8 +82,13 @@ internal static class Program
         var plate = MedicineCatalog.PastelPlate;
         Check(SupplyRules.Remaining(new[] { plate, black, black, black }, new[] { black, "old_receipt", black })
             .SequenceEqual(new[] { plate, black }), "Receipts remove each supplied unit once and tolerate retired item IDs");
-        Check(SupplyRules.OfferMondayChip(8, 1) && !SupplyRules.OfferMondayChip(8, 8) && !SupplyRules.OfferMondayChip(9, 8),
-            "Monday chip follows the day and placement receipt");
+        Check(SupplyRules.OfferChip(8, 1, 2) && !SupplyRules.OfferChip(8, 8, 2), "Monday chip and same-day receipt");
+        var weekdays = Enumerable.Range(1, 700).Where(day => day % 7 != 1).ToArray();
+        var offered = weekdays.Where(day => SupplyRules.OfferChip(day, -1, 2)).ToArray();
+        Check(offered.Length > 35 && offered.Length < 90 && offered.All(day => SupplyRules.OfferChip(day, -1, 2) &&
+            !SupplyRules.OfferChip(day, day, 2)), "Weekday chip draw uses a repeatable ten-percent roll");
+        Check(weekdays.Any(day => SupplyRules.OfferChip(day, -1, 2) != SupplyRules.OfferChip(day, -1, 3)),
+            "The daily decision is independent across save slots");
         Check(!SupplyRules.PlateUnlocked(plate, 3) && SupplyRules.PlateUnlocked(plate, 4) &&
             SupplyRules.PlateUnlocked(MedicineCatalog.CarmichealPlate, 2), "Both plates follow their chemist tiers");
     }
@@ -102,23 +107,23 @@ internal static class Program
             CentrifugeRatings.CompareComponents(8, 99, "b", 8, 5, "a") < 0 &&
             CentrifugeRatings.CompareComponents(8, 1, "a", 8, 1, "b") < 0, "Default separation orders by size, amount, then stable liquid ID");
         var gates = new Dictionary<Drug, DrugTuning>();
-        foreach (var pair in new[] { (Drug.Phagimycin, 0), (Drug.Oxymo, 50), (Drug.Immunivax, 100), (Drug.Synaprest, 200) })
+        foreach (var pair in new[] { (Drug.Phagimycin, 0), (Drug.Oxymo, 25), (Drug.Immunivax, 50), (Drug.Synaprest, 100) })
             gates[pair.Item1] = new DrugTuning(0, 0, pair.Item2, 0);
-        var balance = new BalanceTuning(default, trade, new CertifierTuning(12, 10, 50, 20, 20, 10, 150),
-            new CentrifugeTuning(20000, 200, 200, 2, 12), null, gates, null,
-            new Dictionary<string, int> { ["carmicheal"] = 100, ["pastel"] = 240 });
-        foreach (int bonus in new[] { -101, -1, 0, 9, 10, 49, 50, 99, 100, 149, 150, 199, 200, 239, 240 })
+        var balance = new BalanceTuning(default, trade, new CertifierTuning(12, 10, 50, 1, 20, 20, 5, 75),
+            new CentrifugeTuning(20000, 200, 180, 1, 12), null, gates, null,
+            new Dictionary<string, int> { ["carmicheal"] = 50, ["pastel"] = 120 });
+        foreach (int bonus in new[] { -101, -1, 0, 4, 5, 6, 24, 25, 26, 49, 50, 51, 74, 75, 76, 99, 100, 101, 119, 120, 121 })
         {
             var r = new CertifierRatings(balance, bonus, bonus, bonus);
-            Check(r.NightGain == Math.Max(0, 50 + 50 * bonus / 100) && r.NightPower == Math.Max(1, 10 - 10 * bonus / 100) &&
+            Check(r.NightGain == Math.Max(0, 50 + bonus) && r.NightPower == Math.Max(1, 10 - 10 * bonus / 100) &&
                 r.BatchPower == Math.Max(1, 12 - 12 * bonus / 100), "Power and night " + bonus);
-            int discount = Math.Clamp(bonus, 0, 150) / 10;
+            int discount = Math.Clamp(bonus, 0, 75) / 5;
             Check(r.IrradiationUL == 20 - discount && r.ExtractionUL == 20 && r.SmartExtractionUL == discount, "Irradiation " + bonus);
-            Check(MedicineCatalog.Certified.Count(r.CanCertify) == new[] {0, 50, 100, 200}.Count(n => bonus >= n), "Quality tiers " + bonus);
-            Check(MedicineCatalog.Issuers.Count(r.CanExtract) == new[] {100, 240}.Count(n => bonus >= n), "Extraction tiers " + bonus);
+            Check(MedicineCatalog.Certified.Count(r.CanCertify) == new[] {0, 25, 50, 100}.Count(n => bonus >= n), "Quality tiers " + bonus);
+            Check(MedicineCatalog.Issuers.Count(r.CanExtract) == new[] {50, 120}.Count(n => bonus >= n), "Extraction tiers " + bonus);
         }
         var spin = new CentrifugeRatings(balance.Centrifuge, -101, -3, -10);
-        Check(spin.Limit == 0 && spin.Threshold == 201 && spin.Cost == 13 && spin.QualityNeeded(200) == 2, "Negative and truncated centrifuge ratings");
+        Check(spin.Limit == 0 && spin.Threshold == 183 && spin.Cost == 13 && spin.QualityNeeded(180) == 3, "Negative and truncated centrifuge ratings");
     }
 
     private static void Chemistry()
@@ -147,7 +152,9 @@ internal static class Program
             Check(ReactionRules.LiquidChanged(recipe, input, first.Progress).UpdateProgress, kind + " refill");
         }
         var black = ReactionRules.For(Drug.Synaprest);
-        Check(ReactionRules.Step(black, default, new ReactionInput(20, 20, 20, 20, int.MaxValue - 15, 0), default).Units == 3 &&
-            ReactionRules.Step(black, default, new ReactionInput(20, 20, 20, 20, 0, 0, false), default).Units == 0, "Locked and capacity-limited Synaprest");
+        Check(ReactionRules.Step(black, default, new ReactionInput(20, 20, 20, 20, int.MaxValue - 15, 0), default).Units == 7 &&
+            ReactionRules.Step(black, default, new ReactionInput(20, 20, 20, 20, 0, 0), default).Units == 20, "Synaprest is limited by material and remaining output capacity");
+        Check(ReactionRules.For(Drug.Salve).Yield == 2 && black.Yield == 2 && ReactionRules.For(Drug.Immunivax).Yield == 4,
+            "Salve and Synaprest retain two units per set and Immunivax retains four");
     }
 }

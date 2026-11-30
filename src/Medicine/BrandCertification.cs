@@ -260,7 +260,6 @@ namespace MedicineCraftingbyKuon
             long value = item.unitValue;
             return () => {
                 item.state = state;
-                item.modifiedState = modified;
                 item.itemTypes = types;
                 item.itemFeatures.Clear();
                 item.itemFeatures.AddRange(features);
@@ -279,6 +278,7 @@ namespace MedicineCraftingbyKuon
                     certificate.isDisabled = disabled;
                 }
                 item.ValidateShapeState();
+                item.modifiedState = modified;
             };
         }
     }

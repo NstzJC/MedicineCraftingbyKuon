@@ -89,6 +89,7 @@ namespace MedicineCraftingbyKuon
                 item.Destroy();
                 return false;
             }
+            if (id == MedicineCatalog.Black) ChemistOfferPrice.Mark(item);
             bool placed = PlayerStore.Instance.TryAddDirectSellingItemToTable(item);
             if (!placed && item.parentInventory == null) item.Destroy();
             return placed;

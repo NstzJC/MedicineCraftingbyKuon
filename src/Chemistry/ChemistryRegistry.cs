@@ -24,6 +24,13 @@ namespace MedicineCraftingbyKuon
             EnsureLiquid(recipe.Ingredient);
         }
 
+        internal static void PrepareDoseIngredients()
+        {
+            // A saved mixture can contain more than one mod ingredient. Register all
+            // numeric part keys before vanilla adds volumes to reconstruct its purity.
+            foreach (var spec in RecipeSpec.All) PrepareDoseIngredient(spec);
+        }
+
         internal static void EnsureChemistrySynced()
         {
             var registry = ChemFinisherRecipe.chemFinisherRecipes;
@@ -151,7 +158,10 @@ namespace MedicineCraftingbyKuon
                     filterMinimumPurity = 0.0,
                     filterDurabilityUsage = 2,
                     filterVolumeRemoved = 1000,
-                    color = id == Liquids.Oxymo ? "9f526d" : "a1ac8b"
+                    color = id switch {
+                        Liquids.Oxymo => "9f526d", Liquids.Salve => "c69052",
+                        Liquids.Immunivax => "9b7bc1", _ => "a1ac8b"
+                    }
                 };
                 ownedLiquids.Add(liquid);
             }

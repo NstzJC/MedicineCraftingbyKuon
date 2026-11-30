@@ -34,7 +34,7 @@ dotnet build ./src/MedicineCraftingbyKuon.csproj -c Release
 
 ## 3. 运行回归测试
 
-用 PowerShell 7 分别运行以下三组测试。第一组检查启动、配方解锁、贴图，以及中英俄三份语言表的键、占位符和富文本标签。第二组模拟物品、机器、认证与交易，包括倒液后的制药批次。第三组在游戏自带的 Unity Mono 中分别冷启动中文、英文和俄文环境，通过原版加载器读取包内语言表，验证各等级指南、认证机读数和买家质疑文本，并检查品质标签、标签打印机和原版买家对纯水的验货结果。三组默认读取上一步的本地安装包。
+用 PowerShell 7 分别运行以下三组测试。第一组检查启动、开局配方、贴图，以及中英俄三份语言表的键、占位符和富文本标签。第二组模拟物品、机器、认证与实物交易，包括倒液后的制药批次。第三组在游戏自带的 Unity Mono 中分别冷启动中文、英文和俄文环境，通过原版加载器读取包内语言表，验证各等级指南、认证机读数和买家质疑文本，并检查品质标签、标签打印机和原版买家对纯水的验货结果。三组默认读取上一步的本地安装包。
 
 ```powershell
 pwsh -NoProfile -File ./tests/StartupAndSprites.ps1
@@ -75,15 +75,32 @@ dotnet run --project ./tests/CoreRules/CoreRules.csproj -c Release
 | 药品身份、凭证、拆堆与用药 | [MedicineCatalog](src/Core/MedicineCatalog.cs) 定义身份和存档键。[MedicineItemAdapter](src/Medicine/MedicineItemAdapter.cs) 读取实物凭证，[BrandCertification](src/Medicine/BrandCertification.cs) 盖章、揭标并同步词条。[Medicine](src/Medicine/) 同时收纳堆叠、实物成分与自用入口。 |
 | 瓶内反应和成型 | [ReactionRules](src/Core/ReactionRules.cs) 计算反应步进，[BottleReaction](src/Chemistry/BottleReaction.cs) 读写液量与批次 Tag。[ChemistryRegistry](src/Chemistry/ChemistryRegistry.cs) 对齐原版液体与配方表。成型机接点在 [FinisherHooks](src/Chemistry/FinisherHooks.cs)。 |
 | 离心机、认证机、芯片 | [MachineRatings](src/Core/MachineRatings.cs) 计算能力、耗材和进度。两台机器的窗口分别调用 [CentrifugeAdapter](src/Machines/CentrifugeAdapter.cs) 和 [CertifierBatchAdapter](src/Machines/CertifierBatchAdapter.cs) 读取槽位、预览并执行。点击时重新读取实物，扣电失败在操作处回滚。 |
-| 顾客验货、报价与对话 | [TradeRules](src/Core/TradeRules.cs) 决定收购路径、识破与折价。[TradeAdapter](src/Trade/TradeAdapter.cs) 管理参考样品，并调用原版检查实际药品的纯度与顾客偏好。柜台揭标后按新的实物状态重新求值。 |
-| 售出药品反馈与索赔 | [AfterSaleAdapter](src/AfterSales/AfterSaleAdapter.cs) 读取成交时的缺陷和实付金额。[CertificationClaims](src/AfterSales/CertificationClaims.cs) 通过已有回执重建来访、防止重复扣款。[FeedbackHooks](src/AfterSales/FeedbackHooks.cs) 连接原版抽选、反馈与退款决策。 |
+| 顾客验货、报价与对话 | [TradeRules](src/Core/TradeRules.cs) 提供未认证拒收、识破与折价规则。[PurchaseHooks](src/Trade/PurchaseHooks.cs) 对真实实物调用买家偏好，[CounterHooks](src/Trade/CounterHooks.cs) 在揭标后触发重新报价。 |
+| 旧档迁移 | [LegacySaves](src/Compatibility/LegacySaves/) 保存退役货号和字段转换。[SessionItems](src/Runtime/SessionItems.cs) 负责每次载入所需的实物恢复与本地化。 |
 | 化学家、博士和走私贩供货 | [SupplyRules](src/Core/SupplyRules.cs) 处理每日供货资格和未交付数量。[Supply](src/Supply/) 分管人脉、来访和各个供货方。[SupplyCounterAdapter](src/Supply/SupplyCounterAdapter.cs) 处理真实柜台和空位，[SupplySave](src/Supply/SupplySave.cs) 读写回执。 |
 | 手册、悬停、动画和高亮 | [Presentation](src/Presentation/) 包含指南、药品标题、机器读数、动画和高亮。机器自己的按钮及其状态文案和窗口放在 [Machines](src/Machines/) 中。 |
 
-原版更新时，先在对应功能的适配器核对游戏方法提供的数据和时机。认证售后的成交标记、抽选、反馈与退款五个接点按一组安装。若原版退款方法的结构改变，该组会撤销已挂接点，已有索赔回执保留，其他已安装的玩法继续运行。会话进入库存阶段时会重试缺失的组。走私贩货池使用自己的安装组。
+原版更新时，在相应玩法的适配器和补丁组核对目标与调用时机。`WaterQuality.ps1` 在游戏 Mono 中单独模拟堆叠、分类名与悬停失配，并验证存档恢复、其他功能、重试和语言切换。成型来源挂接失败时暂停专利药生产。此时普通药和已存在的物品仍可用。
 
-`WaterQuality.ps1` 在游戏自带的 Mono 中模拟退款接点失配与恢复，也会让一笔错厂标免疫宁交易经过成交记录、索赔来访和读档重建，验证旧决定与重建后的对话共用同一份防重回执。
+### 旧档迁移与退役演练
+
+现行版本通过两个可擦除的 C# partial 方法接入迁移模块。
+
+1. [ItemFactories.Register](src/Runtime/ItemFactories.cs) 在物品目录初始化时注册旧货号的读取工厂。
+2. [SessionItems.ReprojectItem](src/Runtime/SessionItems.cs) 在游戏回填物品后，先执行旧字段转换，再恢复药品、机器与供货。正常库存遍历覆盖售出区、雇员库存及嵌套物品。
+
+旧格式定义放在 `src/Compatibility/LegacySaves/`；删除该目录后，两处无实现的 partial 调用由编译器擦除。旧数据样例及专属断言在该目录的 `fixtures/`，常规游戏回归仅在待测包包含该读档器时运行它们。Revision 18 配置读取与公开货号查询分别在同级的 `LegacyConfig/`、`PublicRecipeIds.cs`。新版启动时也需要的原版库存初始化、纯度标签恢复和机器面板顺序属于长期接口。
+
+发布前先在临时工程移去旧档模块，构建第二个测试包。用带迁移器的候选包读取真实旧档副本并重存，再用退役包重新读取；现行新档和首次启用的原版库存也走同一套检查。确认柜台、雇员、售出与嵌套库存、机器选中配方、第三方字段和售出引用。两个包分别检查旧配置和第三方母版。真正结束支持时，把最后一个过渡版本的源码标签和原样安装包提供给仍有未打开旧槽的玩家。
+
+运行下面的命令并传入一份保留原状的旧版槽位文件。脚本在临时目录复制存档、构建移去迁移器的工程，并核对源存档哈希。每种包使用单独的测试进程。
+
+```powershell
+$legacySlot = Read-Host '旧版 save_1.es3 的完整路径'
+$candidate = (Resolve-Path ./src/bin/Release/MedicineCraftingbyKuon-Workshop/content).Path
+pwsh -NoProfile -File ./tests/LegacySaveRetirement.ps1 -GameRoot $env:PROBABLY_STOLEN_DIR -LegacySave $legacySlot -ModFolder $candidate
+```
 
 ### 调平衡数值
 
-`src/Balance.json` 是出厂数值，也是安装包中可编辑的配置。药品按药品族命名，两种药片共用一组数值；药品身份、母版、液体和存档键由 `src/Core/MedicineCatalog.cs` 定义。温度单位为摄氏度，体积单位为 µL，功耗单位为 kJ。省略的数值继承出厂值，配置损坏或参数互相冲突时整份回退。Revision 18 配置按旧字段读入，更早版本会提示使用当前默认值。加载配置不会写回文件或改写存档。
+`src/Balance.json` 是出厂数值，也是安装包中可编辑的配置。药品按药品族命名，两种药片共用一组数值；药品身份、母版、液体和存档键由 `src/Core/MedicineCatalog.cs` 定义。反应产量在 `Core/ReactionRules.cs` 显式定义。芯片基础进度及每点性能增量分别由 `Certifier.BaseNightGain`、`Certifier.NightGainPerPerformance` 调整。温度单位为摄氏度，体积单位为 µL，功耗单位为 kJ。省略的数值继承出厂值，配置损坏或参数互相冲突时整份回退。Revision 18 配置按旧字段读入，更早版本会提示使用当前默认值。加载配置不会写回文件或改写存档。
