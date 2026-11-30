@@ -91,6 +91,17 @@ internal static class Program
 
     private static void MachineLimits()
     {
+        Check(CertifierBatchRules.Materials(0, 2, 60, 0, 1, 0) == CertifierIssue.Quality &&
+            CertifierBatchRules.Materials(2, 0, 60, 59, 1, 0) == CertifierIssue.Isotope &&
+            CertifierBatchRules.Materials(2, 0, 60, 60, 1, 0) == CertifierIssue.Chip &&
+            CertifierBatchRules.Materials(2, 0, 60, 60, 1, 1) == CertifierIssue.None,
+            "Certification reports the first missing resource and allows exact payment");
+        Check(ChipProgress.Advance(3000000000L, 97, 204) == (3000000003L, 1), "Stacked nightly charge retains long values and leftover points");
+        Check(CertifierTray.TraySections(3) == 1 && CertifierTray.TraySections(4) == 2 && CertifierTray.TraySections(8) == 3,
+            "Installed tray sections determine the number of network charges");
+        Check(CentrifugeRatings.CompareComponents(8, 1, "a", 7, 500, "b") < 0 &&
+            CentrifugeRatings.CompareComponents(8, 99, "b", 8, 5, "a") < 0 &&
+            CentrifugeRatings.CompareComponents(8, 1, "a", 8, 1, "b") < 0, "Default separation orders by size, amount, then stable liquid ID");
         var gates = new Dictionary<Drug, DrugTuning>();
         foreach (var pair in new[] { (Drug.Phagimycin, 0), (Drug.Oxymo, 50), (Drug.Immunivax, 100), (Drug.Synaprest, 200) })
             gates[pair.Item1] = new DrugTuning(0, 0, pair.Item2, 0);

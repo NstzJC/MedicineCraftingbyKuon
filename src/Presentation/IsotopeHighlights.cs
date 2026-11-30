@@ -98,8 +98,8 @@ namespace MedicineCraftingbyKuon
             matches[node] = HighlightKind.None;
             if (node is GameItem item)
             {
-                if (CertificateMachine.CanHighlight(item, performance)) hit |= HighlightKind.Donor;
-                if (CertificateMachine.NeedsCertificationHighlight(item)) hit |= HighlightKind.NeedsCert;
+                if (CertifierBatchAdapter.CanHighlight(item, performance)) hit |= HighlightKind.Donor;
+                if (CertifierBatchAdapter.NeedsCertificationHighlight(item)) hit |= HighlightKind.NeedsCert;
                 var inner = Scan(item.contentWindow);
                 if ((inner & (HighlightKind.Donor | HighlightKind.HasDonor)) != 0) hit |= HighlightKind.HasDonor;
                 if ((inner & (HighlightKind.NeedsCert | HighlightKind.HasNeedsCert)) != 0) hit |= HighlightKind.HasNeedsCert;
@@ -184,8 +184,8 @@ namespace MedicineCraftingbyKuon
         {
             if (focused == null || view == null) return;
             var hit = HighlightKind.None;
-            if (CertificateMachine.CanHighlight(view, performance)) hit |= HighlightKind.Donor;
-            if (CertificateMachine.NeedsCertificationHighlight(view)) hit |= HighlightKind.NeedsCert;
+            if (CertifierBatchAdapter.CanHighlight(view, performance)) hit |= HighlightKind.Donor;
+            if (CertifierBatchAdapter.NeedsCertificationHighlight(view)) hit |= HighlightKind.NeedsCert;
             if (matches.TryGetValue(view, out var prior))
                 hit |= prior & (HighlightKind.HasDonor | HighlightKind.HasNeedsCert);
             matches[view] = hit;
@@ -231,8 +231,8 @@ namespace MedicineCraftingbyKuon
         {
             if (view.parentInventory == null || view.IsDestroyed()) return;
             if (focused != null && ReferenceEquals(view, focused.Machine)) { Remove(view); return; }
-            bool donor = CertificateMachine.CanHighlight(view, performance);
-            bool incomplete = CertificateMachine.NeedsCertificationHighlight(view);
+            bool donor = CertifierBatchAdapter.CanHighlight(view, performance);
+            bool incomplete = CertifierBatchAdapter.NeedsCertificationHighlight(view);
             var effective = (donor ? HighlightKind.Donor : HighlightKind.None) |
                 (incomplete ? HighlightKind.NeedsCert : HighlightKind.None) |
                 (view.contentWindow != null ? (kind & (HighlightKind.HasDonor | HighlightKind.HasNeedsCert)) : HighlightKind.None);

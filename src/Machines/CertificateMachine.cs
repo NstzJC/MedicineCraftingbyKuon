@@ -3,92 +3,17 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using TMPro;
+using static MedicineCraftingbyKuon.CertifierBatchAdapter;
+using static MedicineCraftingbyKuon.CertifierTray;
 using Palette = RenderHandler.ColorPalette;
 
 namespace MedicineCraftingbyKuon
 {
-    internal static class CertificationSupplies
-    {
-        internal const string ChipId = MedicineCatalog.Chip;
-        internal static string ChipName => L.T("chip_name", "网络入侵芯片");
-        internal const int ChipCells = 2;
-        internal const string Charges = SaveKeys.Charges;
-        internal const string Progress = SaveKeys.ChipProgress;
-        private const int ProgressPerCharge = 100;
-        internal static long Count(GameItem chip) =>
-            chip != null && chip.state.dict.TryGetValue(Charges, out var count) ? count.GetLong() : 0;
-        internal static void SetCount(GameItem chip, long value)
-        {
-            chip.ModifyTag(Charges, t => t.Enable().SetLong(value));
-        }
-
-        internal static void AddChipTooltip(RichTextBuilder builder, GameItem chip)
-        {
-            int gain = CertificateMachine.ForecastChipNight(chip, out string note);
-            int progress = chip.GetTagReadonly(Progress).GetInt();
-            builder.Add(L.T("chip_tip_night_label", "预计每晚破解进度："), Palette.LightCyan)
-                .AddLine(L.T("chip_tip_night_val", "+{0} 点{1}", gain, note), color: gain > 0 ? Palette.LightGreen : Palette.LightOrange);
-            builder.Add(L.T("chip_tip_perf_label", "机器性能每 +1%："), Palette.LightCyan)
-                .AddLine(L.T("chip_tip_perf_val", "每晚 +{0} 点（加成取整）", (CertificateMachine.BaseNightGain / 100m).ToString("0.##", L.NumberCulture)), color: Palette.LightTurquoise);
-            builder.Add(L.T("chip_tip_prog_label", "当前破解进度："), Palette.LightCyan).Add($"{progress}/{ProgressPerCharge}  ", Palette.VeryLightGreen)
-                .AddProgressBar((float)progress / ProgressPerCharge, 10, Palette.LightGreen, end: "\n");
-            builder.Add(L.T("chip_tip_charges_label", "已积攒可入侵次数："), Palette.LightCyan)
-                .AddLine(L.T("chip_tip_charges_val", "{0} 次", Count(chip)), color: Palette.LightYellow);
-        }
-
-        internal static void SetContraband(GameItem item, int level)
-        {
-            if (!SaveManager.IsDecoding) ContrabandHelper.InitContrabandItem(item, level);
-        }
-
-        internal static bool TryCharge(GameItem chip, GameItem cell, int cost, int gain)
-        {
-            if (chip?.identifier != ChipId || gain <= 0 || cell == null || !PowerHelper.CanDrawPowerSource(cell, cost)) return false;
-            long progress = (long)chip.GetTagReadonly(Progress).GetInt() + gain;
-            long earned = checked(Count(chip) + progress / ProgressPerCharge);
-            if (!PowerHelper.DrawPowerSource(cell, cost)) return false;
-            SetCount(chip, earned);
-            chip.ModifyTag(Progress, t => t.Enable().SetInt((int)(progress % ProgressPerCharge)));
-            return true;
-        }
-
-        internal static GameItem CreateChip()
-        {
-            var chip = ItemDirectory.CreateEmptyItem(ChipId);
-            chip.SetShape(new GridShapeBuilder().SetDataFill(ChipCells, ChipCells));
-            chip.getItemSpriteModifierForItemFunc = ChipReadout.Layers;
-            if (!SaveManager.IsDecoding) ChipAppearance(chip);
-            chip.unitValue = Settings.Current.Prices.ChipPrice;
-            chip.SetGameItemType(TypeHelper.TOOL);
-            chip.mayStackItemFunc = (_, __) => false;
-            SetContraband(chip, 3);
-            ModHelper.SetSource(chip, Entry.Id, Entry.DisplayName);
-            return chip;
-        }
-
-        internal static void ChipAppearance(GameItem chip)
-        {
-            chip.name = ChipName;
-            chip.customText = string.Empty;
-            chip.getItemSpriteModifierForItemFunc = ChipReadout.Layers;
-            chip.shortDescription = L.T("chip_desc", "暗网里的紧俏货，来源不明。它本能做成更加惊天动地的事，但是为了你的小命着想，还是低调一些为妙，比如说……装进药品认证机里搞搞药厂的服务器，往他们的数据库里填点正版药品序列号？");
-            chip.useSpriteFromMod = true;
-            chip.SetSprite(Entry.Id, "pe_network_chip");
-        }
-
-    }
-
     internal sealed class CertificateMachine
     {
         internal const string ItemId = MedicineCatalog.Certifier;
         internal const string SpriteKey = "pe_labeler_2026_11_08";
-        private const string SmartExtractionTag = SaveKeys.SmartExtraction;
         private const string TrayIngotsTag = SaveKeys.TrayIngots;
-        private const int IngotsPerExpansion = 4, MaxIngots = 8;
-        private const int TrayRows = 6, ColumnsPerSection = 4;
-        private static int TrayIngots(GameItem item) =>
-            Math.Min(MaxIngots, Math.Max(0, item.GetTagReadonly(TrayIngotsTag).GetInt()));
-        private static int TraySections(int ingots) => 1 + ingots / IngotsPerExpansion;
         private static string ModeName(int mode) => mode switch
         {
             0 => L.T("cert_btn_0", "仅图案认证"),
@@ -109,10 +34,8 @@ namespace MedicineCraftingbyKuon
         private readonly MachineryRadioButton smartExtraction;
         private readonly GameItem machine;
         private bool busy;
-        private int Stat(string tag) => machine.GetTagReadonly(tag).GetInt();
+        private CertifierBatchAdapter Operations => new CertifierBatchAdapter(machine, plate, drugs, chip, battery);
         internal static int BaseNightGain => Settings.Current.Certifier.BaseNightGain;
-        private static CertifierRatings Ratings(int performance = 0, int quality = 0, int efficiency = 0) =>
-            new CertifierRatings(Settings.Current, performance, quality, efficiency);
         internal static int BatchPowerCost(int efficiency) => Ratings(efficiency: efficiency).BatchPower;
 
         internal static string ModuleEffect(string tag, int bonus)
@@ -136,9 +59,8 @@ namespace MedicineCraftingbyKuon
                 default: return null;
             }
         }
-        private bool Operational => Entry.Enabled && GeneralHelper.IsItemEffectivelyOwned(machine) && !machine.IsTag("BROKEN_MACHINE_TAG");
         internal GameItem Machine => machine;
-        internal int ExtractionPerformance => Operational ? Stat(ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT) : int.MinValue;
+        internal int ExtractionPerformance => Operations.Operational ? Operations.Stat(ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT) : int.MinValue;
 
         internal static GameItem Create() => new CertificateMachine().machine;
         private CertificateMachine()
@@ -248,8 +170,8 @@ namespace MedicineCraftingbyKuon
 
         private void SetSmartExtraction(bool enabled)
         {
-            if (enabled) machine.EnableTag(SmartExtractionTag);
-            else machine.DisableTag(SmartExtractionTag);
+            if (enabled) machine.EnableTag(SaveKeys.SmartExtraction);
+            else machine.DisableTag(SaveKeys.SmartExtraction);
             Refresh();
         }
 
@@ -260,149 +182,7 @@ namespace MedicineCraftingbyKuon
             item.useSpriteFromMod = true;
             item.SetSprite(Entry.Id, SpriteKey);
         }
-        private sealed class Batch
-        {
-            internal readonly List<GameItem> Items = new List<GameItem>();
-            internal readonly HashSet<string> Locked = new HashSet<string>();
-            internal long Count, BelowGate;
-            internal int Power, Mode;
-            internal bool Network;
-            internal int NetworkRate;
-            internal Dictionary<string, long> ExtractedUL;
-            internal bool Extracting => ExtractedUL != null;
-            internal bool PreserveIsotope;
-            internal int ExtractionPerUnitUL;
-            internal long IrradiatedUnits;
-            internal int UnitIsotopeUL;
-            internal bool Isotope => IrradiatedUnits > 0;
-            internal long IsotopeCost => IrradiatedUnits * UnitIsotopeUL;
-            internal string Company, Reason;
-        }
-
-        private Batch Preview(int mode)
-        {
-            int quality = Stat(ModuleHelper.TOTAL_PERCENTAGE_QUALITY_BONUS_INT);
-            var company = CompanyPlates.Company(plate.childItem);
-            int efficiency = Stat(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT);
-            var ratings = Ratings(quality: quality, efficiency: efficiency);
-            var b = new Batch { UnitIsotopeUL = ratings.IrradiationUL, NetworkRate = TraySections(TrayIngots(machine)),
-                Power = ratings.BatchPower, Company = company, Mode = mode };
-            if (!Operational) b.Reason = L.T("certifier_err_machine", "需要自有、完好的机器");
-            else if (company == null || !GeneralHelper.IsItemEffectivelyOwned(plate.childItem)) b.Reason = L.T("certifier_err_plate", "请装入自己的企业母版");
-            if (b.Reason != null) return b;
-            Plan(b, drugs.childItems.Where(GeneralHelper.IsItemEffectivelyOwned), quality);
-            if (b.Count == 0) b.Reason = b.BelowGate > 0 ? L.T("certifier_err_quality", "请提高机器质量后再认证") : L.T("certifier_err_no_drugs", "没有需要办理的合格药品");
-            else if (b.Isotope && Stock(machine, b.Company) < b.IsotopeCost)
-                b.Reason = L.T("certifier_err_iso_short", "本厂同位素不足 {0} µL", b.IsotopeCost);
-            else if (b.Network && AvailableCharges < b.NetworkRate)
-                b.Reason = L.T("certifier_err_chip", "本批需要 {0} 次联网登记，芯片可用 {1} 次。", b.NetworkRate, AvailableCharges);
-            else if (!Powered(b.Power)) b.Reason = L.T("certifier_err_power", "电量不足");
-            return b;
-        }
-
-        private static bool TryGetDonor(GameItem drug, out string company, out int requiredPerformance)
-        {
-            company = null;
-            requiredPerformance = 0;
-            if (!BrandCertification.CanExtract(drug) || GeneralHelper.IsDisplayOnly(drug) || !GeneralHelper.IsItemEffectivelyOwned(drug)) return false;
-            company = BrandCertification.NativeCompany(drug.identifier);
-            return Settings.Current.ExtractionPerformance.TryGetValue(company, out requiredPerformance);
-        }
-
-        internal static bool CanHighlight(GameItem drug, int performance) =>
-            TryGetDonor(drug, out _, out int requiredPerformance) && performance >= requiredPerformance;
-
-        internal static bool NeedsCertificationHighlight(GameItem drug)
-        {
-            if (!BrandCertification.CanLoad(drug) || GeneralHelper.IsDisplayOnly(drug) ||
-                !GeneralHelper.IsItemEffectivelyOwned(drug)) return false;
-            var status = BrandCertification.Status(drug);
-            return status != Certification.Outside && status != Certification.Correct;
-        }
-
-        private Batch ExtractionPreview()
-        {
-            int efficiency = Stat(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT);
-            bool preserve = machine.state.IsTag(SmartExtractionTag);
-            var ratings = Ratings(efficiency: efficiency);
-            var b = new Batch {
-                ExtractedUL = new Dictionary<string, long>(),
-                PreserveIsotope = preserve,
-                ExtractionPerUnitUL = preserve ? ratings.SmartExtractionUL : ratings.ExtractionUL
-            };
-            if (!Operational)
-            {
-                b.Reason = L.T("certifier_err_machine", "需要自有、完好的机器");
-                return b;
-            }
-            if (b.ExtractionPerUnitUL == 0)
-            {
-                b.Reason = L.T("certifier_err_smart_zero", "智能提取每件可获得 0 µL。请将机器效率提高到 +{0}%，或关闭智能提取。", Settings.Current.Certifier.EfficiencyStep);
-                return b;
-            }
-
-            int performance = Stat(ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT);
-            foreach (var drug in drugs.childItems)
-            {
-                if (!TryGetDonor(drug, out var company, out int gate)) continue;
-                if (performance < gate)
-                {
-                    b.BelowGate += drug.unitCount;
-                    b.Locked.Add(L.T("certifier_locked_perf", "{0}（需 {1}% 性能）", drug.name, gate));
-                    continue;
-                }
-                long amount = (long)drug.unitCount * b.ExtractionPerUnitUL;
-                b.ExtractedUL.TryGetValue(company, out long collected);
-                b.ExtractedUL[company] = checked(collected + amount);
-                b.Count += drug.unitCount;
-                b.Items.Add(drug);
-            }
-            if (b.Count == 0) b.Reason = b.BelowGate > 0 ? L.T("certifier_err_perf", "请提高机器性能后再提取") : L.T("certifier_err_no_donors", "没有可提取的原厂药");
-            else b.Power = ratings.BatchPower;
-            if (b.Reason == null && !CanCredit(b.ExtractedUL)) b.Reason = L.T("certifier_err_stock_full", "机内库存已满");
-            if (b.Reason == null && !Powered(b.Power)) b.Reason = L.T("certifier_err_power", "电量不足");
-            return b;
-        }
-
-        private static void Plan(Batch b, IEnumerable<GameItem> items, int quality)
-        {
-            foreach (var drug in items)
-            {
-                if (!BrandCertification.CanLoad(drug)) continue;
-                var work = new CertificateWork(MedicineItemAdapter.ReadCredentials(drug), b.Company, b.Mode);
-                if (!work.Print && !work.Irradiate && !work.Register) continue;
-                int gate = BrandCertification.Gate(drug.identifier);
-                if (quality < gate)
-                {
-                    b.BelowGate += drug.unitCount;
-                    b.Locked.Add(L.T("certifier_locked_qual", "{0}（需 {1}% 质量）", drug.name, gate));
-                    continue;
-                }
-                b.Items.Add(drug);
-                b.Count += drug.unitCount;
-                if (work.Irradiate) b.IrradiatedUnits += drug.unitCount;
-                b.Network |= work.Register;
-            }
-        }
-
-        private bool OwnedChip => chip.childItem?.identifier == CertificationSupplies.ChipId && GeneralHelper.IsItemEffectivelyOwned(chip.childItem);
-        private long AvailableCharges => OwnedChip ? CertificationSupplies.Count(chip.childItem) : 0;
-        private bool Powered(int cost) => battery.childItem != null && GeneralHelper.IsItemEffectivelyOwned(battery.childItem) &&
-            PowerHelper.CanDrawPowerSource(battery.childItem, cost);
-        private static string StockKey(string company) => MedicineCatalog.StockKey(company);
-        internal static long Stock(GameItem item, string company) =>
-            company != null && item.state.dict.TryGetValue(StockKey(company), out var t) ? t.GetLong() : 0;
-        private bool CanCredit(Dictionary<string, long> gains) =>
-            gains.All(pair => Stock(machine, pair.Key) <= long.MaxValue - pair.Value);
-
-        private void SetExtractionStock(Dictionary<string, long> before, Dictionary<string, long> gains = null)
-        {
-            foreach (var balance in before)
-                machine.state.GetTag(StockKey(balance.Key)).Enable().SetLong(balance.Value + (gains == null ? 0 : gains[balance.Key]));
-            machine.ValidateShapeState();
-        }
-
-        private static string ExtractionAmounts(Batch batch) => string.Join(L.T("list_sep", "、"),
+        private static string ExtractionAmounts(CertifierBatch batch) => string.Join(L.T("list_sep", "、"),
             batch.ExtractedUL.Select(pair => CompanyPlates.CompanyName(pair.Key) + " " + L.T("volume_ul", "{0} µL", pair.Value)));
         private void Refresh()
         {
@@ -412,14 +192,14 @@ namespace MedicineCraftingbyKuon
             var company = CompanyPlates.Company(plate.childItem);
             string issuer = CompanyPlates.CompanyName(company, plate.childItem);
             var shown = PlateReadout(company, issuer) + "\n" + CapabilityText(
-                Stat(ModuleHelper.TOTAL_PERCENTAGE_QUALITY_BONUS_INT), Stat(ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT));
+                Operations.Stat(ModuleHelper.TOTAL_PERCENTAGE_QUALITY_BONUS_INT), Operations.Stat(ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT));
             if (status.GetText() != shown) status.SetText(shown);
             for (int i = 0; i < certify.Length; i++)
             {
-                var b = Preview(i);
+                var b = Operations.Preview(i);
                 UpdateButton(certify[i], CertificationTip(i, company == null ? L.T("certifier_issuer_placeholder", "母版所属公司") : issuer, b), b);
             }
-            var e = ExtractionPreview();
+            var e = Operations.ExtractionPreview();
             smartExtraction.SetOn(e.PreserveIsotope, notify: false);
             string extraction = L.T("certifier_extract_tip", "无需母版，可混放不同厂牌的原厂药。\n每件提取 {0} µL，按药品厂牌分别入库。", e.ExtractionPerUnitUL);
             if (e.Count > 0) extraction += L.T("certifier_extract_preview", "\n本批预计入库：{0}。", ExtractionAmounts(e));
@@ -433,7 +213,7 @@ namespace MedicineCraftingbyKuon
                 MachineReadout.Value(L.T("volume_ul", "{0} µL", Stock(machine, company))));
         }
 
-        private static string CertificationTip(int mode, string issuer, Batch b)
+        private static string CertificationTip(int mode, string issuer, CertifierBatch b)
         {
             string drugs = b.Count > 0
                 ? L.T("certifier_drugs_count", "本批放入的 {0} 件待认证药品", b.Count)
@@ -481,8 +261,25 @@ namespace MedicineCraftingbyKuon
             return text;
         }
 
-        private static void UpdateButton(MachineryButton button, string tip, Batch batch)
+        internal static string Reason(CertifierBatch batch) => batch.Issue switch
         {
+            CertifierIssue.Machine => L.T("certifier_err_machine", "需要自有、完好的机器"),
+            CertifierIssue.Plate => L.T("certifier_err_plate", "请装入自己的企业母版"),
+            CertifierIssue.Quality => L.T("certifier_err_quality", "请提高机器质量后再认证"),
+            CertifierIssue.NoDrugs => L.T("certifier_err_no_drugs", "没有需要办理的合格药品"),
+            CertifierIssue.Isotope => L.T("certifier_err_iso_short", "本厂同位素不足 {0} µL", batch.IsotopeCost),
+            CertifierIssue.Chip => L.T("certifier_err_chip", "本批需要 {0} 次联网登记，芯片可用 {1} 次。", batch.NetworkRate, batch.AvailableCharges),
+            CertifierIssue.Power => L.T("certifier_err_power", "电量不足"),
+            CertifierIssue.SmartYield => L.T("certifier_err_smart_zero", "智能提取每件可获得 0 µL。请将机器效率提高到 +{0}%，或关闭智能提取。", Settings.Current.Certifier.EfficiencyStep),
+            CertifierIssue.Performance => L.T("certifier_err_perf", "请提高机器性能后再提取"),
+            CertifierIssue.NoDonors => L.T("certifier_err_no_donors", "没有可提取的原厂药"),
+            CertifierIssue.StockFull => L.T("certifier_err_stock_full", "机内库存已满"),
+            _ => null
+        };
+
+        private static void UpdateButton(MachineryButton button, string tip, CertifierBatch batch)
+        {
+            string reason = Reason(batch);
             if (batch.Count > 0 && batch.Power > 0) tip += L.T("certifier_btn_power", "\n本批耗电 {0} kJ。", batch.Power);
             if (batch.Locked.Count > 0)
             {
@@ -491,20 +288,20 @@ namespace MedicineCraftingbyKuon
                     ? L.T("certifier_btn_locked_perf", "\n性能不足 {0} 件：{1}", batch.BelowGate, lockedList)
                     : L.T("certifier_btn_locked_qual", "\n质量不足 {0} 件：{1}", batch.BelowGate, lockedList);
             }
-            if (batch.Reason != null) tip += "\n" + batch.Reason;
+            if (reason != null) tip += "\n" + reason;
             if (button.description != tip) button.SetDescription(tip);
-            if (batch.Reason == null) button.Enable(); else button.Disable();
+            if (reason == null) button.Enable(); else button.Disable();
         }
 
         private void Run(int? mode)
         {
             if (busy) return;
-            var b = mode.HasValue ? Preview(mode.Value) : ExtractionPreview();
-            if (b.Reason != null) return;
+            var b = mode.HasValue ? Operations.Preview(mode.Value) : Operations.ExtractionPreview();
+            if (b.Issue != CertifierIssue.None) return;
             busy = true;
             try
             {
-                if (!Commit(b)) return;
+                if (!Operations.Commit(b)) return;
                 MachineHelper.OnMachineActioned(machine, modules);
                 MachineMotion.Play(machine);
                 ModHelper.PlaySound2(Entry.Id, b.Extracting ? "isotope_extract" : "certifier");
@@ -515,51 +312,11 @@ namespace MedicineCraftingbyKuon
             finally
             {
                 busy = false;
-                foreach (var drug in b.Items)
-                    if (drug is GameItemElement view) IsotopeHighlights.RefreshItem(view);
+                foreach (var entry in b.Items)
+                    if (entry.Drug is GameItemElement view) IsotopeHighlights.RefreshItem(view);
                 Refresh();
             }
         }
-        private bool Commit(Batch b)
-        {
-            if (b.Reason != null) return false;
-            if ((b.Extracting && !CanCredit(b.ExtractedUL)) || (b.Isotope && Stock(machine, b.Company) < b.IsotopeCost)) return false;
-            var beforeExtraction = b.ExtractedUL?.Keys.ToDictionary(company => company, company => Stock(machine, company));
-            var registrationChip = b.Network ? chip.childItem : null;
-            long oldCharges = CertificationSupplies.Count(registrationChip);
-            if (b.Network && (!OwnedChip || oldCharges < b.NetworkRate)) return false;
-            var undo = b.Items.Select(BrandCertification.Checkpoint).ToList();
-            long oldStock = b.Isotope ? Stock(machine, b.Company) : 0;
-            bool paid = false;
-            try
-            {
-                foreach (var drug in b.Items)
-                {
-                    if (b.Extracting) BrandCertification.TakeIsotope(drug, b.PreserveIsotope);
-                    else
-                    {
-                        var work = new CertificateWork(MedicineItemAdapter.ReadCredentials(drug), b.Company, b.Mode);
-                        BrandCertification.Stamp(drug, b.Company, work.Irradiate, work.Register);
-                    }
-                }
-                if (b.Extracting) SetExtractionStock(beforeExtraction, b.ExtractedUL);
-                if (b.Isotope) machine.ModifyTag(StockKey(b.Company), t => t.Enable().SetLong(oldStock - b.IsotopeCost));
-                if (b.Network) CertificationSupplies.SetCount(registrationChip, oldCharges - b.NetworkRate);
-                paid = PowerHelper.DrawPowerSource(battery.childItem, b.Power);
-                return paid;
-            }
-            finally
-            {
-                if (!paid)
-                {
-                    foreach (var restore in undo) restore();
-                    if (b.Network) CertificationSupplies.SetCount(registrationChip, oldCharges);
-                    if (b.Extracting) SetExtractionStock(beforeExtraction);
-                    if (b.Isotope) machine.ModifyTag(StockKey(b.Company), t => t.Enable().SetLong(oldStock));
-                }
-            }
-        }
-
         internal static int ForecastChipNight(GameItem item, out string note)
         {
             if (!(item.parentInventory is GameSlotInventory slot) || slot.childItem != item || !ChipHosts.TryGetValue(slot, out var host))
@@ -570,13 +327,13 @@ namespace MedicineCraftingbyKuon
             return host.ReadyNightGain(host.NightRatings(), out note);
         }
 
-        private CertifierRatings NightRatings() => Ratings(Stat(ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT),
-            efficiency: Stat(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT));
+        private CertifierRatings NightRatings() => Ratings(Operations.Stat(ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT),
+            efficiency: Operations.Stat(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT));
 
         private int ReadyNightGain(CertifierRatings ratings, out string note)
         {
-            if (!Operational || !OwnedChip) { note = L.T("chip_note_not_ready", "（机器未就绪）"); return 0; }
-            if (!Powered(ratings.NightPower)) { note = L.T("chip_note_no_power", "（供电不足）"); return 0; }
+            if (!Operations.Operational || !Operations.OwnedChip) { note = L.T("chip_note_not_ready", "（机器未就绪）"); return 0; }
+            if (!Operations.Powered(ratings.NightPower)) { note = L.T("chip_note_no_power", "（供电不足）"); return 0; }
             note = "";
             return ratings.NightGain;
         }

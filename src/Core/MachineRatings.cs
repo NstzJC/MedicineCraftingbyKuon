@@ -23,6 +23,16 @@ namespace MedicineCraftingbyKuon
             Cost = MachinePower.Cost(tuning.PowerKJ, efficiency);
         }
 
+        internal int SeparationUL(int amount, int freeCapacity) => Math.Min(freeCapacity, Math.Min(amount, Limit));
+
+        internal static int CompareComponents(int leftSize, int leftAmount, string leftId, int rightSize, int rightAmount, string rightId)
+        {
+            int size = rightSize.CompareTo(leftSize);
+            if (size != 0) return size;
+            int amount = rightAmount.CompareTo(leftAmount);
+            return amount != 0 ? amount : string.CompareOrdinal(leftId, rightId);
+        }
+
         internal long QualityNeeded(int size)
         {
             long target = (long)tuning.QualityPerParticle * (tuning.ParticleThreshold - (long)size);
@@ -34,11 +44,41 @@ namespace MedicineCraftingbyKuon
     internal readonly struct CertificateWork
     {
         internal readonly bool Print, Irradiate, Register;
+        internal bool Required => Print || Irradiate || Register;
         internal CertificateWork(in DrugSnapshot drug, string issuer, int mode)
         {
             Print = CertificationRules.Credential(drug.Id, drug.HasOrigin, drug.Stamp) != issuer;
             Irradiate = (mode & 1) != 0 && CertificationRules.Credential(drug.Id, drug.HasOrigin, drug.Isotope) != issuer;
             Register = (mode & 2) != 0 && string.IsNullOrEmpty(CertificationRules.Credential(drug.Id, drug.HasOrigin, drug.Network));
+        }
+    }
+
+    internal enum CertifierIssue { None, Machine, Plate, Quality, NoDrugs, Isotope, Chip, Power, SmartYield, Performance, NoDonors, StockFull }
+
+    internal static class CertifierBatchRules
+    {
+        internal static CertifierIssue Materials(long units, long belowGate, long isotopeCost, long stock, int chipCost, long charges)
+        {
+            if (units == 0) return belowGate > 0 ? CertifierIssue.Quality : CertifierIssue.NoDrugs;
+            if (stock < isotopeCost) return CertifierIssue.Isotope;
+            return charges < chipCost ? CertifierIssue.Chip : CertifierIssue.None;
+        }
+    }
+
+    internal static class CertifierTray
+    {
+        internal const int IngotsPerExpansion = 4, MaxIngots = 8;
+        internal const int TrayRows = 6, ColumnsPerSection = 4;
+        internal static int TraySections(int ingots) => 1 + ingots / IngotsPerExpansion;
+    }
+
+    internal static class ChipProgress
+    {
+        internal const int PointsPerCharge = 100;
+        internal static (long Charges, int Points) Advance(long charges, int points, int gain)
+        {
+            long total = (long)points + gain;
+            return (checked(charges + total / PointsPerCharge), (int)(total % PointsPerCharge));
         }
     }
 

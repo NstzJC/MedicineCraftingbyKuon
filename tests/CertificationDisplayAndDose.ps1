@@ -672,7 +672,8 @@ foreach ($case in @(
 }
 Check ((HeaderLabel (Item 'salve')) -ceq '') 'Nightingale Salve has no certification rows'
 $machine = $mod.GetType('MedicineCraftingbyKuon.CertificateMachine')
-$plan = $machine.GetMethod('Plan',$static)
+$certifierAdapter = $mod.GetType('MedicineCraftingbyKuon.CertifierBatchAdapter')
+$plan = $certifierAdapter.GetMethod('Plan',$static)
 $stacks = [System.Collections.Generic.List[GameItem]]::new()
 foreach ($count in 8,2) {
     $stack = Item 'black_injector' $count
@@ -703,8 +704,8 @@ foreach ($saved in $savedNodes) {
     if ($saved.identifier -eq 'PE_network_registration_chip') {
         Check ($data.GetTag('PE_REGISTRATION_CHARGES').GetLong() -eq 8 -and $data.GetTag('PE_REGISTRATION_PROGRESS').GetInt() -eq 50) 'November 28 chip retains eight charges and fifty points'
     } elseif ($saved.identifier -eq 'PE_pharma_certifier_2026_11_07') {
-        Check ($machine.GetMethod('Stock',$static).Invoke($null,@($restored,'carmicheal')) -eq 10 -and
-            $machine.GetMethod('Stock',$static).Invoke($null,@($restored,'pastel')) -eq 210) 'November 28 machine restores both issuer stocks'
+        Check ($certifierAdapter.GetMethod('Stock',$static).Invoke($null,@($restored,'carmicheal')) -eq 10 -and
+            $certifierAdapter.GetMethod('Stock',$static).Invoke($null,@($restored,'pastel')) -eq 210) 'November 28 machine restores both issuer stocks'
     } else {
         CallBrand 'Restore' @($restored)
         Check ((CallBrand 'Status' @($restored)).ToString() -ceq 'Correct' -and
@@ -716,9 +717,9 @@ foreach ($saved in $savedNodes) {
     }
 }
 function IsotopeCost([int]$mode, [int]$efficiency=0) {
-    $rating=$machine.GetMethod('Ratings',$static).Invoke($null,@(0,0,$efficiency))
+    $rating=$certifierAdapter.GetMethod('Ratings',$static).Invoke($null,@(0,0,$efficiency))
     $perUnit=$rating.GetType().GetField('IrradiationUL',$inst).GetValue($rating)
-    $batch = [Activator]::CreateInstance($machine.GetNestedType('Batch','NonPublic'),$true)
+    $batch = [Activator]::CreateInstance($mod.GetType('MedicineCraftingbyKuon.CertifierBatch'),$true)
     $batch.GetType().GetField('UnitIsotopeUL',$inst).SetValue($batch,$perUnit)
     $batch.GetType().GetField('Mode',$inst).SetValue($batch,$mode)
     $batch.GetType().GetField('Company',$inst).SetValue($batch,'pastel')
@@ -831,11 +832,15 @@ try {
     $drawMask.Invoke($null,@($mesh,[UnityEngine.Rect]::new(0,0,32,32),$cyan,$amber,[single]1.6,[single]2.4,2,2,$lMask))
     Check ($mesh.currentVertCount -gt 112 -and $mesh.currentIndexCount -gt 360) 'An L-shaped container contour includes both convex arcs and a reflex inner corner'
 } finally { $mesh.Dispose() }
-function PlanFields($batch, $name) { $batch.GetType().GetField($name,$inst).GetValue($batch) }
-function ExtractPlan { $machine.GetMethod('ExtractionPreview',$inst).Invoke($logic,@()) }
-function CertPlan([int]$mode=1) { $machine.GetMethod('Preview',$inst).Invoke($logic,@($mode)) }
-function Commit($batch) { $machine.GetMethod('Commit',$inst).Invoke($logic,(,$batch)) }
-function Stock($item,$company) { $machine.GetMethod('Stock',$static).Invoke($null,@($item,$company)) }
+function PlanFields($batch, $name) {
+    if ($name -eq 'Reason') { return $machine.GetMethod('Reason',$static).Invoke($null,@($batch)) }
+    $batch.GetType().GetField($name,$inst).GetValue($batch)
+}
+function BatchAdapter { $machine.GetProperty('Operations',$inst).GetValue($logic) }
+function ExtractPlan { $certifierAdapter.GetMethod('ExtractionPreview',$inst).Invoke((BatchAdapter),@()) }
+function CertPlan([int]$mode=1) { $certifierAdapter.GetMethod('Preview',$inst).Invoke((BatchAdapter),@($mode)) }
+function Commit($batch) { $certifierAdapter.GetMethod('Commit',$inst).Invoke((BatchAdapter),(,$batch)) }
+function Stock($item,$company) { $certifierAdapter.GetMethod('Stock',$static).Invoke($null,@($item,$company)) }
 function SetQuality([int]$quality) { PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_QUALITY_BONUS_INT) $quality }
 function SetPerformance([int]$performance) { PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT) $performance }
 function ChipRows($item) {
@@ -886,10 +891,10 @@ $black = Item 'black_injector' 2
 CallBrand 'Restore' @($pink)
 CallBrand 'Restore' @($black)
 function HighlightAt($item, [int]$performance) {
-    $machine.GetMethod('CanHighlight',$static).Invoke($null,@($item,$performance))
+    $certifierAdapter.GetMethod('CanHighlight',$static).Invoke($null,@($item,$performance))
 }
 function NeedsCert($item) {
-    $machine.GetMethod('NeedsCertificationHighlight',$static).Invoke($null,@($item))
+    $certifierAdapter.GetMethod('NeedsCertificationHighlight',$static).Invoke($null,@($item))
 }
 $merchant = Item 'phagimycin_pill'
 $null = $merchant.DisableTag('IS_OWNED_TAG')
@@ -1076,7 +1081,7 @@ $centrifuge = $mod.GetType('MedicineCraftingbyKuon.Centrifuge')
 $ratings = $centrifuge.GetMethod('Ratings',$static).Invoke($null,@(0,240,0))
 $bottle = Item 'empty_bottle'
 $null = $bottle.EnableTag('LIQUID_CONTAINER_TAG')
-$refused = $centrifuge.GetMethod('Preview',$static).Invoke($null,@($black,$bottle,$cell,$ratings))
+$refused = $mod.GetType('MedicineCraftingbyKuon.CentrifugeAdapter').GetMethod('Preview',$static).Invoke($null,@($black,$bottle,$cell,$ratings))
 Check (!$refused.GetType().GetProperty('Valid',$inst).GetValue($refused)) 'Centrifuge rejects a finished drug as input'
 
 function CapabilityText([int]$q,[int]$p) { $machine.GetMethod('CapabilityText',$static).Invoke($null,@($q,$p)) -replace '<[^>]+>','' }
