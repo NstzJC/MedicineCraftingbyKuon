@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
+using UnityEngine.Localization.Settings;
+using UnityEngine.Localization.Tables;
 
 namespace MedicineCraftingbyKuon
 {
@@ -7,6 +9,7 @@ namespace MedicineCraftingbyKuon
     {
         private static readonly List<ChemFinisherRecipe> ownedRecipes = new List<ChemFinisherRecipe>();
         private static readonly Dictionary<string, HashSet<string>> nativeNames = new Dictionary<string, HashSet<string>>();
+        private static readonly HashSet<string> inspectedTranslations = new HashSet<string>(System.StringComparer.Ordinal);
 
         private static Liquid nativeSynaprest;
         private static string previousSynaprestName, appliedSynaprestName;
@@ -87,6 +90,27 @@ namespace MedicineCraftingbyKuon
                 KnownNames(native.identifier).Add(native.displayName);
         }
 
+        private static bool IsKnownNativeName(string id, string current, HashSet<string> names)
+        {
+            if (string.IsNullOrEmpty(current) || names.Contains(current)) return true;
+            if (!inspectedTranslations.Add(id)) return false;
+            try
+            {
+                var locales = LocalizationSettings.AvailableLocales?.Locales;
+                var db = LocalizationSettings.StringDatabase;
+                if (locales == null || db == null) return false;
+                string key = "item_" + id + "_name";
+                foreach (var locale in locales)
+                {
+                    if (locale == null) continue;
+                    string translated = db.GetLocalizedString((TableReference)"Item", (TableEntryReference)key, locale);
+                    if (!string.IsNullOrEmpty(translated)) names.Add(translated);
+                }
+            }
+            catch { }
+            return names.Contains(current);
+        }
+
         private static void RefreshFinisherNames()
         {
             var ui = ChemFinisherUIManager.Instance;
@@ -99,7 +123,7 @@ namespace MedicineCraftingbyKuon
                 var row = ChemFinisherRecipe.GetRecipeById(native.identifier);
                 var names = KnownNames(native.identifier);
                 names.Add(native.displayName);
-                if (row != null && (string.IsNullOrEmpty(row.displayName) || names.Contains(row.displayName)))
+                if (row != null && IsKnownNativeName(native.identifier, row.displayName, names))
                     SetName(row, native.displayName);
             }
 
@@ -124,6 +148,7 @@ namespace MedicineCraftingbyKuon
             foreach (var recipe in ownedRecipes) ChemFinisherRecipe.chemFinisherRecipes.Remove(recipe);
             ownedRecipes.Clear();
             nativeNames.Clear();
+            inspectedTranslations.Clear();
             if (nativeSynaprest != null && nativeSynaprest.displayName == appliedSynaprestName)
                 nativeSynaprest.displayName = previousSynaprestName;
             nativeSynaprest = null;

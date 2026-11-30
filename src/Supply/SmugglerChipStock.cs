@@ -21,8 +21,8 @@ namespace MedicineCraftingbyKuon
                 .Single(method => PatchProcessor.GetOriginalInstructions(method).Any(i => i.LoadsField(pool)));
         }
 
-        private static string[] Stock(string[] normal) => Entry.Enabled && !normal.Contains(CertificationSupplies.ChipId)
-            ? normal.Concat(new[] { CertificationSupplies.ChipId }).ToArray() : normal;
+        private static string[] Stock(string[] normal) => Entry.Enabled && !normal.Contains(MedicineCatalog.Chip)
+            ? normal.Concat(new[] { MedicineCatalog.Chip }).ToArray() : normal;
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             foreach (var i in instructions)

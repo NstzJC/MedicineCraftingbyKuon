@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using static MedicineCraftingbyKuon.BrandCertification;
 using static MedicineCraftingbyKuon.MedicineItemAdapter;
 
 namespace MedicineCraftingbyKuon
@@ -10,8 +9,8 @@ namespace MedicineCraftingbyKuon
     {
         internal static bool CanStack(GameItem a, GameItem b)
         {
-            bool managedA = IsManagedMedicine(a);
-            bool managedB = IsManagedMedicine(b);
+            bool managedA = BrandCertification.IsManagedMedicine(a);
+            bool managedB = BrandCertification.IsManagedMedicine(b);
             if (!managedA && !managedB) return true;
             if (managedA != managedB || a.state == null || b.state == null) return false;
             if (a.identifier != b.identifier) return false;
@@ -24,13 +23,13 @@ namespace MedicineCraftingbyKuon
             if (!SameTypes(a.itemTypes, b.itemTypes)) return false;
             if (!string.Equals(Field(a, "manufacturer"), Field(b, "manufacturer"), StringComparison.Ordinal))
                 return false;
-            if (CanLoad(a) && (BrandCertification.Source(a) != BrandCertification.Source(b) ||
-                !string.Equals(Credential(a, IssuerTag), Credential(b, IssuerTag), StringComparison.Ordinal) ||
-                !string.Equals(Credential(a, Isotope), Credential(b, Isotope), StringComparison.Ordinal) ||
-                HasCredential(a, Network) != HasCredential(b, Network) ||
-                a.IsTag(Extracted) != b.IsTag(Extracted)))
+            if (BrandCertification.CanLoad(a) && (BrandCertification.Source(a) != BrandCertification.Source(b) ||
+                !string.Equals(Credential(a, SaveKeys.Stamp), Credential(b, SaveKeys.Stamp), StringComparison.Ordinal) ||
+                !string.Equals(Credential(a, SaveKeys.Isotope), Credential(b, SaveKeys.Isotope), StringComparison.Ordinal) ||
+                HasCredential(a, SaveKeys.Network) != HasCredential(b, SaveKeys.Network) ||
+                a.IsTag(SaveKeys.Extracted) != b.IsTag(SaveKeys.Extracted)))
                 return false;
-            if (a.identifier == Immunivax.ItemId && !SameInjectorTags(a, b)) return false;
+            if (a.identifier == MedicineCatalog.Immunivax && !SameInjectorTags(a, b)) return false;
             return SameChemistry(a, b);
         }
 
@@ -113,7 +112,7 @@ namespace MedicineCraftingbyKuon
 
         internal static void Split(GameItem source, GameItem part)
         {
-            if (!Entry.Enabled || part == null || !IsManagedMedicine(source)) return;
+            if (!Entry.Enabled || part == null || !BrandCertification.IsManagedMedicine(source)) return;
             if (ReferenceEquals(part.state, source.state)) part.state = CopyTags(part.state);
             if (ReferenceEquals(part.modifiedState, source.modifiedState)) part.modifiedState = CopyTags(part.modifiedState);
             var priorOverrides = part.modifiedState.dict.Where(pair => !IsBatchTag(pair.Key) &&
@@ -133,9 +132,9 @@ namespace MedicineCraftingbyKuon
                 copy.isDisabled = grade.isDisabled;
                 copy.SetExposed(grade.IsExposed());
             }
-            if (CanLoad(part))
+            if (BrandCertification.CanLoad(part))
             {
-                Restore(part);
+                BrandCertification.Restore(part);
                 var defect = source.FindItemFeatureByCategory(SaveKeys.FeatureCategory);
                 var copy = part.FindItemFeatureByCategory(SaveKeys.FeatureCategory);
                 if (defect != null && copy?.identifier == defect.identifier)
@@ -157,7 +156,7 @@ namespace MedicineCraftingbyKuon
     {
         private static bool Prefix(ItemFeature __0, ref bool __result)
         {
-            if (!BrandCertification.IsDefect(__0) && __0?.identifier != BrandCertification.PendingFeatureId && __0?.identifier != BrandCertification.CertifiedFeatureId)
+            if (!BrandCertification.IsDefect(__0) && __0?.identifier != SaveKeys.PendingFeature && __0?.identifier != SaveKeys.CertifiedFeature)
             {
                 return true;
             }

@@ -60,8 +60,8 @@ namespace MedicineCraftingbyKuon
                 if (blocked) RetryWhenSpaceOpens(ResumeDoctorStock);
                 return placed || newDay;
             }
-            bool changed = Stock(state.CentrifugeSale ??= new DoctorMachineOffer(), Centrifuge.Id, 4, 3, 0x435446);
-            changed |= Stock(state.CertifierSale ??= new DoctorMachineOffer(), CertificateMachine.ItemId, 3, 3, 0x434552);
+            bool changed = Stock(state.CentrifugeSale ??= new DoctorMachineOffer(), MedicineCatalog.Centrifuge, Centrifuge.GridWidth, Centrifuge.GridHeight, 0x435446);
+            changed |= Stock(state.CertifierSale ??= new DoctorMachineOffer(), MedicineCatalog.Certifier, CertificateMachine.GridWidth, CertificateMachine.GridHeight, 0x434552);
             if (changed) Save(state);
         }
 

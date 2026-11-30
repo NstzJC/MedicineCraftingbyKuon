@@ -11,9 +11,8 @@ namespace MedicineCraftingbyKuon
 {
     internal sealed class CertificateMachine
     {
-        internal const string ItemId = MedicineCatalog.Certifier;
+        internal const int GridWidth = 3, GridHeight = 3;
         internal const string SpriteKey = "pe_labeler_2026_11_08";
-        private const string TrayIngotsTag = SaveKeys.TrayIngots;
         private static string ModeName(CertificationMode mode) => mode switch
         {
             CertificationMode.Print => L.T("cert_btn_0", "仅图案认证"),
@@ -81,7 +80,7 @@ namespace MedicineCraftingbyKuon
                 MachineryStack.Horizontal(certify[2], certify[3]), smartExtraction, extract).SetMainAlign(MachineryStack.Align.Start);
             var window = CreateWindow(language, controls);
             window.SetTitle(MachineName);
-            machine = ItemDirectory.CreateEmptyItem(ItemId).SetContentWindow(window).SetSpriteAndShape("Items/items_tool2", "printer_off");
+            machine = ItemDirectory.CreateEmptyItem(MedicineCatalog.Certifier).SetContentWindow(window).SetSpriteAndShape("Items/items_tool2", "printer_off");
             ChipHosts.Add(chip, this);
             machine.name = MachineName;
             machine.unitValue = Settings.Current.Prices.CertificateMachinePrice;
@@ -93,7 +92,7 @@ namespace MedicineCraftingbyKuon
             MachineHelper.SetupModuleBay(modules, machine, Refresh);
             plate.mayInventoryAddItemFunc = (i, _) => i.unitCount == 1 && GeneralHelper.IsItemOwned(machine, i) &&
                 CompanyPlates.Company(i) != null;
-            chip.mayInventoryAddItemFunc = (i, _) => GeneralHelper.IsItemOwned(machine, i) && i.identifier == CertificationSupplies.ChipId;
+            chip.mayInventoryAddItemFunc = (i, _) => GeneralHelper.IsItemOwned(machine, i) && i.identifier == MedicineCatalog.Chip;
             drugs.mayInventoryAddItemFunc = (i, _) => GeneralHelper.IsItemOwned(machine, i) && BrandCertification.CanLoad(i);
             drugs.maxSlotAmountItemFunc = (_, __, ___) => int.MaxValue;
             machine.onItemTargetThisFunc += InstallIngot;
@@ -133,7 +132,7 @@ namespace MedicineCraftingbyKuon
         }
 
         internal static bool CanInstallIngot(GameItem source, GameItem target) =>
-            target?.identifier == ItemId && source?.identifier == "metal_ingot" && Entry.Enabled &&
+            target?.identifier == MedicineCatalog.Certifier && source?.identifier == "metal_ingot" && Entry.Enabled &&
             source.unitCount > 0 && !(source is GameItemElement view && view.IsDestroyed()) &&
             !GeneralHelper.IsDisplayOnly(source) && !GeneralHelper.IsDisplayOnly(target) &&
             GeneralHelper.IsItemEffectivelyOwned(source) && GeneralHelper.IsItemEffectivelyOwned(target) &&
@@ -148,7 +147,7 @@ namespace MedicineCraftingbyKuon
                 int total = TrayIngots(machine) + 1;
                 if (source.unitCount > 1) source.SetUnitCount(source.unitCount - 1);
                 else source.Destroy();
-                machine.ModifyTag(TrayIngotsTag, t => t.Enable().SetInt(total));
+                machine.ModifyTag(SaveKeys.TrayIngots, t => t.Enable().SetInt(total));
                 int progress = total % IngotsPerExpansion;
                 if (progress == 0) ResizeTray(machine);
                 EmporiumAudioPlayer.Instance?.ratchet?.Play();

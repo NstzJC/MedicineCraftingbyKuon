@@ -18,8 +18,6 @@ drug_phagimycin_short,噬菌霉素片
 drug_oxymo_short,奥克西莫
 drug_immunivax_short,免疫宁
 drug_synaprest_short,塞纳普斯
-item_immunivax_name,免疫宁注射器
-item_immunivax_desc,暂时抑制哨兵崩溃综合征的症状。真实纯度达到{0}%时可使用。
 immunivax_self_batch,自制批次
 
 # 历史补给瓶与旧笔记（旧存档兼容）
@@ -37,7 +35,6 @@ mod_disabled_restart,专利药制作与认证已停用，请重启游戏。
 locked_marking_unavailable,无法记录成品来源，专利药成型暂不可用。
 locked_licensed_pill,请先制作无证噬菌霉素片，再用药品认证机办理认证。操作见《专利药制作及认证指南》。
 locked_need_save,载入存档并启用专利药制作与认证后可用。
-locked_need_tier,先升至退休化学家 {0}。
 
 # 塞纳普斯（黑针）自用提示
 synaprest_cannot_use,无法使用黑针：{0}

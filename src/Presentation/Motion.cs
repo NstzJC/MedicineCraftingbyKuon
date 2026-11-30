@@ -119,8 +119,8 @@ namespace MedicineCraftingbyKuon
 
         internal static string KeyFor(string id)
         {
-            if (id == Centrifuge.Id) return Centrifuge.ArtKey;
-            return id == CertificateMachine.ItemId ? CertificateMachine.SpriteKey : null;
+            if (id == MedicineCatalog.Centrifuge) return Centrifuge.ArtKey;
+            return id == MedicineCatalog.Certifier ? CertificateMachine.SpriteKey : null;
         }
 
         internal static void Track(GameItem item)

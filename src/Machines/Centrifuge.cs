@@ -10,7 +10,7 @@ namespace MedicineCraftingbyKuon
 {
     internal sealed class Centrifuge
     {
-        internal const string Id = MedicineCatalog.Centrifuge;
+        internal const int GridWidth = 4, GridHeight = 3;
         internal const string ArtKey = "pe_centrifuge";
         internal static int Price => Settings.Current.Prices.CentrifugePrice;
         private readonly GameSlotInventory battery = new GameSlotInventory();
@@ -38,8 +38,8 @@ namespace MedicineCraftingbyKuon
             var language = new MachineWindowLanguage();
             var window = CreateWindow(language, MachineryStack.Vertical(forecast, start));
             window.SetTitle(MachineName);
-            machine = ItemDirectory.CreateEmptyItem(Id).SetContentWindow(window);
-            machine.SetShape(new GridShapeBuilder().SetDataFill(4, 3));
+            machine = ItemDirectory.CreateEmptyItem(MedicineCatalog.Centrifuge).SetContentWindow(window);
+            machine.SetShape(new GridShapeBuilder().SetDataFill(GridWidth, GridHeight));
             if (!SaveManager.IsDecoding) Appearance(machine);
             machine.unitValue = Price;
             machine.EnableTag("CONTAINER_TAG");
@@ -257,7 +257,8 @@ namespace MedicineCraftingbyKuon
 
         private Liquid Hit(PointerEventData e)
         {
-            var canvas = label.canvas.rootCanvas;
+            var canvas = label?.canvas?.rootCanvas;
+            if (canvas == null) return default;
             var camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera ?? e.enterEventCamera;
             int hit = TMP_TextUtilities.FindIntersectingLink(label, e.position, camera);
             return hit >= 0 && int.TryParse(label.textInfo.linkInfo[hit].GetLinkID(), out int index) ? optionAt(index) : default;

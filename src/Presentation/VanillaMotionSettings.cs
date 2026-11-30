@@ -29,7 +29,7 @@ namespace MedicineCraftingbyKuon
             if (!Active) return MachineMotion.Always;
             if (machine.IsTag("BROKEN_MACHINE_TAG")) return MachineMotion.Still;
 
-            bool centrifuge = machine.identifier == Centrifuge.Id;
+            bool centrifuge = machine.identifier == MedicineCatalog.Centrifuge;
             if (checkPower)
             {
                 int efficiency = machine.GetTagReadonly(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT).GetInt();

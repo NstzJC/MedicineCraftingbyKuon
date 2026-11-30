@@ -118,8 +118,8 @@ namespace MedicineCraftingbyKuon
                 case MedicineCatalog.Certifier: CertificateMachine.Appearance(item); break;
                 case MedicineCatalog.Centrifuge: Centrifuge.Appearance(item); break;
                 case MedicineCatalog.Chip: CertificationSupplies.ChipAppearance(item); break;
-                case MedicineCatalog.CarmichealPlate: CompanyPlates.Appearance(item, CompanyPlates.Carmicheal); break;
-                case MedicineCatalog.PastelPlate: CompanyPlates.Appearance(item, CompanyPlates.Pastel); break;
+                case MedicineCatalog.CarmichealPlate: CompanyPlates.Appearance(item, MedicineCatalog.Carmicheal); break;
+                case MedicineCatalog.PastelPlate: CompanyPlates.Appearance(item, MedicineCatalog.Pastel); break;
             }
         }
 

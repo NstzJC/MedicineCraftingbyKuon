@@ -42,6 +42,13 @@ namespace MedicineCraftingbyKuon
             PastelPlatePrice = pastelPlatePrice;
             LicensedPillValue = licensedPillValue;
         }
+
+        internal int PlatePrice(string issuer) => issuer switch
+        {
+            MedicineCatalog.Carmicheal => CarmichealPlatePrice,
+            MedicineCatalog.Pastel => PastelPlatePrice,
+            _ => throw new System.ArgumentOutOfRangeException(nameof(issuer), issuer, null)
+        };
     }
 
     internal readonly struct TradeTuning

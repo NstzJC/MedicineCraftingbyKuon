@@ -4,7 +4,7 @@ namespace MedicineCraftingbyKuon
     {
         private static bool Prefix(RichTextBuilder builder, GameItem item)
         {
-            if (!Entry.Enabled || (item?.identifier != Centrifuge.Id && item?.identifier != CertificateMachine.ItemId)) return true;
+            if (!Entry.Enabled || (item?.identifier != MedicineCatalog.Centrifuge && item?.identifier != MedicineCatalog.Certifier)) return true;
             if (!item.GetTagReadonly(ModuleHelper.IS_RECEIVING_BONUS_FROM_MODULE_BOOL).GetBool()) return true;
 
             builder.AddLine(" ").AddLine(LocHelper.GetLocalizedMechanic("mech_effect_from_module"), color: RenderHandler.ColorPalette.Cyan);
@@ -17,7 +17,7 @@ namespace MedicineCraftingbyKuon
             {
                 int bonus = item.GetTagReadonly(tag).GetInt();
                 if (bonus == 0) return;
-                string effect = item.identifier == Centrifuge.Id ? Centrifuge.ModuleEffect(tag, bonus) : CertificateMachine.ModuleEffect(tag, bonus);
+                string effect = item.identifier == MedicineCatalog.Centrifuge ? Centrifuge.ModuleEffect(tag, bonus) : CertificateMachine.ModuleEffect(tag, bonus);
                 string percent = bonus.ToString("+0;-0") + "%";
                 // The left and right halves form one native row. Tooltip mods need no second annotation.
                 builder.Add($"{label}  {percent,-5}  ", bonus > 0 ? RenderHandler.ColorPalette.LightGreen : RenderHandler.ColorPalette.LightOrange);

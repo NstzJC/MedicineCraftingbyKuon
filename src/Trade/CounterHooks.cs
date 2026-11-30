@@ -34,7 +34,7 @@ namespace MedicineCraftingbyKuon
     {
         private static void Postfix(ItemFeature __instance, ref int __result)
         {
-            if (!Entry.Enabled || __instance.identifier != BrandCertification.PendingFeatureId || !PlayerStore.HasInstance) return;
+            if (!Entry.Enabled || __instance.identifier != SaveKeys.PendingFeature || !PlayerStore.HasInstance) return;
             var buyer = PlayerStore.Instance.currentClientInstance?.GetClientBlueprint();
             var verdict = TradeAdapter.Verdict(DrugSnapshot.FromFeature(Certification.Pending), TradeAdapter.Buyer(buyer));
             if (verdict.QuoteOverride.HasValue) __result = verdict.QuoteOverride.Value;
@@ -70,6 +70,6 @@ namespace MedicineCraftingbyKuon
     {
         // Keep the legal status for inspections. Its black-market premium would offset the half-price sale.
         private static bool Prefix(GameItem gameItem) => !Entry.Enabled || BrandCertification.Status(gameItem) != Certification.Pending ||
-            (gameItem.identifier == MedicineCatalog.LoosePill && gameItem.GetTagReadonly(BrandCertification.Origin).GetString() != MedicineOrigin.Self);
+            (gameItem.identifier == MedicineCatalog.LoosePill && gameItem.GetTagReadonly(SaveKeys.Origin).GetString() != MedicineOrigin.Self);
     }
 }

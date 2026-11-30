@@ -6,28 +6,13 @@ namespace MedicineCraftingbyKuon
 {
     internal static class BrandCertification
     {
-        internal const string UncertifiedTag = SaveKeys.Uncertified;
-        internal const string CertifiedTag = SaveKeys.Certified;
-        internal const string FeatureId = SaveKeys.WrongFeature;
-        internal const string PoorFeatureId = SaveKeys.PoorFeature;
-        internal const string PendingFeatureId = SaveKeys.PendingFeature;
-        internal const string CertifiedFeatureId = SaveKeys.CertifiedFeature;
-        internal const string IssuerTag = SaveKeys.Stamp;
-        private const string LicensedPill = MedicineCatalog.LicensedPill;
         private static long LicensedPillValue => Settings.Current.Prices.LicensedPillValue;
-        private const string Category = SaveKeys.FeatureCategory;
 
         internal static string NativeCompany(string id) => MedicineCatalog.TryGetItem(id, out var item) ? item.Company : null;
 
-        internal const string Origin = SaveKeys.Origin;
-        internal const string Isotope = SaveKeys.Isotope;
-        internal const string Network = SaveKeys.Network;
-        internal const string Extracted = SaveKeys.Extracted;
-        internal const string FlawedFeature = SaveKeys.FlawedFeature;
-        internal const string WrongIsotopeFeature = SaveKeys.WrongIsotopeFeature;
         internal static string Source(GameItem item)
         {
-            string recorded = Field(item, Origin);
+            string recorded = Field(item, SaveKeys.Origin);
             if (recorded == MedicineOrigin.Self || recorded == MedicineOrigin.Unlicensed) return recorded;
             if (item.identifier == MedicineCatalog.LoosePill || IsCounterfeitImmunivax(item)) return MedicineOrigin.Unlicensed;
             return recorded ?? MedicineOrigin.Original;
@@ -35,7 +20,7 @@ namespace MedicineCraftingbyKuon
 
         internal static bool IsCounterfeitImmunivax(GameItem item)
         {
-            if (item.identifier != Immunivax.ItemId) return false;
+            if (item.identifier != MedicineCatalog.Immunivax) return false;
             if (item.IsTag(InsInjectorHelper.ISSUE_COLOR) || item.IsTag(InsInjectorHelper.ISSUE_LABEL)) return true;
             if (!item.IsTag(InsInjectorHelper.ISSUE_SERIAL)) return false;
             // Vanilla recalled originals use a seven-digit serial with a known three-digit prefix.
@@ -44,7 +29,7 @@ namespace MedicineCraftingbyKuon
                 Array.IndexOf(InsInjectorHelper.RECALLED_PREFIX, number / 10000) < 0;
         }
         internal static bool Original(GameItem item) => Source(item) == MedicineOrigin.Original;
-        internal static bool CanExtract(GameItem item) => CanLoad(item) && Original(item) && !item.IsTag(Extracted);
+        internal static bool CanExtract(GameItem item) => CanLoad(item) && Original(item) && !item.IsTag(SaveKeys.Extracted);
         internal static int Gate(string id) => MedicineCatalog.TryGetItem(id, out var item) ? Settings.Current.Drugs[item.Drug].CertificationQuality : 0;
         internal static Certification Status(GameItem item) => CertificationRules.Status(ReadCredentials(item));
 
@@ -57,27 +42,27 @@ namespace MedicineCraftingbyKuon
         internal static void MarkOutput(GameItem item)
         {
             if (!CanLoad(item)) return;
-            Set(item, Origin, MedicineOrigin.Self);
-            if (item.identifier == Immunivax.ItemId) Immunivax.MarkCrafted(item);
-            Set(item, IssuerTag, null);
-            Set(item, Isotope, null);
-            Set(item, Network, null);
-            item.DisableTag(Extracted, true);
+            Set(item, SaveKeys.Origin, MedicineOrigin.Self);
+            if (item.identifier == MedicineCatalog.Immunivax) Immunivax.MarkCrafted(item);
+            Set(item, SaveKeys.Stamp, null);
+            Set(item, SaveKeys.Isotope, null);
+            Set(item, SaveKeys.Network, null);
+            item.DisableTag(SaveKeys.Extracted, true);
             Sync(item);
         }
 
         internal static void RemovePrint(GameItem item)
         {
             EnsureRecord(item);
-            Set(item, IssuerTag, null);
+            Set(item, SaveKeys.Stamp, null);
             Sync(item);
         }
 
         internal static void TakeIsotope(GameItem item, bool preserveIsotope)
         {
             EnsureRecord(item);
-            item.EnableTag(Extracted, true);
-            if (!preserveIsotope) Set(item, Isotope, null);
+            item.EnableTag(SaveKeys.Extracted, true);
+            if (!preserveIsotope) Set(item, SaveKeys.Isotope, null);
             Sync(item);
         }
 
@@ -88,9 +73,9 @@ namespace MedicineCraftingbyKuon
                 ConvertPill(item);
             if (Immunivax.IsCrafted(item) && !item.state.IsTag("INJECTOR_SERIAL"))
                 item.ModifyTag("INJECTOR_SERIAL", t => t.Enable().SetString(InsInjectorHelper.GenerateCorrectSerial()), true);
-            Set(item, IssuerTag, company);
-            if (isotope) Set(item, Isotope, company);
-            if (network) Set(item, Network, company);
+            Set(item, SaveKeys.Stamp, company);
+            if (isotope) Set(item, SaveKeys.Isotope, company);
+            if (network) Set(item, SaveKeys.Network, company);
             Sync(item);
         }
 
@@ -102,8 +87,8 @@ namespace MedicineCraftingbyKuon
 
         private static void ConvertPill(GameItem item)
         {
-            item.identifier = LicensedPill;
-            item.identifierName = TagSystem.StringToDisplayString(LicensedPill);
+            item.identifier = MedicineCatalog.LicensedPill;
+            item.identifierName = TagSystem.StringToDisplayString(MedicineCatalog.LicensedPill);
             item.name = LocHelper.GetLocalizedItem("item_phagimycin_pill_name");
             item.flavorText = LocHelper.GetLocalizedItem("item_phagimycin_pill_flavor");
             item.shortDescription = "";
@@ -117,7 +102,7 @@ namespace MedicineCraftingbyKuon
             item.EnableManufacturer(issuer);
             if (Immunivax.IsCrafted(item))
             {
-                string display = issuer == CompanyPlates.Carmicheal ? InsInjectorHelper.CORRECT_COMPANY :
+                string display = issuer == MedicineCatalog.Carmicheal ? InsInjectorHelper.CORRECT_COMPANY :
                     CompanyPlates.CompanyName(issuer);
                 item.ModifyTag("INJECTOR_COMPANY", t => t.Enable().SetString(display));
             }
@@ -129,15 +114,15 @@ namespace MedicineCraftingbyKuon
             string id = CertificationRules.FeatureId(status);
             var feature = id == null ? null : item.FindItemFeatureByID(id);
             item.itemFeatures.RemoveAll(f => f != null && f != feature &&
-                (IsDefect(f) || f.identifier == PendingFeatureId || f.identifier == CertifiedFeatureId));
+                (IsDefect(f) || f.identifier == SaveKeys.PendingFeature || f.identifier == SaveKeys.CertifiedFeature));
             if (id == null) return;
             bool exposed = feature?.IsExposed() == true;
             if (feature == null)
             {
-                feature = new ItemFeature(Category) { identifier = id };
+                feature = new ItemFeature(SaveKeys.FeatureCategory) { identifier = id };
                 item.AddItemFeature(feature);
             }
-            feature.category = Category;
+            feature.category = SaveKeys.FeatureCategory;
             feature.valueStage = ItemFeature.ValueStage.Final;
             feature.isDisabled = false;
             string certYes = L.T("cert_public_yes", "已认证");
@@ -164,8 +149,8 @@ namespace MedicineCraftingbyKuon
                 : status == Certification.Flawed ? L.T("cert_defect_flawed", "认证记录不全")
                 : L.T("cert_defect_wrong", "认证厂牌不匹配");
             feature.SetConditions(
-                new ItemCondition { category = Category, identifier = SaveKeys.RegularLabel, display = certYes },
-                new ItemCondition { category = Category, identifier = id, display = defectDisplay, modValue = baseValueMod });
+                new ItemCondition { category = SaveKeys.FeatureCategory, identifier = SaveKeys.RegularLabel, display = certYes },
+                new ItemCondition { category = SaveKeys.FeatureCategory, identifier = id, display = defectDisplay, modValue = baseValueMod });
             feature.SetExposed(preserveExposure && exposed);
         }
 
@@ -173,29 +158,29 @@ namespace MedicineCraftingbyKuon
         {
             if (item.identifier == MedicineCatalog.LoosePill)
             {
-                Set(item, Origin, Source(item));
-                Set(item, IssuerTag, null);
-                Set(item, Isotope, null);
-                Set(item, Network, null);
+                Set(item, SaveKeys.Origin, Source(item));
+                Set(item, SaveKeys.Stamp, null);
+                Set(item, SaveKeys.Isotope, null);
+                Set(item, SaveKeys.Network, null);
                 return;
             }
             string source = Source(item);
-            if (item.state.IsTag(Origin))
+            if (item.state.IsTag(SaveKeys.Origin))
             {
-                if (Field(item, Origin) != source) Set(item, Origin, source);
+                if (Field(item, SaveKeys.Origin) != source) Set(item, SaveKeys.Origin, source);
                 return;
             }
             string company = NativeCompany(item.identifier);
-            Set(item, Origin, source);
-            Set(item, IssuerTag, company);
-            Set(item, Isotope, company);
-            Set(item, Network, company);
+            Set(item, SaveKeys.Origin, source);
+            Set(item, SaveKeys.Stamp, company);
+            Set(item, SaveKeys.Isotope, company);
+            Set(item, SaveKeys.Network, company);
         }
 
         internal static void Factory(GameItem item)
         {
             if (!CanLoad(item)) return;
-            if (!SaveManager.IsDecoding && !item.state.IsTag(Origin)) Restore(item);
+            if (!SaveManager.IsDecoding && !item.state.IsTag(SaveKeys.Origin)) Restore(item);
         }
 
         internal static void Restore(GameItem item)
@@ -214,8 +199,8 @@ namespace MedicineCraftingbyKuon
         {
             var status = Status(item);
             bool pending = status == Certification.Pending;
-            Set(item, UncertifiedTag, pending ? item.name : null);
-            Set(item, CertifiedTag, pending ? null : item.name);
+            Set(item, SaveKeys.Uncertified, pending ? item.name : null);
+            Set(item, SaveKeys.Certified, pending ? null : item.name);
             if (pending)
             {
                 int level = CertificationRules.ContrabandLevel(item.identifier, status);
@@ -234,7 +219,7 @@ namespace MedicineCraftingbyKuon
             {
                 ContrabandHelper.RemoveContrabandStatus(item);
                 item.RemoveContrabandFeature();
-                ApplyBrand(item, Credential(item, IssuerTag));
+                ApplyBrand(item, Credential(item, SaveKeys.Stamp));
             }
             if (item.identifier == MedicineCatalog.LoosePill && Source(item) == MedicineOrigin.Self) item.unitValue = LicensedPillValue;
             SyncPriceFeature(item, status, preserveExposure);
@@ -249,7 +234,7 @@ namespace MedicineCraftingbyKuon
             var types = new List<string>(item.itemTypes);
             var modified = CopyTags(item.modifiedState);
             var features = new List<ItemFeature>(item.itemFeatures);
-            var certificate = item.FindItemFeatureByCategory(Category);
+            var certificate = item.FindItemFeatureByCategory(SaveKeys.FeatureCategory);
             var real = certificate?.realCondition;
             var printed = certificate?.fakeCondition;
             bool exposed = certificate?.IsExposed() == true, disabled = certificate?.isDisabled == true;

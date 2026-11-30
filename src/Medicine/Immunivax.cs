@@ -4,10 +4,6 @@ namespace MedicineCraftingbyKuon
 {
     internal static class Immunivax
     {
-        internal const string ItemId = MedicineCatalog.Immunivax;
-
-        internal const string Ingredient = Liquids.Immunivax;
-
         private static double MinimumPurity => Settings.Current.Drugs[Drug.Immunivax].MinimumPurity;
 
         private static void Postfix(GameItem __result)
@@ -19,20 +15,20 @@ namespace MedicineCraftingbyKuon
         internal static void EnsureNativeComposition(GameItem item)
         {
             if (!Entry.Enabled) return;
-            var recipe = RecipeSpec.Find(ItemId);
+            var recipe = RecipeSpec.Find(MedicineCatalog.Immunivax);
             ChemistryRegistry.PrepareDoseIngredient(recipe);
             if (!item.IsTag("CHEM_ITEM_TAG")) item.EnableTag("CHEM_ITEM_TAG");
             if (ChemicalHelper.GetTotalVolume(item) <= 0)
                 DoseComposition.FillMissingDose(item, recipe);
-            DoseComposition.RestoreProductGrade(item, Ingredient);
+            DoseComposition.RestoreProductGrade(item, Liquids.Immunivax);
         }
 
-        internal static bool IsCrafted(GameItem dose) => dose?.identifier == ItemId &&
+        internal static bool IsCrafted(GameItem dose) => dose?.identifier == MedicineCatalog.Immunivax &&
             MedicineItemAdapter.Field(dose, SaveKeys.Origin) == MedicineOrigin.Self;
 
         internal static void MarkCrafted(GameItem dose)
         {
-            dose.unitValue = RecipeSpec.Find(ItemId).Value;
+            dose.unitValue = RecipeSpec.Find(MedicineCatalog.Immunivax).Value;
             // Native factory stock starts with a manufacturer's serial and inspection marks.
             foreach (var key in new[] { "INJECTOR_SERIAL", "ISSUE_BODY", "ISSUE_INDICATOR", "ISSUE_COLOR", "ISSUE_SERIAL", "ISSUE_LABEL" })
                 dose.DisableTag(key, skipValidate: true);
@@ -53,7 +49,7 @@ namespace MedicineCraftingbyKuon
         }
 
         private static bool IsEffective(GameItem item) =>
-            DoseComposition.Matches(item, Ingredient) && DoseComposition.Reaches(item, MinimumPurity);
+            DoseComposition.Matches(item, Liquids.Immunivax) && DoseComposition.Reaches(item, MinimumPurity);
 
         private static bool CanUse(GameItem item)
         {

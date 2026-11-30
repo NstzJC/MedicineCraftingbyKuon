@@ -6,15 +6,15 @@ namespace MedicineCraftingbyKuon
 
         internal static void Register(ModItemDirectory directory)
         {
-            if (!directory.Has(CertificationSupplies.ChipId)) directory.Add(CertificationSupplies.ChipId, CertificationSupplies.CreateChip);
-            if (!directory.Has(Centrifuge.Id)) directory.Add(Centrifuge.Id, Centrifuge.Create);
+            if (!directory.Has(MedicineCatalog.Chip)) directory.Add(MedicineCatalog.Chip, CertificationSupplies.CreateChip);
+            if (!directory.Has(MedicineCatalog.Centrifuge)) directory.Add(MedicineCatalog.Centrifuge, Centrifuge.Create);
             RegisterLegacyFactories(directory);
             if (!directory.Has(MedicineCatalog.CarmichealPlate))
             {
-                directory.Add(MedicineCatalog.CarmichealPlate, () => CompanyPlates.Create(CompanyPlates.Carmicheal));
+                directory.Add(MedicineCatalog.CarmichealPlate, () => CompanyPlates.Create(MedicineCatalog.Carmicheal));
             }
-            if (!directory.Has(CompanyPlates.PastelPlate))
-                directory.Add(CompanyPlates.PastelPlate, () => CompanyPlates.Create(CompanyPlates.Pastel));
+            if (!directory.Has(MedicineCatalog.PastelPlate))
+                directory.Add(MedicineCatalog.PastelPlate, () => CompanyPlates.Create(MedicineCatalog.Pastel));
             if (!directory.Has(MedicineCatalog.Certifier))
             {
                 directory.Add(MedicineCatalog.Certifier, CertificateMachine.Create);

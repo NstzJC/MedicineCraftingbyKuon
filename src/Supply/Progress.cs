@@ -151,7 +151,7 @@ namespace MedicineCraftingbyKuon
         }
 
         private const string SynaprestInjector = MedicineCatalog.Black;
-        private static readonly string[] ChemistStock = { CompanyPlates.CarmichealPlate, CompanyPlates.PastelPlate, MedicineCatalog.GuideItem };
+        private static readonly string[] ChemistStock = { MedicineCatalog.CarmichealPlate, MedicineCatalog.PastelPlate, MedicineCatalog.GuideItem };
 
         private static bool ShouldStockItem(string id, int tier)
         {

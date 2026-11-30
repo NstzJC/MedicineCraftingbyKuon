@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
-using static MedicineCraftingbyKuon.BrandCertification;
 using static MedicineCraftingbyKuon.MedicineItemAdapter;
 
 namespace MedicineCraftingbyKuon
@@ -12,9 +11,9 @@ namespace MedicineCraftingbyKuon
     {
         private static string CertificationLabel(GameItem item, Certification status)
         {
-            string isotope = Credential(item, Isotope);
+            string isotope = Credential(item, SaveKeys.Isotope);
             bool hasIsotope = !string.IsNullOrEmpty(isotope);
-            bool wrongIsotope = hasIsotope && isotope != NativeCompany(item.identifier);
+            bool wrongIsotope = hasIsotope && isotope != BrandCertification.NativeCompany(item.identifier);
             switch (status)
             {
                 case Certification.Correct: return L.T("cert_label_full", "完整认证");
@@ -28,7 +27,7 @@ namespace MedicineCraftingbyKuon
                     var records = new List<string>(2);
                     if (hasIsotope)
                         records.Add(wrongIsotope ? L.T("cert_label_wrong_iso", "同位素不符") : L.T("cert_record_isotope", "本厂同位素"));
-                    if (HasCredential(item, Network)) records.Add(L.T("cert_record_network", "已联网"));
+                    if (HasCredential(item, SaveKeys.Network)) records.Add(L.T("cert_record_network", "已联网"));
                     return records.Count == 0 ? L.T("cert_label_pending", "未认证")
                         : L.T("cert_label_missing_stamp", "缺少厂标（{0}）", string.Join(L.T("list_sep", "、"), records));
                 default: throw new ArgumentOutOfRangeException(nameof(status));
@@ -38,18 +37,18 @@ namespace MedicineCraftingbyKuon
         internal static void Tooltip(RichTextBuilder builder, GameItem item)
         {
             if (!Entry.Enabled || builder == null || item == null || item.unitCount <= 0) return;
-            var status = Status(item);
+            var status = BrandCertification.Status(item);
             if (status == Certification.Outside) return;
             bool warning = status == Certification.Pending || status == Certification.Wrong || status == Certification.WrongIsotope;
             builder.AddLine(L.T("cert_tip_status", "当前认证状态：{0}", CertificationLabel(item, status)),
                 color: warning ? RenderHandler.ColorPalette.LightOrange : RenderHandler.ColorPalette.LightTurquoise);
-            bool original = Original(item);
+            bool original = BrandCertification.Original(item);
             builder.AddLine(original
                 ? L.T("cert_tip_origin_factory", "来源：原厂")
                 : L.T("cert_tip_origin_nonfactory", "来源：非原厂"), color: RenderHandler.ColorPalette.VeryLightCyan);
             if (!original)
                 builder.AddLine(L.T("cert_tip_extract_none", "不可提取标志性同位素"), color: RenderHandler.ColorPalette.LightGray);
-            else if (item.IsTag(Extracted))
+            else if (item.IsTag(SaveKeys.Extracted))
                 builder.AddLine(L.T("cert_tip_extract_done", "已提取标志性同位素"), color: RenderHandler.ColorPalette.LightGray);
             else
                 builder.AddLine(L.T("cert_tip_extract_ready", "未提取标志性同位素"), color: RenderHandler.ColorPalette.LightGreen);

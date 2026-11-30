@@ -154,7 +154,7 @@ namespace MedicineCraftingbyKuon
             }
         }
 
-        internal bool OwnedChip => chip.childItem?.identifier == CertificationSupplies.ChipId && GeneralHelper.IsItemEffectivelyOwned(chip.childItem);
+        internal bool OwnedChip => chip.childItem?.identifier == MedicineCatalog.Chip && GeneralHelper.IsItemEffectivelyOwned(chip.childItem);
         private long AvailableCharges => OwnedChip ? CertificationSupplies.Count(chip.childItem) : 0;
         internal bool Powered(int cost) => battery.childItem != null && GeneralHelper.IsItemEffectivelyOwned(battery.childItem) &&
             PowerHelper.CanDrawPowerSource(battery.childItem, cost);

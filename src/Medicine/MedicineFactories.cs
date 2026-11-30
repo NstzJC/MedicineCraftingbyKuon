@@ -22,9 +22,9 @@ namespace MedicineCraftingbyKuon
     {
         private static void Postfix(GameItem gameItem)
         {
-            if (Entry.Enabled && gameItem?.identifier == Immunivax.ItemId &&
+            if (Entry.Enabled && gameItem?.identifier == MedicineCatalog.Immunivax &&
                 !Immunivax.IsCrafted(gameItem) && BrandCertification.IsCounterfeitImmunivax(gameItem))
-                MedicineItemAdapter.Set(gameItem, BrandCertification.Origin, MedicineOrigin.Unlicensed);
+                MedicineItemAdapter.Set(gameItem, SaveKeys.Origin, MedicineOrigin.Unlicensed);
         }
     }
 }

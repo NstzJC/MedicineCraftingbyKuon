@@ -89,14 +89,35 @@ try {
                     $il.Replace($scale, $il.Create([Mono.Cecil.Cil.OpCodes]::Ldc_R4, [single]1))
                 }
                 'Unity.Localization' {
-                    $selected = $module.GetType('UnityEngine.Localization.Settings.LocalizationSettings').Methods |
-                        Where-Object Name -eq 'get_SelectedLocale'
+                    $ls = $module.GetType('UnityEngine.Localization.Settings.LocalizationSettings')
+                    $selected = $ls.Methods | Where-Object Name -eq 'get_SelectedLocale'
                     $selected.Body = [Mono.Cecil.Cil.MethodBody]::new($selected)
                     $il = $selected.Body.GetILProcessor()
                     $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldsfld, $module.ImportReference(($checks.Fields | Where-Object Name -eq 'SelectedLocale')))
                     $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
-                    $method = $module.GetType('UnityEngine.Localization.Settings.LocalizationSettings').Methods |
-                        Where-Object Name -eq 'get_InitializationOperation'
+                    $avail = $ls.Methods | Where-Object Name -eq 'get_AvailableLocales'
+                    $avail.Body = [Mono.Cecil.Cil.MethodBody]::new($avail)
+                    $il = $avail.Body.GetILProcessor()
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Call, $module.ImportReference(($checks.Methods | Where-Object Name -eq 'GetAvailableLocales')))
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
+                    $sdb = $ls.Methods | Where-Object Name -eq 'get_StringDatabase'
+                    $sdb.Body = [Mono.Cecil.Cil.MethodBody]::new($sdb)
+                    $il = $sdb.Body.GetILProcessor()
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldsfld, $module.ImportReference(($checks.Fields | Where-Object Name -eq 'StringDatabase')))
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
+                    $dbType = $module.GetType('UnityEngine.Localization.Settings.LocalizedStringDatabase')
+                    $getStr = $dbType.Methods | Where-Object {
+                        $_.Name -eq 'GetLocalizedString' -and $_.Parameters.Count -eq 5 -and
+                        $_.Parameters[0].ParameterType.Name -eq 'TableReference' -and
+                        $_.Parameters[2].ParameterType.Name -eq 'Locale'
+                    } | Select-Object -First 1
+                    $getStr.Body = [Mono.Cecil.Cil.MethodBody]::new($getStr)
+                    $il = $getStr.Body.GetILProcessor()
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_2)
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_3)
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Call, $module.ImportReference(($checks.Methods | Where-Object Name -eq 'TranslateForLocale')))
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
+                    $method = $ls.Methods | Where-Object Name -eq 'get_InitializationOperation'
                     $method.Body = [Mono.Cecil.Cil.MethodBody]::new($method)
                     $method.Body.InitLocals = $true
                     $method.Body.Variables.Add([Mono.Cecil.Cil.VariableDefinition]::new($method.ReturnType))

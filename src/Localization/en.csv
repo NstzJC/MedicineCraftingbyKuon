@@ -18,8 +18,6 @@ drug_phagimycin_short,Phagimycin
 drug_oxymo_short,Oxymo
 drug_immunivax_short,Immunivax
 drug_synaprest_short,Synaprest
-item_immunivax_name,Immunivax Injector
-item_immunivax_desc,Temporarily suppresses Sentinel Collapse Syndrome. Usable at {0}%+ true purity.
 immunivax_self_batch,Self-Crafted
 
 # Legacy Supplies & Notes (Old Save Compatibility)
@@ -37,7 +35,6 @@ mod_disabled_restart,Patent Medicine Crafting & Certification is disabled. Pleas
 locked_marking_unavailable,Patented output is paused because its source cannot be recorded.
 locked_licensed_pill,Craft Unlicensed Phagimycin Pills first, then certify them in the Medicine Certifier.
 locked_need_save,Load a save with Patent Medicine Crafting & Certification enabled.
-locked_need_tier,Unlock Retired Chemist {0} first.
 
 # Synaprest Self-Use & Tooltip
 synaprest_cannot_use,Cannot use Synaprest: {0}

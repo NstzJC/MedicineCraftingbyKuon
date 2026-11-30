@@ -26,8 +26,17 @@ namespace MedicineCraftingbyKuon
                 return;
             }
             SynaprestPurity.Tooltip(builder, item);
-            if (item?.identifier == CertificationSupplies.ChipId) CertificationSupplies.AddChipTooltip(builder, item);
-            if (item?.identifier == CertificateMachine.ItemId) CertificateMachine.AddTrayTooltip(builder, item);
+            if (item?.identifier == MedicineCatalog.Chip) CertificationSupplies.AddChipTooltip(builder, item);
+            if (item?.identifier == MedicineCatalog.Certifier) CertificateMachine.AddTrayTooltip(builder, item);
+        }
+    }
+
+    internal static class InventoryViewDestroyed
+    {
+        private static void Postfix(GameItemElement __instance)
+        {
+            IsotopeHighlights.Remove(__instance);
+            MachineMotion.Forget(__instance);
         }
     }
 }

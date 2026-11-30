@@ -1583,7 +1583,8 @@ $lowerBuyer.canClientExposeFeature = [ClientCanExposeFunc]::LLClientExposeCapaci
 Check ($lowerBuyer.CanClientExposeAnyFeatureDeep($pink)) 'A buyer who recognizes counterfeit cigarettes detects the print-only dose'
 Check (!$pink.IsTag('PE_CERT_SALE')) 'Inspecting a print-only medicine creates no after-sale marker'
 # Simulate the visible reveal, then run the same post-inspection callback used at the counter.
-$pink.FindItemFeatureByID($brand.GetField('PoorFeatureId',$static).GetRawConstantValue()).SetExposed($true)
+$saveKeys = $mod.GetType('MedicineCraftingbyKuon.SaveKeys')
+$pink.FindItemFeatureByID($saveKeys.GetField('PoorFeature',$static).GetRawConstantValue()).SetExposed($true)
 $mod.GetType('MedicineCraftingbyKuon.CustomerExposedMedicine').GetMethod('Postfix',$static).Invoke($null,@($pink))
 Check ((CallBrand 'Status' @($pink)).ToString() -eq 'Pending' -and [ContrabandHelper]::IsContraband($pink)) 'Revealing the print restores uncertified contraband status'
 
@@ -1603,11 +1604,11 @@ try {
     CallBrand 'MarkOutput' @($offeredDose)
     CallItemAdapter 'Set' @($offeredDose,'INJECTOR_SERIAL','1234567')
     CallBrand 'Stamp' @($offeredDose,'pastel',$false,$false)
-    $badStamp = $offeredDose.FindItemFeatureByID($brand.GetField('FeatureId',$static).GetRawConstantValue())
+    $badStamp = $offeredDose.FindItemFeatureByID($saveKeys.GetField('WrongFeature',$static).GetRawConstantValue())
     Check ($badStamp.GetCurrentValueMod() -eq 0) 'Unexposed wrong branding carries no public discount'
     $badStamp.SetExposed($true)
     $mod.GetType('MedicineCraftingbyKuon.CustomerExposedMedicine').GetMethod('Postfix',$static).Invoke($null,@($offeredDose))
-    $pending = $offeredDose.FindItemFeatureByID($brand.GetField('PendingFeatureId',$static).GetRawConstantValue())
+    $pending = $offeredDose.FindItemFeatureByID($saveKeys.GetField('PendingFeature',$static).GetRawConstantValue())
     Check ($pending.GetCurrentValueMod() -eq -25 -and $quoteBuyer.IsClientRefusingItem($offeredDose,$false)) 'After exposure the analyzer requotes the real dose while the same buyer can still refuse contraband'
 } finally { [PlayerStore]::Instance.currentClientInstance = $previousClient }
 

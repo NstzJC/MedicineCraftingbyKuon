@@ -26,8 +26,14 @@ namespace MedicineCraftingbyKuon
 
     internal readonly struct Issuer
     {
-        internal readonly string Id, Plate, Stock;
-        internal Issuer(string id, string plate, string stock) { Id = id; Plate = plate; Stock = stock; }
+        internal readonly string Id, Plate, Stock, Sprite;
+        internal Issuer(string id, string plate, string stock, string sprite)
+        {
+            Id = id;
+            Plate = plate;
+            Stock = stock;
+            Sprite = sprite;
+        }
     }
 
     internal static class MedicineCatalog
@@ -45,14 +51,23 @@ namespace MedicineCraftingbyKuon
         internal const string UpgradeIII = "PE_RETIRED_CHEMIST_III";
         internal const string UpgradeIV = "PE_RETIRED_CHEMIST_IV";
         internal static readonly IReadOnlyList<Issuer> Issuers = Array.AsReadOnly(new[] {
-            new Issuer(Carmicheal, CarmichealPlate, "PE_CERTIFIER_CARMICHEAL_UL"),
-            new Issuer(Pastel, PastelPlate, "PE_CERTIFIER_PASTEL_UL")
+            new Issuer(Carmicheal, CarmichealPlate, "PE_CERTIFIER_CARMICHEAL_UL", "pe_master_carmicheal_c"),
+            new Issuer(Pastel, PastelPlate, "PE_CERTIFIER_PASTEL_UL", "pe_master_pastel_d")
         });
-        internal static string StockKey(string issuer)
+        internal static bool TryGetIssuer(string id, out Issuer issuer)
         {
-            foreach (var company in Issuers) if (company.Id == issuer) return company.Stock;
-            return "PE_CERTIFIER_ISSUER_UL_" + issuer;
+            foreach (var company in Issuers) if (company.Id == id) { issuer = company; return true; }
+            issuer = default;
+            return false;
         }
+        internal static bool TryGetIssuerByPlate(string plateId, out Issuer issuer)
+        {
+            foreach (var company in Issuers) if (company.Plate == plateId) { issuer = company; return true; }
+            issuer = default;
+            return false;
+        }
+        internal static string StockKey(string issuer) =>
+            TryGetIssuer(issuer, out var company) ? company.Stock : "PE_CERTIFIER_ISSUER_UL_" + issuer;
 
         // The finisher's registration order is independent of the order in the handbook.
         internal static readonly IReadOnlyList<MedicineIdentity> Recipes = Array.AsReadOnly(new[] {

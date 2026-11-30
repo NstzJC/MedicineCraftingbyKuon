@@ -10,7 +10,7 @@ namespace MedicineCraftingbyKuon
     // and the main-menu settings window use class-level HarmonyPatch attributes.
     internal static class StorePatches
     {
-        private static readonly HashSet<Action<PatchBatch>> installed = new HashSet<Action<PatchBatch>>();
+        private static readonly HashSet<string> installed = new HashSet<string>(StringComparer.Ordinal);
         private static bool inGame;
         internal static bool MarkingFailed { get; private set; }
         internal static bool WaitingForLocale { get; private set; }
@@ -102,12 +102,12 @@ namespace MedicineCraftingbyKuon
 
         private static void InstallIngredientFactories()
         {
-            Install(b => b.Add(typeof(MedsItemDirectory), "UnlicensedPhagimycinPill", typeof(NativeDrugFactories)));
-            Install(b => b.Add(typeof(MedsItemDirectory), "PhagimycinPill", typeof(NativeDrugFactories)));
-            Install(b => b.Add(typeof(MedsItemDirectory), "HealingSalve", typeof(NativeDrugFactories)));
-            Install(b => b.Add(typeof(MedsItemDirectory), "SynaprestInjector", typeof(NativeDrugFactories)));
-            Install(b => b.Add(typeof(MedsItemDirectory), "ImmunivaxInjector", typeof(Immunivax)));
-            Install(b => b.Add(typeof(MedsItemDirectory), "Injector", typeof(Oxymo)));
+            Install("Factory.UnlicensedPhagimycinPill", b => b.Add(typeof(MedsItemDirectory), "UnlicensedPhagimycinPill", typeof(NativeDrugFactories)));
+            Install("Factory.PhagimycinPill", b => b.Add(typeof(MedsItemDirectory), "PhagimycinPill", typeof(NativeDrugFactories)));
+            Install("Factory.HealingSalve", b => b.Add(typeof(MedsItemDirectory), "HealingSalve", typeof(NativeDrugFactories)));
+            Install("Factory.SynaprestInjector", b => b.Add(typeof(MedsItemDirectory), "SynaprestInjector", typeof(NativeDrugFactories)));
+            Install("Factory.ImmunivaxInjector", b => b.Add(typeof(MedsItemDirectory), "ImmunivaxInjector", typeof(Immunivax)));
+            Install("Factory.Injector", b => b.Add(typeof(MedsItemDirectory), "Injector", typeof(Oxymo)));
         }
 
         private static void DrugEffects(PatchBatch batch)
@@ -152,11 +152,11 @@ namespace MedicineCraftingbyKuon
 
         private static void InstallReactions()
         {
-            Install(b => b.Add(typeof(ChemicalHelper), "HandleDreamCapExtractDegradation", typeof(OxymoReaction)));
-            Install(b => b.Add(typeof(ChemicalHelper), "HandleNightmareCapExtractDegradation", typeof(PhagimycinReaction)));
-            Install(b => b.Add(typeof(ChemicalHelper), "HandleMethylolHeatReaction", typeof(ImmunivaxReaction)));
-            Install(b => b.Add(typeof(ChemicalHelper), nameof(ChemicalHelper.HandleProteinPrecipitation), typeof(SalveReaction)));
-            Install(b => b.Add(typeof(ChemicalHelper), nameof(ChemicalHelper.HandleMicrobeHeat), typeof(SynaprestReaction), hooks: Hooks.Prefix | Hooks.Postfix));
+            Install("Reaction.Oxymo", b => b.Add(typeof(ChemicalHelper), "HandleDreamCapExtractDegradation", typeof(OxymoReaction)));
+            Install("Reaction.Phagimycin", b => b.Add(typeof(ChemicalHelper), "HandleNightmareCapExtractDegradation", typeof(PhagimycinReaction)));
+            Install("Reaction.Immunivax", b => b.Add(typeof(ChemicalHelper), "HandleMethylolHeatReaction", typeof(ImmunivaxReaction)));
+            Install("Reaction.Salve", b => b.Add(typeof(ChemicalHelper), nameof(ChemicalHelper.HandleProteinPrecipitation), typeof(SalveReaction)));
+            Install("Reaction.Synaprest", b => b.Add(typeof(ChemicalHelper), nameof(ChemicalHelper.HandleMicrobeHeat), typeof(SynaprestReaction), hooks: Hooks.Prefix | Hooks.Postfix));
         }
 
         private static void Tooltip(PatchBatch batch) =>
@@ -164,7 +164,7 @@ namespace MedicineCraftingbyKuon
         private static void Expansion(PatchBatch batch) =>
             batch.Add(typeof(MaterialDirectory), nameof(MaterialDirectory.CanIngotTarget), typeof(CertifierIngotTarget));
         private static void InventoryViews(PatchBatch batch) =>
-            batch.Add(typeof(GameItemElement), nameof(GameItemElement.Destroy), typeof(RemoveIsotopeFrame));
+            batch.Add(typeof(GameItemElement), nameof(GameItemElement.Destroy), typeof(InventoryViewDestroyed));
         private static void ModuleTooltip(PatchBatch batch) =>
             batch.Add(typeof(MachineryHelper), nameof(MachineryHelper.AddTooltipModuleBonus), typeof(MachineBonusTooltip), hooks: Hooks.Prefix);
         private static void Inspection(PatchBatch batch) =>
@@ -182,21 +182,23 @@ namespace MedicineCraftingbyKuon
         private static void Confrontation(PatchBatch batch) =>
             batch.Add(typeof(ItemFeature), nameof(ItemFeature.CreateCustomerConfrontDialog), typeof(BrandConfrontation), hooks: Hooks.Prefix);
 
-        private static bool Install(Action<PatchBatch> register)
+        private static bool Install(Action<PatchBatch> register) => Install(register.Method.Name, register);
+
+        private static bool Install(string group, Action<PatchBatch> register)
         {
-            if (installed.Contains(register)) return true;
+            if (installed.Contains(group)) return true;
             var harmony = Owner;
             if (harmony == null) return false;
             var batch = new PatchBatch(harmony);
             try
             {
                 register(batch);
-                installed.Add(register);
+                installed.Add(group);
                 return true;
             }
             catch (Exception error)
             {
-                Entry.Warn("Could not install " + register.Method.Name + ": " + error);
+                Entry.Warn("Could not install " + group + ": " + error);
                 batch.RollBack();
                 return false;
             }

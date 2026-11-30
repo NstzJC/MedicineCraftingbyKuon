@@ -4,22 +4,19 @@ namespace MedicineCraftingbyKuon
 {
     internal static class CertificationSupplies
     {
-        internal const string ChipId = MedicineCatalog.Chip;
         internal static string ChipName => L.T("chip_name", "网络入侵芯片");
         internal const int ChipCells = 2;
-        internal const string Charges = SaveKeys.Charges;
-        internal const string Progress = SaveKeys.ChipProgress;
         internal static long Count(GameItem chip) =>
-            chip != null && chip.state.dict.TryGetValue(Charges, out var count) ? count.GetLong() : 0;
+            chip != null && chip.state.dict.TryGetValue(SaveKeys.Charges, out var count) ? count.GetLong() : 0;
         internal static void SetCount(GameItem chip, long value)
         {
-            chip.ModifyTag(Charges, t => t.Enable().SetLong(value));
+            chip.ModifyTag(SaveKeys.Charges, t => t.Enable().SetLong(value));
         }
 
         internal static void AddChipTooltip(RichTextBuilder builder, GameItem chip)
         {
             int gain = CertificateMachine.ForecastChipNight(chip, out string note);
-            int progress = chip.GetTagReadonly(Progress).GetInt();
+            int progress = chip.GetTagReadonly(SaveKeys.ChipProgress).GetInt();
             builder.Add(L.T("chip_tip_night_label", "预计每晚破解进度："), Palette.LightCyan)
                 .AddLine(L.T("chip_tip_night_val", "+{0} 点{1}", gain, note), color: gain > 0 ? Palette.LightGreen : Palette.LightOrange);
             builder.Add(L.T("chip_tip_perf_label", "机器性能每 +1%："), Palette.LightCyan)
@@ -37,17 +34,17 @@ namespace MedicineCraftingbyKuon
 
         internal static bool TryCharge(GameItem chip, GameItem cell, int cost, int gain)
         {
-            if (chip?.identifier != ChipId || gain <= 0 || cell == null || !PowerHelper.CanDrawPowerSource(cell, cost)) return false;
-            var next = ChipProgress.Advance(Count(chip), chip.GetTagReadonly(Progress).GetInt(), gain);
+            if (chip?.identifier != MedicineCatalog.Chip || gain <= 0 || cell == null || !PowerHelper.CanDrawPowerSource(cell, cost)) return false;
+            var next = ChipProgress.Advance(Count(chip), chip.GetTagReadonly(SaveKeys.ChipProgress).GetInt(), gain);
             if (!PowerHelper.DrawPowerSource(cell, cost)) return false;
             SetCount(chip, next.Charges);
-            chip.ModifyTag(Progress, t => t.Enable().SetInt(next.Points));
+            chip.ModifyTag(SaveKeys.ChipProgress, t => t.Enable().SetInt(next.Points));
             return true;
         }
 
         internal static GameItem CreateChip()
         {
-            var chip = ItemDirectory.CreateEmptyItem(ChipId);
+            var chip = ItemDirectory.CreateEmptyItem(MedicineCatalog.Chip);
             chip.SetShape(new GridShapeBuilder().SetDataFill(ChipCells, ChipCells));
             chip.getItemSpriteModifierForItemFunc = ChipReadout.Layers;
             if (!SaveManager.IsDecoding) ChipAppearance(chip);

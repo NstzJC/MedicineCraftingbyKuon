@@ -140,9 +140,12 @@ namespace MedicineCraftingbyKuon
             string issuer = BrandCertification.NativeCompany(r.Id);
             if (issuer != null)
             {
-                string plate = issuer == CompanyPlates.Pastel
-                    ? L.T("guide_plate_pastel", "帕斯泰尔母版")
-                    : L.T("guide_plate_carmicheal", "卡迈克尔母版");
+                string plate = issuer switch
+                {
+                    MedicineCatalog.Carmicheal => L.T("guide_plate_carmicheal", "卡迈克尔母版"),
+                    MedicineCatalog.Pastel => L.T("guide_plate_pastel", "帕斯泰尔母版"),
+                    _ => CompanyPlates.CompanyName(issuer)
+                };
                 page.slots["certification"] = L.T("guide_cert_body", "可在药品认证机中使用{0}认证。", plate);
                 page.elements.AddRange(book.GetTemplate("product_certification").elements);
             }

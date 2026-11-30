@@ -65,6 +65,27 @@ public static class WaterQualityChecks
     public static string WantedLocale;
     public static bool Ready;
     public static Delegate InitializationCompleted;
+    private sealed class StandInLocales : UnityEngine.Localization.Settings.ILocalesProvider
+    {
+        public List<UnityEngine.Localization.Locale> Locales { get; } = new List<string> { "en", "zh", "ru" }.Select(code => {
+            var locale = (UnityEngine.Localization.Locale)FormatterServices.GetUninitializedObject(typeof(UnityEngine.Localization.Locale));
+            AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(locale, new IntPtr(3));
+            locale.Identifier = new UnityEngine.Localization.LocaleIdentifier(code);
+            return locale;
+        }).ToList();
+        public UnityEngine.Localization.Locale GetLocale(UnityEngine.Localization.LocaleIdentifier id) =>
+            Locales.FirstOrDefault(l => l.Identifier == id);
+        public void AddLocale(UnityEngine.Localization.Locale locale) => Locales.Add(locale);
+        public bool RemoveLocale(UnityEngine.Localization.Locale locale) => Locales.Remove(locale);
+    }
+    private static UnityEngine.Localization.Settings.ILocalesProvider availableLocales;
+    public static UnityEngine.Localization.Settings.ILocalesProvider GetAvailableLocales() =>
+        availableLocales ??= new StandInLocales();
+    public static UnityEngine.Localization.Settings.LocalizedStringDatabase StringDatabase =
+        (UnityEngine.Localization.Settings.LocalizedStringDatabase)FormatterServices.GetUninitializedObject(
+            typeof(UnityEngine.Localization.Settings.LocalizedStringDatabase));
+    public static string TranslateForLocale(UnityEngine.Localization.Tables.TableEntryReference entry, UnityEngine.Localization.Locale locale) =>
+        (locale != null ? locale.Identifier.Code : Locale) + ":" + entry.Key;
     private static int earlyGradeLookups;
     private static int recipeLookups, liquidLookups;
     private static int ratchetPlays;
@@ -364,6 +385,23 @@ public static class WaterQualityChecks
                 Check(!Installed(unavailableTarget) && Installed("HandleMethylolHeatReaction") && Installed("HandleMicrobeHeat") &&
                     Installed("IntroduceImpurity"), "One changed bottle reaction leaves all other production paths installed");
             changed.UnpatchAll(changed.Id);
+            entry.OnDisable();
+        }
+        if (language == "zh")
+        {
+            harmony.UnpatchAll(Owner);
+            harmony.PatchAll(mod);
+            SelectLanguage("zh");
+            WantedLocale = "zh";
+            coffee.displayName = "en:item_caffeine_pill_name";
+            renamed.displayName = "Other mod's original recipe";
+            entry.OnEnable();
+            assets(package);
+            difficulty.Invoke(null, new object[] { "normal" });
+            ((Action)AccessTools.Field(typeof(ModHook), "OnGameLoadedLate").GetValue(null))();
+            Check(coffee.displayName == "zh:item_caffeine_pill_name" &&
+                renamed.displayName == "Other mod's original recipe",
+                "Main-menu switch to Chinese still refreshes a previously cached English native recipe");
             entry.OnDisable();
         }
         return 0;
