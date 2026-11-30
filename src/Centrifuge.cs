@@ -9,9 +9,9 @@ namespace MedicineCraftingbyKuon
 {
     internal sealed class Centrifuge
     {
-        internal const string Id = "PE_centrifuge";
+        internal const string Id = MedicineCatalog.Centrifuge;
         internal const string ArtKey = "pe_centrifuge";
-        internal const int Price = 400;
+        internal static int Price => Settings.Current.Prices.CentrifugePrice;
         private readonly GameSlotInventory battery = new GameSlotInventory();
         private readonly GameSlotInventory input = new GameSlotInventory();
         private readonly GameSlotInventory output = new GameSlotInventory();
@@ -81,17 +81,8 @@ namespace MedicineCraftingbyKuon
             Refresh();
         }
 
-        internal readonly struct Ratings
-        {
-            internal readonly int Limit, Threshold, Cost, Quality;
-            internal Ratings(int performance, int quality, int efficiency)
-            {
-                Quality = quality;
-                Limit = (int)Math.Min(int.MaxValue, Math.Max(0L, 20000L + 200L * performance));
-                Threshold = (int)Math.Max(0L, 200L - quality / 2);
-                Cost = (int)Math.Max(1L, 12L - 12L * efficiency / 100);
-            }
-        }
+        internal static CentrifugeRatings Ratings(int performance, int quality, int efficiency) =>
+            new CentrifugeRatings(Settings.Current.Centrifuge, performance, quality, efficiency);
 
         internal readonly struct Batch
         {
@@ -109,12 +100,12 @@ namespace MedicineCraftingbyKuon
         }
         internal static string ModuleEffect(string tag, int bonus)
         {
-            var basis = new Ratings(0, 0, 0);
+            var basis = Ratings(0, 0, 0);
             switch (tag)
             {
-                case ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT: return L.T("centrifuge_mod_perf", "单次上限 {0} mL", MachineReadout.Change(basis.Limit / 1000m, new Ratings(bonus, 0, 0).Limit / 1000m));
-                case ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT: return L.T("centrifuge_mod_eff", "每次耗电 {0} kJ", MachineReadout.Change(basis.Cost, new Ratings(0, 0, bonus).Cost));
-                case ModuleHelper.TOTAL_PERCENTAGE_QUALITY_BONUS_INT: return L.T("centrifuge_mod_qual", "最低粒径 {0}", MachineReadout.Change(basis.Threshold, new Ratings(0, bonus, 0).Threshold));
+                case ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT: return L.T("centrifuge_mod_perf", "单次上限 {0} mL", MachineReadout.Change(basis.Limit / 1000m, Ratings(bonus, 0, 0).Limit / 1000m));
+                case ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT: return L.T("centrifuge_mod_eff", "每次耗电 {0} kJ", MachineReadout.Change(basis.Cost, Ratings(0, 0, bonus).Cost));
+                case ModuleHelper.TOTAL_PERCENTAGE_QUALITY_BONUS_INT: return L.T("centrifuge_mod_qual", "最低粒径 {0}", MachineReadout.Change(basis.Threshold, Ratings(0, bonus, 0).Threshold));
                 default: return null;
             }
         }
@@ -129,7 +120,7 @@ namespace MedicineCraftingbyKuon
             internal int NextSize = -1;
             internal bool HasLiquid;
 
-            internal Contents(GameItem source, Ratings r)
+            internal Contents(GameItem source, CentrifugeRatings r)
             {
                 if (source == null || !CanSeparate(source)) return;
                 foreach (var liquid in Liquid.Liquids)
@@ -152,7 +143,7 @@ namespace MedicineCraftingbyKuon
                 });
             }
 
-            internal Batch BatchAt(int index, Ratings r, int space)
+            internal Batch BatchAt(int index, CentrifugeRatings r, int space)
             {
                 var part = Available[index];
                 return new Batch(part.liquid, Math.Min(space, Math.Min(part.amount, r.Limit)), r.Cost);
@@ -161,17 +152,14 @@ namespace MedicineCraftingbyKuon
             internal int IndexOf(Liquid component) => component == null
                 ? (Available.Count == 0 ? -1 : 0) : Available.FindIndex(part => part.liquid == component);
 
-            internal string Readout(Ratings r, Batch prediction, string blocker, bool hasReceiver, Func<Liquid, string> colorFor)
+            internal string Readout(CentrifugeRatings r, Batch prediction, string blocker, bool hasReceiver, Func<Liquid, string> colorFor)
             {
                 string label = L.T("centrifuge_avail_label", "当前可分离出的物质：");
                 string text = label + MachineReadout.Names(Available.Select(v => NameOf(v.liquid)), label.Length, ReadoutLineLength,
                     (i, name) => $"<link=\"{i}\"><color=#{colorFor(Available[i].liquid)}><u>{name}</u></color></link>");
                 if (Next.Count > 0)
                 {
-                    // C# integer division truncates negative quality toward zero in Ratings.Threshold.
-                    long gate = 2L * (200 - (long)NextSize);
-                    if (gate <= 0) gate--;
-                    text += MachineReadout.Next(gate - r.Quality, L.T("centrifuge_sep_verb", "分离"), Next, ReadoutLineLength);
+                    text += MachineReadout.Next(r.QualityNeeded(NextSize), L.T("centrifuge_sep_verb", "分离"), Next, ReadoutLineLength);
                 }
                 if (prediction.Valid)
                 {
@@ -187,10 +175,10 @@ namespace MedicineCraftingbyKuon
             }
         }
 
-        internal static Batch Preview(GameItem source, GameItem target, GameItem cell, Ratings r)
+        internal static Batch Preview(GameItem source, GameItem target, GameItem cell, CentrifugeRatings r)
             => PreviewContents(source, target, cell, r, null);
 
-        private static Batch PreviewContents(GameItem source, GameItem target, GameItem cell, Ratings r, Contents contents, Liquid requested = null)
+        private static Batch PreviewContents(GameItem source, GameItem target, GameItem cell, CentrifugeRatings r, Contents contents, Liquid requested = null)
         {
             if (source == null) return new Batch(L.T("centrifuge_err_no_in", "请放入输入瓶"));
             if (target == null) return new Batch(L.T("centrifuge_err_no_out", "请放入接收瓶"));
@@ -208,12 +196,12 @@ namespace MedicineCraftingbyKuon
             int index = contents.IndexOf(requested);
             return index < 0 ? new Batch(L.T("centrifuge_err_unavail", "该成分已不可分离")) : contents.BatchAt(index, r, space);
         }
-        private Ratings ReadRatings() => new Ratings(
+        private CentrifugeRatings ReadRatings() => Ratings(
             machine.GetTagReadonly(ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT).GetInt(),
             machine.GetTagReadonly(ModuleHelper.TOTAL_PERCENTAGE_QUALITY_BONUS_INT).GetInt(),
             machine.GetTagReadonly(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT).GetInt());
 
-        private Batch Current(Ratings r, Contents contents = null, Liquid requested = null)
+        private Batch Current(CentrifugeRatings r, Contents contents = null, Liquid requested = null)
         {
             if (!Entry.Enabled) return new Batch(L.T("centrifuge_err_disabled", "模组已停用"));
             if (!GeneralHelper.IsItemEffectivelyOwned(machine)) return new Batch(L.T("centrifuge_err_buy", "购买后可使用"));
@@ -233,7 +221,7 @@ namespace MedicineCraftingbyKuon
             Refresh();
         }
 
-        private string UpdateForecast(Ratings r)
+        private string UpdateForecast(CentrifugeRatings r)
         {
             if (input.childItem != previewInput)
             {

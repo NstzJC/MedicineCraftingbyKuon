@@ -6,18 +6,31 @@ if (!$ModFolder) { $ModFolder = Join-Path $PSScriptRoot '../src/bin/MedicineCraf
 $root = (Resolve-Path -LiteralPath $GameRoot).Path
 $managed = Join-Path $root 'Probably Stolen_Data/Managed'
 $mod = (Resolve-Path -LiteralPath (Join-Path $ModFolder 'MedicineCraftingbyKuon.dll')).Path
-$csc = Join-Path $env:SystemRoot 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+# The game's GridShape interface uses members unsupported by the Framework 4 compiler.
+$roslyn = dotnet msbuild (Join-Path $PSScriptRoot '../src/MedicineCraftingbyKuon.csproj') -nologo -getProperty:RoslynTargetsPath
+$csc = (Resolve-Path -LiteralPath (Join-Path $roslyn 'bincore/csc.dll')).Path
 $dir = [IO.Directory]::CreateTempSubdirectory('medicine-water-').FullName
 $resolver = $null
 $probe = $null
 Push-Location -LiteralPath $dir
 try {
-    $refs = 'mscorlib','netstandard','System','System.Core','0Harmony','Assembly-CSharp','UnityEngine.CoreModule','Unity.Localization'
+    $refs = 'mscorlib','netstandard','System','System.Core','0Harmony','Assembly-CSharp','UnityEngine.CoreModule','UnityEngine.AudioModule','UnityEngine.UI','Unity.Localization'
     $refs = $refs | ForEach-Object { '/reference:' + (Join-Path $managed "$_.dll") }
-    & $csc /nologo /noconfig /nostdlib+ /platform:x64 /out:WaterQualityProbe.exe @refs (Join-Path $PSScriptRoot 'WaterQualityProbe.cs')
+    & dotnet $csc /nologo /noconfig /nostdlib+ /platform:x64 /out:WaterQualityProbe.exe @refs (Join-Path $PSScriptRoot 'WaterQualityProbe.cs')
     if ($LASTEXITCODE) { throw "Could not compile the water quality probe ($LASTEXITCODE)." }
     Copy-Item -LiteralPath $mod -Destination $dir
     $package = Split-Path -LiteralPath $mod
+    Copy-Item -LiteralPath (Join-Path $package 'manifest.xml') -Destination $dir
+    $legacy = Get-Content (Join-Path $PSScriptRoot 'fixtures/Balance.Revision18.json') -Raw | ConvertFrom-Json -AsHashtable
+    $immune = $legacy.Recipes | Where-Object { $_.Id -ceq 'PE_immunivax' }
+    $immune.Volume = 4200
+    $immune.ReactionPercentPerSecond = 8
+    $immune.RawPrice = 350
+    $legacy.UpgradeCosts[1] = 1750
+    $legacy | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $dir 'Balance.Revision18.json')
+    $balance = Get-Content -LiteralPath (Join-Path $package 'Balance.json') -Raw | ConvertFrom-Json -AsHashtable
+    $balance['Prices']['CaffeinePrice'] = 71
+    $balance | ConvertTo-Json -Depth 16 | Set-Content -LiteralPath (Join-Path $dir 'Balance.json')
     Copy-Item -LiteralPath (Join-Path $package 'Localization') -Destination $dir -Recurse
     Copy-Item -LiteralPath (Join-Path $package 'Books/certification_guide.json') -Destination $dir
     $null = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'Unity.Burst.Cecil.dll'))
@@ -32,7 +45,9 @@ try {
     # localization readiness and the scene services needed by Mono during compilation.
     $nativeServices = @{
         'UnityEngine.CoreModule' = @{
-            'Debug' = 'Log'
+            'Application' = 'get_dataPath','get_isEditor'
+            'Debug' = 'Log','LogWarning'
+            'Object' = 'Destroy'
             'Component' = 'get_gameObject'
             'Time' = 'get_unscaledTime','get_unscaledTimeAsDouble'
             'ColorUtility' = 'DoTryParseHtmlColor'
@@ -101,6 +116,16 @@ try {
                             $method.ImplAttributes = [Mono.Cecil.MethodImplAttributes]::IL
                             $method.Body = [Mono.Cecil.Cil.MethodBody]::new($method)
                             $il = $method.Body.GetILProcessor()
+                            if ($method.Name -eq 'get_dataPath') {
+                                # Supply Unity's actual installation path to the console command in this scene-free process.
+                                $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldsfld, $module.ImportReference(($checks.Fields | Where-Object Name -eq 'GameDataFolder')))
+                                $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
+                                continue
+                            }
+                            if ($method.Name -eq 'PlayHelper') {
+                                $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
+                                $il.Emit([Mono.Cecil.Cil.OpCodes]::Call, $module.ImportReference(($checks.Methods | Where-Object Name -eq 'RecordAudio')))
+                            }
                             foreach ($out in $method.Parameters | Where-Object IsOut) {
                                 $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg, $out)
                                 $il.Emit([Mono.Cecil.Cil.OpCodes]::Initobj, $out.ParameterType.ElementType)
@@ -119,7 +144,7 @@ try {
         } finally { $module.Dispose() }
     }
     foreach ($language in 'zh','en','ru') {
-        & (Join-Path $dir 'WaterQualityProbe.exe') $root $language
+        & (Join-Path $dir 'WaterQualityProbe.exe') $root $language $package
         if ($LASTEXITCODE) { throw "Water quality regression failed for $language ($LASTEXITCODE)." }
     }
 } finally {

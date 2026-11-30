@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
-using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
 using System.Text;
@@ -21,7 +20,6 @@ using UnityEngine.UI;
 [assembly: TargetFramework(".NETStandard,Version=v2.1")]
 namespace MedicineCraftingbyKuon
 {
-	[HarmonyPatch(typeof(TypeHelper), "GetTypeDisplayName")]
 	internal static class ChemicalTypeLabel
 	{
 		private static bool Prefix(string typeConst, ref string __result)
@@ -39,17 +37,20 @@ namespace MedicineCraftingbyKuon
 		private static readonly List<ChemFinisherRecipe> ownedRecipes = new List<ChemFinisherRecipe>();
 
 		private static string previousSynaprestName;
+		internal static bool ChemistryInstalled { get; private set; }
 
-		internal static RecipeSpec[] All => Settings.Current.Recipes.ToArray();
-
-		internal static RecipeSpec Find(string id)
+		internal static void EnsureChemistry()
 		{
-			return Settings.Current.Recipes.FirstOrDefault((RecipeSpec r) => r.Id == id);
+			if (!ChemistryInstalled) InstallChemistry();
 		}
+
+		internal static readonly RecipeSpec[] All = MedicineCatalog.Recipes.Select(item => new RecipeSpec(item)).ToArray();
+		private static readonly Dictionary<string, RecipeSpec> byId = All.ToDictionary(r => r.Id);
+		internal static RecipeSpec Find(string id) => id != null && byId.TryGetValue(id, out var recipe) ? recipe : null;
 
 		internal static void InstallChemistry()
 		{
-			Liquid liquidFromId = Liquid.GetLiquidFromId("synaprest");
+			Liquid liquidFromId = Liquid.GetLiquidFromId(Liquids.Synaprest);
 			if (previousSynaprestName == null)
 			{
 				previousSynaprestName = liquidFromId.displayName;
@@ -62,7 +63,7 @@ namespace MedicineCraftingbyKuon
 			{
 				liquidFromId.displayName = previousSynaprestName;
 			}
-			AddLiquid("pe_oxymo", L.T("liq_oxymo", "奥克西莫"), 5, "9f526d");
+			AddLiquid(Liquids.Oxymo, L.T("liq_oxymo", "奥克西莫"), 5, "9f526d");
 			RecipeSpec[] all = All;
 			foreach (RecipeSpec r in all)
 			{
@@ -79,11 +80,38 @@ namespace MedicineCraftingbyKuon
 				}
 				if (ownedRecipes.Contains(chemFinisherRecipe))
 				{
-					chemFinisherRecipe.displayName = DisplayName(r);
 					chemFinisherRecipe.requiredVolume = r.Volume;
 					chemFinisherRecipe.isRequireDry = true;
 					chemFinisherRecipe.activeIngredientId = r.Ingredient;
 				}
+			}
+			RefreshFinisherNames();
+			ChemistryInstalled = true;
+		}
+
+		internal static void RefreshFinisherNames()
+		{
+			var ui = ChemFinisherUIManager.Instance;
+			var openRows = ui != null && ui.UIPanel != null && ui.UIPanel.activeSelf && ui.LayoutGroup != null
+				? ui.LayoutGroup.GetComponentsInChildren<ChemFinishElement>(true) : null;
+			// Vanilla caches these names at first use. Both the picker and the selected target read this field.
+			// InitRecipes builds a fresh localized list without changing the registered recipes.
+			foreach (var native in ChemFinisherRecipe.InitRecipes())
+				SetName(ChemFinisherRecipe.GetRecipeById(native.identifier), native.displayName);
+
+			foreach (var recipe in ownedRecipes)
+			{
+				var spec = Find(recipe.identifier);
+				if (spec != null) SetName(recipe, DisplayName(spec));
+			}
+
+			void SetName(ChemFinisherRecipe recipe, string name)
+			{
+				if (recipe == null) return;
+				recipe.displayName = name;
+				if (openRows == null) return;
+				foreach (var row in openRows)
+					if (row.identifier == recipe.identifier && row.displayTMP != null) row.displayTMP.text = name;
 			}
 		}
 
@@ -93,10 +121,11 @@ namespace MedicineCraftingbyKuon
 			ownedRecipes.Clear();
 			if (previousSynaprestName != null)
 			{
-				var liquid = Liquid.GetLiquidFromId("synaprest");
+				var liquid = Liquid.GetLiquidFromId(Liquids.Synaprest);
 				if (liquid?.displayName == "塞纳普斯" || liquid?.displayName == L.T("liq_synaprest", "塞纳普斯")) liquid.displayName = previousSynaprestName;
 			}
 			previousSynaprestName = null;
+			ChemistryInstalled = false;
 		}
 
 		private static void AddLiquid(string id, string name, int particleSize, string color)
@@ -111,7 +140,7 @@ namespace MedicineCraftingbyKuon
 					identifier = id,
 					displayName = name,
 					part = "PART_" + id.ToUpperInvariant(),
-					currentPart = "CURRENT_PART_" + id.ToUpperInvariant(),
+					currentPart = Liquids.CurrentPart(id),
 					particleSize = particleSize,
 					baseMaxPurityFromMachine = 12,
 					basePurifierRemoveAmount = 4000,
@@ -133,7 +162,7 @@ namespace MedicineCraftingbyKuon
 		{
 			if (!r.Original)
 			{
-				return r.Id == "PE_immunivax" ? L.T("item_immunivax_name", r.Name) : r.Name;
+				return r.Id == MedicineCatalog.Immunivax ? L.T("item_immunivax_name", r.Name) : r.Name;
 			}
 			string key = "item_" + r.Id + "_name";
 			return LocHelper.GetLocalizedOrDefault("Item", key, r.Name);
@@ -143,11 +172,11 @@ namespace MedicineCraftingbyKuon
 		{
 			return r.Ingredient switch
 			{
-				"pe_antibiotic" => L.T("liq_antibiotic", "噬菌霉素"),
-				"pe_salve" => L.T("liq_salve", "南丁格尔软膏"),
-				"pe_immunivax" => L.T("liq_immunivax", "伊缪宁维克"),
-				"synaprest" => L.T("liq_synaprest", "塞纳普斯"),
-				"pe_oxymo" => L.T("liq_oxymo", "奥克西莫"),
+				Liquids.Antibiotic => L.T("liq_antibiotic", "噬菌霉素"),
+				Liquids.Salve => L.T("liq_salve", "南丁格尔软膏"),
+				Liquids.Immunivax => L.T("liq_immunivax", "伊缪宁维克"),
+				Liquids.Synaprest => L.T("liq_synaprest", "塞纳普斯"),
+				Liquids.Oxymo => L.T("liq_oxymo", "奥克西莫"),
 				_ => Liquid.GetLiquidFromId(r.Ingredient)?.displayName ?? r.Name,
 			};
 		}
@@ -185,14 +214,13 @@ namespace MedicineCraftingbyKuon
 
 		internal static string RawItemId(RecipeSpec r)
 		{
-			return "PE_raw_" + r.Ingredient;
+			return MedicineCatalog.RawPrefix + r.Ingredient;
 		}
 
 		internal static void Register(ModItemDirectory directory)
 		{
 			if (!directory.Has(CertificationSupplies.ChipId)) directory.Add(CertificationSupplies.ChipId, CertificationSupplies.CreateChip);
 			if (!directory.Has(Centrifuge.Id)) directory.Add(Centrifuge.Id,Centrifuge.Create);
-			InstallChemistry();
 			foreach (RecipeSpec item in All.Where((RecipeSpec x) => !x.Original))
 			{
 				RecipeSpec spec = item;
@@ -212,38 +240,38 @@ namespace MedicineCraftingbyKuon
 					directory.Add(RawItemId(spec3), () => RawBottle(Find(spec3.Id)));
 				}
 			}
-			if (!directory.Has("PE_reducing_agent"))
+			if (!directory.Has(MedicineCatalog.ReducingBottle))
 			{
-				directory.Add("PE_reducing_agent", ReducingBottle);
+				directory.Add(MedicineCatalog.ReducingBottle, ReducingBottle);
 			}
-			if (!directory.Has("PE_caffeine_solution"))
+			if (!directory.Has(MedicineCatalog.CaffeineBottle))
 			{
-				directory.Add("PE_caffeine_solution", () => SupplyBottle("caffeine", L.T("supply_caffeine_name", "咖啡因原液"), Settings.Current.CaffeinePrice));
+				directory.Add(MedicineCatalog.CaffeineBottle, () => SupplyBottle("caffeine", L.T("supply_caffeine_name", "咖啡因原液"), Settings.Current.Prices.CaffeinePrice));
 			}
-			if (!directory.Has("PE_stabilizer_solution"))
+			if (!directory.Has(MedicineCatalog.StabilizerBottle))
 			{
-				directory.Add("PE_stabilizer_solution", () => SupplyBottle("stabilizing_agent", L.T("supply_stabilizer_name", "稳定剂原液"), Settings.Current.StabilizerPrice));
+				directory.Add(MedicineCatalog.StabilizerBottle, () => SupplyBottle("stabilizing_agent", L.T("supply_stabilizer_name", "稳定剂原液"), Settings.Current.Prices.StabilizerPrice));
 			}
-			if (!directory.Has("PE_fanta_solution"))
+			if (!directory.Has(MedicineCatalog.FantaBottle))
 			{
-				directory.Add("PE_fanta_solution", () => SupplyBottle("fanta", L.T("supply_fanta_name", "镇痛原液"), Settings.Current.FantaPrice, 3));
+				directory.Add(MedicineCatalog.FantaBottle, () => SupplyBottle("fanta", L.T("supply_fanta_name", "镇痛原液"), Settings.Current.Prices.FantaPrice, 3));
 			}
-			if (!directory.Has("PE_fat_solution"))
+			if (!directory.Has(MedicineCatalog.FatBottle))
 			{
-				directory.Add("PE_fat_solution", () => SupplyBottle("fat", L.T("supply_fat_name", "医用油脂"), Settings.Current.FatPrice));
+				directory.Add(MedicineCatalog.FatBottle, () => SupplyBottle("fat", L.T("supply_fat_name", "医用油脂"), Settings.Current.Prices.FatPrice));
 			}
-			if (!directory.Has("PE_pharma_certificate_2026_11_07"))
+			if (!directory.Has(MedicineCatalog.CarmichealPlate))
 			{
-				directory.Add("PE_pharma_certificate_2026_11_07", PharmaCertificate.CreateDocument);
+				directory.Add(MedicineCatalog.CarmichealPlate, PharmaCertificate.CreateDocument);
 			}
 			if (!directory.Has(CompanyPlates.PastelPlate))
 				directory.Add(CompanyPlates.PastelPlate, () => CompanyPlates.Create(CompanyPlates.Pastel));
-			if (!directory.Has("PE_pharma_certifier_2026_11_07"))
+			if (!directory.Has(MedicineCatalog.Certifier))
 			{
-				directory.Add("PE_pharma_certifier_2026_11_07", CertificateMachine.Create);
+				directory.Add(MedicineCatalog.Certifier, CertificateMachine.Create);
 			}
 			// Existing handnotes keep their saved text. New games use the native paper item.
-			foreach (string noteId in new[] { "PE_book_2", "PE_book_3", "PE_book_4", "PE_oxymo_formula" })
+			foreach (string noteId in new[] { MedicineCatalog.BookII, MedicineCatalog.BookIII, MedicineCatalog.BookIV, MedicineCatalog.OxymoFormula })
 			{
 				if (!directory.Has(noteId))
 					directory.Add(noteId, () => ArchivedNote(noteId));
@@ -252,12 +280,25 @@ namespace MedicineCraftingbyKuon
 
 		internal static void InitializeComposition(GameItem item, RecipeSpec r)
 		{
-			if (item != null && !item.IsTag("CHEMICAL_PRODUCT_TAG"))
-			{
+			if (item == null || r == null) return;
+			EnsureChemistry();
+			// The decoder needs the targeting callbacks now and will replace the factory's tags next.
+			if (SaveManager.IsDecoding)
 				ChemicalHelper.InitChemItem(item, isBlendable: true, isSoluble: true);
-				if (ChemicalHelper.GetTotalVolume(item) <= 0) FillStockDose(item, r);
-				RestoreProductGrade(item, r.Ingredient);
+			else RestoreComposition(item, r);
+		}
+
+		internal static void RestoreComposition(GameItem item, RecipeSpec r)
+		{
+			if (!item.IsTag("CHEM_ITEM_TAG")) item.EnableTag("CHEM_ITEM_TAG");
+			if (ChemicalHelper.GetTotalVolume(item) <= 0)
+			{
+				// InitChemItem zeros every liquid, so only use it on an empty dose.
+				ChemicalHelper.InitChemItem(item, isBlendable: true, isSoluble: true);
+				FillMissingDose(item, r);
 			}
+			RestoreProductGrade(item, r.Ingredient);
+			DrugSaleFeedback.EnsureIntent(item, r);
 		}
 
 		internal static void RestoreProductGrade(GameItem item, string ingredient)
@@ -270,30 +311,40 @@ namespace MedicineCraftingbyKuon
 				item.ModifyTag("ACTIVATE_INGREDIENT_TAG", tag => tag.Enable().SetString(active));
 			}
 			var grade = ChemicalProductHelper.GetChemicalFeature(item);
-			if (grade?.realCondition == null || grade.fakeCondition == null)
-				ChemicalProductHelper.GradeProduct(item);
-			else if (!item.IsTag("CHEMICAL_PRODUCT_PURITY_TAG"))
-			{
-				// GradeProduct would also replace a saved counterfeit label.
-				int amount = item.GetTagReadonly(Liquid.GetCurrentPartFromId(active)).GetInt();
-				double purity = 100.0 * amount / ChemicalHelper.GetTotalVolume(item);
-				item.ModifyTag("CHEMICAL_PRODUCT_PURITY_TAG", tag => tag.Enable().SetDouble(purity));
-			}
+			var label = grade?.fakeCondition;
+			bool relabeled = label != null && label.identifier != grade.realCondition?.identifier;
+			// Vanilla grades the actual mixture and writes both conditions on the same feature.
+			ChemicalProductHelper.GradeProduct(item);
+			if (relabeled) grade.fakeCondition = label;
 		}
 
-		internal static void FillStockDose(GameItem item, RecipeSpec recipe)
+		internal static void FillMissingDose(GameItem item, RecipeSpec recipe, int? defaultActiveUL = null)
 		{
-			ChemFinisherRecipe.SetCompositionByPurity(item, 60, 80, recipe.Volume, recipe.Ingredient);
+			int? activeUL = defaultActiveUL;
+			if (item.IsTag("CHEMICAL_PRODUCT_PURITY_TAG"))
+			{
+				double saved = item.GetTagReadonly("CHEMICAL_PRODUCT_PURITY_TAG").GetDouble();
+				if (saved >= 0 && saved <= 100)
+					activeUL = (int)Math.Round(recipe.Volume * saved / 100.0, MidpointRounding.AwayFromZero);
+			}
+			if (activeUL.HasValue)
+			{
+				// Purity records the active fraction but cannot identify the original filler.
+				ChemicalHelper.SetChemContentUL(item, recipe.Ingredient, activeUL.Value);
+				ChemicalHelper.SetChemContentUL(item, "starch", recipe.Volume - activeUL.Value);
+			}
+			else ChemFinisherRecipe.SetCompositionByPurity(item, 60, 80, recipe.Volume, recipe.Ingredient);
+			item.ModifyTag("ACTIVATE_INGREDIENT_TAG", tag => tag.Enable().SetString(recipe.Ingredient));
 		}
 
 		private static GameItem ReducingBottle()
 		{
 			GameItem gameItem = DirectoryMaster.Item("mini_bottle");
 			ChemicalHelper.RemoveAllLiquid(gameItem);
-			WaterHelper.AddLiquid(gameItem, "reducing_agent", Settings.Current.ReducingAgentVolume);
+			WaterHelper.AddLiquid(gameItem, "reducing_agent", Settings.Current.Prices.ReducingAgentVolumeUL);
 			gameItem.name = L.T("supply_reducing_name", "还原剂补充瓶");
 			gameItem.shortDescription = L.T("supply_reducing_desc", "化学反应通用试剂。");
-			gameItem.unitValue = Settings.Current.ReducingAgentPrice;
+			gameItem.unitValue = Settings.Current.Prices.ReducingAgentPrice;
 			gameItem.SetGameItemType("CHEMICAL");
 			WaterFeatureHelper.OnLiquidChanged(gameItem, exposeFeature: true);
 			ModHelper.SetSource(gameItem, Entry.Id, Entry.DisplayName);
@@ -304,9 +355,9 @@ namespace MedicineCraftingbyKuon
 		{
 			GameItem gameItem = DirectoryMaster.Item("mini_bottle");
 			ChemicalHelper.RemoveAllLiquid(gameItem);
-			WaterHelper.AddLiquid(gameItem, ingredient, 20000);
+			WaterHelper.AddLiquid(gameItem, ingredient, Settings.Current.Prices.SupplyVolumeUL);
 			gameItem.name = name;
-			gameItem.shortDescription = L.T("supply_bottle_desc", "20毫升{0}，可直接配用。", LiquidName(ingredient));
+			gameItem.shortDescription = L.T("supply_bottle_desc", "{1}毫升{0}，可直接配用。", LiquidName(ingredient), (Settings.Current.Prices.SupplyVolumeUL / 1000m).ToString("g", L.NumberCulture));
 			gameItem.unitValue = price;
 			gameItem.SetGameItemType("CHEMICAL");
 			if (contraband > 0)
@@ -320,9 +371,11 @@ namespace MedicineCraftingbyKuon
 
 		private static GameItem RawBottle(RecipeSpec r)
 		{
+			// An external mod can invoke this registered factory before difficulty is applied.
+			EnsureChemistry();
 			GameItem gameItem = DirectoryMaster.Item("mini_bottle");
 			ChemicalHelper.RemoveAllLiquid(gameItem);
-			if (r.Id == "PE_immunivax")
+			if (r.Id == MedicineCatalog.Immunivax)
 			{
 				int waterVolume = r.RawVolume / 13;
 				ChemFinisherRecipe.SetCompositionByPurity(gameItem, 72, 87, r.RawVolume - waterVolume, r.Ingredient);
@@ -334,7 +387,7 @@ namespace MedicineCraftingbyKuon
 				WaterHelper.AddLiquid(gameItem, r.Ingredient, r.RawVolume);
 			}
 			gameItem.name = IngredientName(r);
-			if (r.Ingredient == "pe_salve")
+			if (r.Ingredient == Liquids.Salve)
 			{
 				gameItem.onLoaded += loaded =>
 				{
@@ -349,7 +402,7 @@ namespace MedicineCraftingbyKuon
 				ContrabandHelper.InitContrabandItem(gameItem, r.Contraband);
 			}
 			WaterFeatureHelper.OnLiquidChanged(gameItem, exposeFeature: true);
-			if (r.Id == "PE_immunivax")
+			if (r.Id == MedicineCatalog.Immunivax)
 			{
 				gameItem.unitValue = r.RawPrice;
 			}
@@ -395,20 +448,20 @@ namespace MedicineCraftingbyKuon
 			case "PE_bottle_pe_antibiotic_precursor":
 				text = L.T("tooltip_precursor_antibiotic", "滤去残渣，蒸干后可压成无证噬菌霉素片。要做正规药片，再用母版认证。");
 				break;
-			case "PE_caffeine_solution":
-				text = L.T("tooltip_supply_caffeine", "内含 20 mL 咖啡因，可用于免疫宁和原版配方。");
+			case MedicineCatalog.CaffeineBottle:
+				text = L.T("tooltip_supply_caffeine", "内含 {0} mL 咖啡因，可用于免疫宁和原版配方。", (Settings.Current.Prices.SupplyVolumeUL / 1000m).ToString("g", L.NumberCulture));
 				break;
-			case "PE_reducing_agent":
-				text = L.T("tooltip_supply_reducing", "内含 20 mL 还原剂，可用于奥克莫吸等原版配方，也可制备塞纳普斯所需的芬太。");
+			case MedicineCatalog.ReducingBottle:
+				text = L.T("tooltip_supply_reducing", "内含 {0} mL 还原剂，可用于奥克莫吸等原版配方，也可制备塞纳普斯所需的芬太。", (Settings.Current.Prices.ReducingAgentVolumeUL / 1000m).ToString("g", L.NumberCulture));
 				break;
-			case "PE_stabilizer_solution":
-				text = L.T("tooltip_supply_stabilizer", "{0}20毫升，可用于原版配方。", LiquidName("stabilizing_agent"));
+			case MedicineCatalog.StabilizerBottle:
+				text = L.T("tooltip_supply_stabilizer", "{0}{1}毫升，可用于原版配方。", LiquidName("stabilizing_agent"), (Settings.Current.Prices.SupplyVolumeUL / 1000m).ToString("g", L.NumberCulture));
 				break;
-			case "PE_fanta_solution":
-				text = L.T("tooltip_supply_fanta", "内含20毫升芬太，可用于配制塞纳普斯。");
+			case MedicineCatalog.FantaBottle:
+				text = L.T("tooltip_supply_fanta", "内含{0}毫升芬太，可用于配制塞纳普斯。", (Settings.Current.Prices.SupplyVolumeUL / 1000m).ToString("g", L.NumberCulture));
 				break;
-			case "PE_fat_solution":
-				text = L.T("tooltip_supply_fat", "内含20毫升脂肪。");
+			case MedicineCatalog.FatBottle:
+				text = L.T("tooltip_supply_fat", "内含{0}毫升脂肪。", (Settings.Current.Prices.SupplyVolumeUL / 1000m).ToString("g", L.NumberCulture));
 				break;
 			default:
 				return false;
@@ -428,34 +481,22 @@ namespace MedicineCraftingbyKuon
 		}
 
 	}
-	[HarmonyPatch]
 	internal static class NativeDrugFactories
 	{
-		private static readonly Dictionary<string, string> ids = new Dictionary<string, string>
-		{
-			{ "UnlicensedPhagimycinPill", "unlicensed_phagimycin_pill" },
-			{ "PhagimycinPill", "phagimycin_pill" },
-			{ "HealingSalve", "salve" },
-			{ "SynaprestInjector", "black_injector" }
-		};
+		private static readonly Dictionary<string, string> ids = MedicineCatalog.Recipes
+			.Where(item => item.Factory != null).ToDictionary(item => item.Factory, item => item.Id);
 
-		private static IEnumerable<MethodBase> TargetMethods()
+		internal static IEnumerable<MethodBase> TargetMethods()
 		{
-			return ((IEnumerable<string>)ids.Keys).Select((Func<string, MethodBase>)((string name) => AccessTools.Method(typeof(MedsItemDirectory), name)));
+			return ids.Keys.Select(name => AccessTools.Method(typeof(MedsItemDirectory), name));
 		}
 
 		private static void Postfix(MethodBase __originalMethod, GameItem __result)
 		{
 			if (Entry.Enabled && !MedicineBuyer.CreatingReference && __result != null)
 			{
-				if (SaveManager.IsDecoding)
-				{
-					ChemicalHelper.InitChemItem(__result, isBlendable: true, isSoluble: true);
-					return;
-				}
 				RecipeSpec recipeSpec = Catalog.Find(ids[__originalMethod.Name]);
 				Catalog.InitializeComposition(__result, recipeSpec);
-				DrugSaleFeedback.EnsureIntent(__result, recipeSpec);
 			}
 		}
 	}
@@ -470,9 +511,9 @@ namespace MedicineCraftingbyKuon
 			return id switch
 			{
 				"RETIRED_CHEMIST" => 1, 
-				"PE_RETIRED_CHEMIST_II" => 2, 
-				"PE_RETIRED_CHEMIST_III" => 3, 
-				"PE_RETIRED_CHEMIST_IV" => 4, 
+				MedicineCatalog.UpgradeII => 2,
+				MedicineCatalog.UpgradeIII => 3,
+				MedicineCatalog.UpgradeIV => 4,
 				_ => 0, 
 			};
 		}
@@ -519,14 +560,13 @@ namespace MedicineCraftingbyKuon
 		private static void Postfix(Dictionary<string, NetworkUpgrade> __result) =>
 			ChannelPresentation.Refresh(__result);
 	}
-	[HarmonyPatch(typeof(SoldItem), "GetGameItem")]
 	internal static class DrugSaleFeedback
 	{
 		internal static void EnsureIntent(GameItem item, RecipeSpec recipe)
 		{
-			if (recipe != null && recipe.Id != "pink_injector" && ChemicalProductHelper.HasChemicalPurity(item) && ChemicalFeedbackHelper.GetChemicalIntent(item) == ChemicalFeedbackHelper.ChemicalIntent.NONE)
+			if (recipe != null && recipe.Id != MedicineCatalog.Pink && ChemicalProductHelper.HasChemicalPurity(item) && ChemicalFeedbackHelper.GetChemicalIntent(item) == ChemicalFeedbackHelper.ChemicalIntent.NONE)
 			{
-				ChemicalFeedbackHelper.ChemicalIntent intent = ((!(recipe.Id == "black_injector")) ? ChemicalFeedbackHelper.ChemicalIntent.MEDICAL : ChemicalFeedbackHelper.ChemicalIntent.SYNAPREST);
+				ChemicalFeedbackHelper.ChemicalIntent intent = ((!(recipe.Id == MedicineCatalog.Black)) ? ChemicalFeedbackHelper.ChemicalIntent.MEDICAL : ChemicalFeedbackHelper.ChemicalIntent.SYNAPREST);
 				ChemicalFeedbackHelper.InitChemicalIntentItem(item, intent);
 			}
 		}
@@ -539,12 +579,11 @@ namespace MedicineCraftingbyKuon
 			}
 		}
 	}
-	[HarmonyPatch(typeof(ChemicalFeedbackHelper), "IsSynaprest")]
 	internal static class SoldBlackInjectorEffect
 	{
 		private static void Postfix(GameItem item, ref bool __result)
 		{
-			if (Entry.Enabled && item?.identifier == "black_injector" && ChemicalProductHelper.HasChemicalPurity(item))
+			if (Entry.Enabled && item?.identifier == MedicineCatalog.Black && ChemicalProductHelper.HasChemicalPurity(item))
 			{
 				__result = SynaprestPurity.HasEffectivePurity(item);
 			}
@@ -557,6 +596,9 @@ namespace MedicineCraftingbyKuon
 
 		internal static bool Enabled;
 		private static ModLog log;
+		private static ILookup<int, ItemFeature> savedPurity;
+		private ModManifest localizedManifest;
+		private string defaultName;
 
 		internal static void Warn(string message)
 		{
@@ -577,7 +619,10 @@ namespace MedicineCraftingbyKuon
 				Enabled = true;
 				ModHook.OnModItemDirectoryInit += Catalog.Register;
 				ModHook.OnGameLoadedInit += Progress.RegisterUpgrades;
-				ModHook.OnGameLoadedEarly += Catalog.InstallChemistry;
+				ModHook.OnDifficultyApplied += DifficultyApplied;
+				ModHook.OnGameLoadedNormal += RememberSavedPurity;
+				ModHook.OnGameLoadedLate += StorePatches.OnInventoryReady;
+				ModHook.OnGameLoadedLate += RestoreStoreMedicine;
 				ModHook.OnGameLoadedLate += Loaded;
 				ModHook.OnNewGameStarted += NewGame;
 				ModHook.OnNetworkUpgradeUnlocked += Progress.Upgraded;
@@ -596,14 +641,24 @@ namespace MedicineCraftingbyKuon
 		public void OnDisable()
 		{
 			Enabled = false;
-			LocalizedQualityPatches.Reset();
+			if (localizedManifest != null)
+			{
+				LocalizationSettings.SelectedLocaleChanged -= OnLocaleChanged;
+				localizedManifest.Name = defaultName;
+				localizedManifest = null;
+			}
+			StorePatches.Reset();
 			IsotopeHighlights.Clear();
 			ChipReadout.Clear();
 			MedicineBuyer.ClearReferences();
 			MachineMotion.Clear();
 			ModHook.OnModItemDirectoryInit -= Catalog.Register;
 			ModHook.OnGameLoadedInit -= Progress.RegisterUpgrades;
-			ModHook.OnGameLoadedEarly -= Catalog.InstallChemistry;
+			ModHook.OnDifficultyApplied -= DifficultyApplied;
+			ModHook.OnGameLoadedNormal -= RememberSavedPurity;
+			ModHook.OnGameLoadedLate -= StorePatches.OnInventoryReady;
+			ModHook.OnGameLoadedLate -= RestoreStoreMedicine;
+			savedPurity = null;
 			ModHook.OnGameLoadedLate -= Loaded;
 			ModHook.OnNewGameStarted -= NewGame;
 			ModHook.OnNetworkUpgradeUnlocked -= Progress.Upgraded;
@@ -626,9 +681,19 @@ namespace MedicineCraftingbyKuon
 			}
 		}
 
+		private void DifficultyApplied(string _)
+		{
+			// Balance.json is a package file. Initial items need its settings even if audio is still loading.
+			if (localizedManifest == null) Settings.Load();
+			StorePatches.OnDifficultyApplied();
+		}
+
 		private static void NewGame(string _)
 		{
+			StorePatches.OnInventoryReady();
+			savedPurity = null;
 			Progress.RegisterUpgrades();
+			RestoreStoreMedicine();
 			Loaded();
 		}
 
@@ -636,15 +701,11 @@ namespace MedicineCraftingbyKuon
 		{
 			if (Enabled)
 			{
-				LocalizedQualityPatches.BeginLoad();
 				IsotopeHighlights.Clear();
 				MedicineBuyer.ClearReferences();
-				Catalog.InstallChemistry();
 				Progress.Loaded();
 				CertificationClaims.Restore();
 				PharmaGuide.RefreshOpen();
-				var store = EmporiumEntry.Instance;
-				if (store != null) RestoreMedicineAfterLoad(store.GetAllItems());
 				CertificateMachine.RefreshAppearance();
 				MachineMotion.TrackLoaded();
 				if (ModHook.Instance != null && ModHook.Instance.GetComponent<ExpansionTick>() == null)
@@ -654,25 +715,54 @@ namespace MedicineCraftingbyKuon
 			}
 		}
 
-		// LoadGame replaces itemFeatures with the saved list after every item.onLoaded callback.
+		private static void RememberSavedPurity()
+		{
+			// LoadGame clears this list before OnGameLoadedLate, including grades it could not attach.
+			savedPurity = PlayerStore.Instance.savedItemFeatureList?
+				.Where(feature => feature?.category == "CATEGORY_CHEMICAL_PURITY")
+				.ToLookup(feature => feature.parentItemUniqueId);
+		}
+
+		private static void RestoreStoreMedicine()
+		{
+			var grades = savedPurity;
+			savedPurity = null;
+			var store = EmporiumEntry.Instance;
+			if (store == null) return;
+			Catalog.EnsureChemistry();
+
+			// LoadGame decodes both inventories, but GetAllItems omits them when reattaching saved features.
+			var extra = GraphUtils.FindAllChildrenType<GameItem>(store.soldElement);
+			extra.AddRange(GraphUtils.FindAllChildrenType<GameItem>(store.hirelingInv));
+			foreach (var item in extra)
+			{
+				var grade = grades?[item.uniqueId].FirstOrDefault();
+				if (grade == null || (item.identifier != Immunivax.NativeItemId && Catalog.Find(item.identifier) == null)) continue;
+				item.RemoveFeatureByCategory(grade.category);
+				item.itemFeatures.Add(grade); // Match LoadGame: attach the saved label without firing activation actions.
+			}
+			var inventory = store.GetAllItems();
+			inventory.AddRange(extra);
+			RestoreMedicineAfterLoad(inventory);
+		}
+
+		// The saved feature list has now replaced the factory and item.onLoaded features.
 		internal static void RestoreMedicineAfterLoad(IEnumerable<GameItem> inventory)
 		{
-			SynaprestPurity.RestoreOwnedDoses(inventory, Catalog.Find("black_injector"));
 			foreach (var item in inventory)
 			{
 				if (item == null) continue;
-				if (item.identifier == "black_injector" && (item.IsGameItemType("NARCOTIC") || item.IsTag("NARCOTIC")))
-					item.RemoveGameItemType("NARCOTIC");
+				if (item.identifier == "black_injector")
+				{
+					if (item.IsGameItemType("NARCOTIC") || item.IsTag("NARCOTIC")) item.RemoveGameItemType("NARCOTIC");
+					if (GeneralHelper.IsItemOwned(item)) SynaprestPurity.Bind(item);
+				}
 				if (item.identifier == Immunivax.NativeItemId)
 					Immunivax.EnsureNativeComposition(item);
 				else if (item.identifier == "pink_injector")
 					Oxymo.RestoreGrade(item);
 				else if (Catalog.Find(item.identifier) is RecipeSpec recipe)
-				{
-					if (recipe.Original && !ChemicalProductHelper.HasChemicalPurity(item)) Catalog.InitializeComposition(item, recipe);
-					else if (ChemicalProductHelper.HasChemicalPurity(item) && ChemicalHelper.GetTotalVolume(item) > 0)
-						Catalog.RestoreProductGrade(item, recipe.Ingredient);
-				}
+					Catalog.RestoreComposition(item, recipe);
 			}
 		}
 
@@ -684,11 +774,27 @@ namespace MedicineCraftingbyKuon
 			}
 		}
 
-		private static void AssetsLoaded(LoadedMod mod)
+		private void OnLocaleChanged(UnityEngine.Localization.Locale _)
 		{
-			if (mod?.Manifest?.ID == Id)
+			if (localizedManifest != null) localizedManifest.Name = DisplayName;
+			StorePatches.OnLocaleChanged();
+		}
+
+		private void AssetsLoaded(LoadedMod mod)
+		{
+			if (Enabled && mod?.Manifest?.ID == Id)
 			{
+				if (localizedManifest == null)
+				{
+					localizedManifest = mod.Manifest;
+					defaultName = localizedManifest.Name;
+					LocalizationSettings.SelectedLocaleChanged += OnLocaleChanged;
+				}
+				localizedManifest.Name = DisplayName;
 				Settings.Load();
+				// Assets can finish after difficulty or after the locale-change notification.
+				if (Catalog.ChemistryInstalled) Catalog.InstallChemistry();
+				StorePatches.TryInstallLocalized(namesAlreadyRefreshed: Catalog.ChemistryInstalled);
 				CompanyPlates.SizeSprites(mod);
 				foreach (var directory in UnityEngine.Object.FindObjectsOfType<ModItemDirectory>())
 					Catalog.Register(directory);
@@ -717,6 +823,7 @@ namespace MedicineCraftingbyKuon
 			}
 			SynaprestPurity.Tooltip(builder, item);
 			if (item?.identifier == CertificationSupplies.ChipId) CertificationSupplies.AddChipTooltip(builder, item);
+			if (item?.identifier == CertificateMachine.ItemId) CertificateMachine.AddTrayTooltip(builder, item);
 			if (item != null) Catalog.SupplyTooltip(builder, item);
 		}
 
@@ -738,7 +845,7 @@ namespace MedicineCraftingbyKuon
 		{
 			if (Entry.Enabled)
 			{
-				LocalizedQualityPatches.TryInstall();
+				StorePatches.TryInstallLocalized();
 				MachineMotion.Tick();
 				IsotopeHighlights.Tick();
 			}
@@ -750,7 +857,6 @@ namespace MedicineCraftingbyKuon
 			}
 		}
 	}
-	[HarmonyPatch(typeof(StoreClientListSpec), "CreateRetiredChemist")]
 	internal static class RetiredChemistExpansion
 	{
 		private static void Postfix(StoreClient __result)
@@ -776,23 +882,21 @@ namespace MedicineCraftingbyKuon
 		}
 	}
 
-	[HarmonyPatch(typeof(MedsItemDirectory), "ImmunivaxInjector")]
 	internal static class Immunivax
 	{
-		internal const string ItemId = "PE_immunivax";
-		internal const string NativeItemId = "large_purple_injector";
+		internal const string ItemId = MedicineCatalog.Immunivax;
+		internal const string NativeItemId = MedicineCatalog.NativeImmunivax;
 
-		internal const string Ingredient = "pe_immunivax";
+		internal const string Ingredient = Liquids.Immunivax;
 
-		internal const string SupplyId = "PE_raw_pe_immunivax";
+		internal const string SupplyId = MedicineCatalog.RawImmunivax;
 
-		private const double MinimumPurity = 60.0;
+		private static double MinimumPurity => Settings.Current.Drugs[Drug.Immunivax].MinimumPurity;
 
 		private static void Postfix(GameItem __result)
 		{
 			if (!Entry.Enabled || MedicineBuyer.CreatingReference || __result == null) return;
 			if (!SaveManager.IsDecoding) EnsureNativeComposition(__result);
-			__result.onLoaded += EnsureNativeComposition;
 		}
 
 		internal static void EnsureNativeComposition(GameItem item)
@@ -802,22 +906,19 @@ namespace MedicineCraftingbyKuon
 			if (!Liquid.LiquidDict.ContainsKey(recipe.Ingredient)) Catalog.InstallChemistry();
 			if (!item.IsTag("CHEM_ITEM_TAG")) item.EnableTag("CHEM_ITEM_TAG");
 			if (ChemicalHelper.GetTotalVolume(item) <= 0)
-			{
-				Catalog.FillStockDose(item, recipe);
-				item.ModifyTag("ACTIVATE_INGREDIENT_TAG", tag => tag.Enable().SetString(Ingredient));
-			}
+				Catalog.FillMissingDose(item, recipe);
 			Catalog.RestoreProductGrade(item, Ingredient);
 		}
 
 		internal static GameItem Create(RecipeSpec recipe)
 		{
-			GameItem gameItem = ItemDirectory.CreateEmptyItem("PE_immunivax").SetSpriteAndShape("Items/items_medical", "injector_purple_large");
+			GameItem gameItem = ItemDirectory.CreateEmptyItem(MedicineCatalog.Immunivax).SetSpriteAndShape("Items/items_medical", "injector_purple_large");
 			gameItem.name = L.T("item_immunivax_name", recipe.Name);
-			gameItem.shortDescription = L.T("item_immunivax_desc", "暂时抑制哨兵崩溃综合征的症状。真实纯度达到60%时可使用。");
+			gameItem.shortDescription = L.T("item_immunivax_desc", "暂时抑制哨兵崩溃综合征的症状。真实纯度达到{0}%时可使用。", MinimumPurity.ToString("g", L.NumberCulture));
 			gameItem.onLoaded += loaded =>
 			{
 				loaded.name = L.T("item_immunivax_name", "免疫宁注射器");
-				loaded.shortDescription = L.T("item_immunivax_desc", "暂时抑制哨兵崩溃综合征的症状。真实纯度达到60%时可使用。");
+				loaded.shortDescription = L.T("item_immunivax_desc", "暂时抑制哨兵崩溃综合征的症状。真实纯度达到{0}%时可使用。", MinimumPurity.ToString("g", L.NumberCulture));
 			};
 			gameItem.unitValue = recipe.Value;
 			gameItem.SetGameItemType("MEDICAL");
@@ -844,7 +945,6 @@ namespace MedicineCraftingbyKuon
 				tag.Enable().SetString("Immunivax");
 			});
 			Catalog.InitializeComposition(gameItem, recipe);
-			DrugSaleFeedback.EnsureIntent(gameItem, recipe);
 			gameItem.canActivateSlotItemFunc = (GameItem dose, GameInventory _, SlotMarker __) => CanUse(dose);
 			gameItem.mayActivateSlotItemFunc = (GameItem dose, GameInventory _, SlotMarker __) => CanUse(dose);
 			gameItem.onActivateSlotItemFunc = delegate(GameItem dose, GameInventory _, SlotMarker __)
@@ -889,12 +989,11 @@ namespace MedicineCraftingbyKuon
 			}
 		}
 	}
-	[HarmonyPatch(typeof(InspectionUIManager), "CanOpenConfrontPanel")]
 	internal static class ImmunivaxInspection
 	{
 		private static bool Prefix(GameItem gameItem, ref bool __result)
 		{
-			if (gameItem?.identifier != "PE_immunivax")
+			if (gameItem?.identifier != MedicineCatalog.Immunivax)
 			{
 				return true;
 			}
@@ -904,37 +1003,12 @@ namespace MedicineCraftingbyKuon
 	}
 	internal static class PharmaCertificate
 	{
-		internal const string DocumentId = "PE_pharma_certificate_2026_11_07";
-		internal const string DocumentTag = "PE_PHARMA_CERTIFICATE_TEMPLATE";
-		internal const string PillId = "unlicensed_phagimycin_pill";
+		internal const string DocumentId = MedicineCatalog.CarmichealPlate;
+		internal const string DocumentTag = SaveKeys.Plate;
+		internal const string PillId = MedicineCatalog.LoosePill;
 
 		internal static GameItem CreateDocument() => CompanyPlates.Create(CompanyPlates.Carmicheal);
 	}
-	[HarmonyPatch(typeof(StoreClient), "IsClientRefusingItem")]
-	internal static class CertifiedPillBuyer
-	{
-		private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
-		{
-			MethodInfo original = AccessTools.Method(typeof(ContrabandHelper), "IsContraband", new Type[1] { typeof(GameItem) });
-			MethodInfo replacement = AccessTools.Method(typeof(BrandCertification), nameof(BrandCertification.IsContrabandForBuyer));
-			MethodInfo types = AccessTools.Method(typeof(GameItem), nameof(GameItem.GetGameItemType));
-			MethodInfo buyerTypes = AccessTools.Method(typeof(BrandCertification), nameof(BrandCertification.TypesForBuyer));
-			foreach (CodeInstruction instruction in instructions)
-			{
-				bool checksContraband = instruction.Calls(original);
-				if (checksContraband || instruction.Calls(types))
-				{
-					CodeInstruction codeInstruction = new CodeInstruction(OpCodes.Ldarg_0);
-					instruction.MoveLabelsTo(codeInstruction);
-					yield return codeInstruction;
-					instruction.opcode = OpCodes.Call;
-					instruction.operand = checksContraband ? replacement : buyerTypes;
-				}
-				yield return instruction;
-			}
-		}
-	}
-	[HarmonyPatch(typeof(LabelerHelper), "CanEditLabel")]
 	internal static class CertificateLabelProtection
 	{
 		private static bool Prefix(ItemFeature __0, ref bool __result)
@@ -947,7 +1021,6 @@ namespace MedicineCraftingbyKuon
 			return false;
 		}
 	}
-	[HarmonyPatch(typeof(GameItem), "MayStack")]
 	internal static class CertificateStackProtection
 	{
 		private static void Postfix(GameItem __instance, GameItem otherItem, ref bool __result)
@@ -988,7 +1061,7 @@ namespace MedicineCraftingbyKuon
 				{
 					continue;
 				}
-				if (chemFinishElement.identifier == "phagimycin_pill")
+				if (chemFinishElement.identifier == MedicineCatalog.LicensedPill)
 				{
 					chemFinishElement.gameObject.SetActive(value: false);
 					continue;
@@ -1006,7 +1079,6 @@ namespace MedicineCraftingbyKuon
 			}
 		}
 	}
-	[HarmonyPatch(typeof(ChemFinisherUIManager), "OpenUI")]
 	internal static class FinisherOptionsGuard
 	{
 		private static void Postfix(ChemFinisherUIManager __instance)
@@ -1014,7 +1086,6 @@ namespace MedicineCraftingbyKuon
 			ProductionGuards.RefreshChoices(__instance);
 		}
 	}
-	[HarmonyPatch(typeof(ChemFinisherUIManager), "OnChemRecipeSelected")]
 	internal static class FinisherSelectionGuard
 	{
 		private static bool Prefix(string identifier)
@@ -1022,7 +1093,6 @@ namespace MedicineCraftingbyKuon
 			return ProductionGuards.CanSelect(identifier);
 		}
 	}
-	[HarmonyPatch(typeof(ChemFinishElement), "OnButtonClick")]
 	internal static class FinisherElementGuard
 	{
 		private static bool Prefix(ChemFinishElement __instance)
@@ -1030,7 +1100,6 @@ namespace MedicineCraftingbyKuon
 			return ProductionGuards.CanSelect(__instance.identifier);
 		}
 	}
-	[HarmonyPatch(typeof(MachineChemFinisher), nameof(MachineChemFinisher.IntroduceImpurity))]
 	internal static class FinisherOutputMarking
 	{
 		private static void Postfix(GameItem chem)
@@ -1047,7 +1116,6 @@ namespace MedicineCraftingbyKuon
 			BrandCertification.MarkOutput(chem);
 		}
 	}
-	[HarmonyPatch(typeof(ChemFinisherRecipe), "CanOutput")]
 	internal static class FinisherRecipeGuard
 	{
 		private static bool Prefix(ChemFinisherRecipe __instance, GameItem container, ref bool __result)
@@ -1114,11 +1182,11 @@ namespace MedicineCraftingbyKuon
 			public bool Started;
 		}
 
-		internal const string StateKey = "chemist_progress_2026_11_06";
+		internal const string StateKey = SaveKeys.ChemistProgress;
 
 		private const string NativeUpgrade = "RETIRED_CHEMIST";
 
-		private static readonly string[] ChemistUpgrades = { NativeUpgrade, "PE_RETIRED_CHEMIST_II", "PE_RETIRED_CHEMIST_III", "PE_RETIRED_CHEMIST_IV" };
+		private static readonly string[] ChemistUpgrades = { NativeUpgrade, MedicineCatalog.UpgradeII, MedicineCatalog.UpgradeIII, MedicineCatalog.UpgradeIV };
 
 		private static readonly string[] Roman = new string[5] { "", "I", "II", "III", "IV" };
 
@@ -1499,7 +1567,7 @@ namespace MedicineCraftingbyKuon
 
 		internal static bool IsRecipeUnlocked(string id)
 		{
-			if (id == "phagimycin_pill") return false;
+			if (id == MedicineCatalog.LicensedPill) return false;
 			if (id == "pink_alt_injector") return true;
 			var recipe = Catalog.Find(id);
 			return recipe == null || Tier >= recipe.Tier;
@@ -1507,7 +1575,7 @@ namespace MedicineCraftingbyKuon
 
 		internal static string LockedReason(string id)
 		{
-			if (id == "phagimycin_pill")
+			if (id == MedicineCatalog.LicensedPill)
 			{
 				return L.T("locked_licensed_pill", "请先制作无证噬菌霉素片，再用药品认证机办理认证。操作见《专利药制作及认证指南》。");
 			}
@@ -1559,7 +1627,7 @@ namespace MedicineCraftingbyKuon
 			});
 		}
 
-		private const string SynaprestInjector = "black_injector";
+		private const string SynaprestInjector = MedicineCatalog.Black;
 		private const int SynaprestPerVisit = 5;
 		private static readonly string[] ChemistStock = { PharmaGuide.ItemId, CompanyPlates.CarmichealPlate, CompanyPlates.PastelPlate };
 
@@ -1651,431 +1719,6 @@ namespace MedicineCraftingbyKuon
 			Save(state);
 		}
 	}
-	public sealed class RecipeSpec
-	{
-		public string Id;
-
-		public string Name;
-
-		public string Ingredient;
-
-		public string Precursor;
-
-		public string PrecursorName;
-
-		public string Sprite;
-
-		public string Input;
-
-		public string Reagent;
-
-		public string AdditionalReagent;
-		public string FourthReagent;
-
-		public int ReactionPercentPerSecond;
-
-		public string ForbiddenIngredient;
-
-		public int ReagentDivisor = 1;
-
-		public int Tier;
-
-		public int Volume;
-
-		public int Value;
-
-		public int Contraband;
-
-		public int PrecursorPrice;
-
-		public int RawVolume = 20000;
-
-		public int RawPrice;
-
-		public int PrecursorVolume = 20000;
-
-		public int WaterVolume = 5000;
-
-		public double MinTemperature = 40.0;
-
-		public double MaxTemperature = 200.0;
-
-		public int YieldPercent = 100;
-
-		public int ReactionPerSecond = 1000;
-
-		public bool Original;
-	}
-	public sealed class BalanceSettings
-	{
-		public int RecipeRevision = 18;
-
-		public int[] UpgradeCosts = new int[3] { 750, 1500, 3000 };
-
-		public int ReducingAgentVolume = 20000;
-
-		public int ReducingAgentPrice = 10;
-
-		public int CaffeinePrice = 60;
-
-		public int StabilizerPrice = 80;
-
-		public int FantaPrice = 100;
-
-		public int FatPrice = 40;
-
-		public int CertificateMachinePrice = 300;
-
-
-		public List<RecipeSpec> Recipes = new List<RecipeSpec>
-		{
-			new RecipeSpec
-			{
-				Id = "unlicensed_phagimycin_pill",
-				Name = "无证噬菌霉素片",
-				Tier = 2,
-				Ingredient = "pe_antibiotic",
-				Volume = 1000,
-				Original = true,
-				Precursor = "pe_antibiotic_precursor",
-				PrecursorName = "医药原料",
-				PrecursorPrice = 50,
-				YieldPercent = 100,
-				Input = "nightmare_extract",
-				Reagent = "microbe",
-				MinTemperature = 40.0,
-				MaxTemperature = 50.0,
-				ReactionPerSecond = 100,
-				ReagentDivisor = 0,
-				RawVolume = 16000,
-				RawPrice = 40
-			},
-			new RecipeSpec
-			{
-				Id = "phagimycin_pill",
-				Name = "正规药认证",
-				Tier = 3,
-				Ingredient = "pe_antibiotic",
-				Volume = 1000,
-				Original = true,
-				Precursor = "pe_antibiotic_precursor",
-				PrecursorName = "医药原料",
-				PrecursorPrice = 50,
-				YieldPercent = 100,
-				Input = "nightmare_extract",
-				Reagent = "microbe",
-				MinTemperature = 40.0,
-				MaxTemperature = 50.0,
-				ReactionPerSecond = 100,
-				ReagentDivisor = 0,
-				RawVolume = 16000,
-				RawPrice = 40
-			},
-			new RecipeSpec
-			{
-				Id = "salve",
-				Name = "南丁格尔软膏",
-				Tier = 3,
-				Ingredient = "pe_salve",
-				Volume = 5000,
-				Original = true,
-				Precursor = "pe_salve_precursor",
-				PrecursorName = "敷剂前体",
-				PrecursorPrice = 90,
-				YieldPercent = 100,
-				Input = "plant_matter",
-				Reagent = "pe_antibiotic",
-				ReagentDivisor = SalveReaction.PlantParts,
-				MinTemperature = 150,
-				MaxTemperature = 160,
-				ReactionPercentPerSecond = 5,
-				RawVolume = 16000,
-				RawPrice = 82
-			},
-			new RecipeSpec
-			{
-				Id = "black_injector",
-				Name = "黑针",
-				Tier = 4,
-				Ingredient = SynaprestReaction.Product,
-				Volume = 4000,
-				Original = true,
-				Precursor = "pe_synaprest_precursor",
-				PrecursorName = "神经调节前体",
-				PrecursorPrice = 900,
-				Input = SynaprestReaction.Fanta,
-				Reagent = SynaprestReaction.Immunivax,
-				AdditionalReagent = SynaprestReaction.Microbe,
-				FourthReagent = SynaprestReaction.Extract,
-				RawVolume = 4000,
-				RawPrice = 200
-			},
-			new RecipeSpec
-			{
-				Id = "pink_injector",
-				Name = "奥克西莫",
-				Tier = 2,
-				Ingredient = "pe_oxymo",
-				Volume = 4000,
-				Original = true,
-				Precursor = "pe_oxymo_precursor",
-				PrecursorName = "奥克西莫前体",
-				PrecursorPrice = 60,
-				YieldPercent = 100,
-				MinTemperature = 50.0,
-				MaxTemperature = 60.0,
-				Input = "dream_cap_extract",
-				Reagent = "acid",
-				ReagentDivisor = 1
-			},
-			new RecipeSpec
-			{
-				Id = "PE_immunivax",
-				Name = "免疫宁注射器",
-				Tier = 3,
-				Ingredient = "pe_immunivax",
-				Volume = 4000,
-				Value = 160,
-				Precursor = "pe_immunivax_precursor",
-				PrecursorName = "免疫宁前体",
-				PrecursorPrice = 300,
-				Input = "caffeine",
-				Reagent = "methylol",
-				AdditionalReagent = "pe_antibiotic",
-				ReagentDivisor = 2,
-				MinTemperature = 140.0,
-				MaxTemperature = 160.0,
-				ReactionPercentPerSecond = 5,
-				RawVolume = 13000,
-				RawPrice = 300
-			}
-		};
-	}
-	internal static class Settings
-	{
-		internal static BalanceSettings Current = new BalanceSettings();
-
-		internal static void Load()
-		{
-			try
-			{
-				string text = ModHelper.ReadModFileText(Entry.Id, "Balance.json");
-				JObject jObject = (string.IsNullOrWhiteSpace(text) ? null : JObject.Parse(text));
-				JsonSerializer jsonSerializer = JsonSerializer.Create(new JsonSerializerSettings
-				{
-					ObjectCreationHandling = ObjectCreationHandling.Replace
-				});
-				BalanceSettings obj = ((jObject == null) ? new BalanceSettings() : jObject.ToObject<BalanceSettings>(jsonSerializer));
-				Migrate(obj, jObject);
-				Validate(obj);
-				Current = obj;
-			}
-			catch (Exception ex)
-			{
-				Current = new BalanceSettings();
-				Entry.Warn("配置无效，使用默认值：" + ex.Message);
-			}
-		}
-
-		private static void Migrate(BalanceSettings s, JObject document)
-		{
-			if (s?.Recipes == null || document == null)
-			{
-				return;
-			}
-			BalanceSettings balanceSettings = new BalanceSettings();
-			if (!(document["Recipes"] is JArray jArray))
-			{
-				return;
-			}
-			for (int i = 0; i < s.Recipes.Count; i++)
-			{
-				RecipeSpec r = s.Recipes[i];
-				JObject jObject = ((i < jArray.Count) ? (jArray[i] as JObject) : null);
-				RecipeSpec recipeSpec = balanceSettings.Recipes.Find((RecipeSpec x) => x.Id == r?.Id);
-				if (r == null || jObject == null || recipeSpec == null)
-				{
-					continue;
-				}
-				if (jObject.Property("Input") == null || (document.Value<int?>("RecipeRevision") ?? 1) < 2)
-				{
-					r.Input = recipeSpec.Input;
-					r.Reagent = recipeSpec.Reagent;
-					r.ReagentDivisor = recipeSpec.ReagentDivisor;
-					r.ForbiddenIngredient = recipeSpec.ForbiddenIngredient;
-					r.MinTemperature = recipeSpec.MinTemperature;
-					r.MaxTemperature = recipeSpec.MaxTemperature;
-					r.YieldPercent = recipeSpec.YieldPercent;
-					r.ReactionPerSecond = recipeSpec.ReactionPerSecond;
-				}
-				if ((document.Value<int?>("RecipeRevision") ?? 1) < 3)
-				{
-					r.Tier = recipeSpec.Tier;
-					if (r.Id == "black_injector")
-					{
-						r.Input = recipeSpec.Input;
-						r.Reagent = recipeSpec.Reagent;
-						r.ForbiddenIngredient = recipeSpec.ForbiddenIngredient;
-					}
-					if (r.Id == "salve")
-					{
-						r.YieldPercent = recipeSpec.YieldPercent;
-					}
-				}
-				if ((r.Id == "unlicensed_phagimycin_pill" || r.Id == "phagimycin_pill") && (document.Value<int?>("RecipeRevision") ?? 1) < 12)
-				{
-					r.Input = recipeSpec.Input;
-					r.Reagent = recipeSpec.Reagent;
-					r.ReagentDivisor = 0;
-					r.MinTemperature = recipeSpec.MinTemperature;
-					r.MaxTemperature = recipeSpec.MaxTemperature;
-					r.ReactionPerSecond = recipeSpec.ReactionPerSecond;
-				}
-				if (r.Id == "PE_immunivax" && (document.Value<int?>("RecipeRevision") ?? 1) < 13)
-				{
-					r.Input = recipeSpec.Input;
-					r.Reagent = recipeSpec.Reagent;
-					r.AdditionalReagent = recipeSpec.AdditionalReagent;
-					r.ReagentDivisor = recipeSpec.ReagentDivisor;
-					r.MinTemperature = recipeSpec.MinTemperature;
-					r.MaxTemperature = recipeSpec.MaxTemperature;
-					r.ReactionPercentPerSecond = recipeSpec.ReactionPercentPerSecond;
-				}
-				if (r.Id == "PE_immunivax" && (document.Value<int?>("RecipeRevision") ?? 1) < 14)
-				{
-					r.ReactionPercentPerSecond = recipeSpec.ReactionPercentPerSecond;
-				}
-				if (r.Id == "pink_injector" && (document.Value<int?>("RecipeRevision") ?? 1) < 16) r.Tier = 2;
-				if (r.Id == Immunivax.ItemId && (document.Value<int?>("RecipeRevision") ?? 1) < 17) r.Tier = recipeSpec.Tier;
-				if (r.Id == "black_injector" && (document.Value<int?>("RecipeRevision") ?? 1) < 18)
-				{
-					r.Input = recipeSpec.Input;
-					r.Reagent = recipeSpec.Reagent;
-					r.AdditionalReagent = recipeSpec.AdditionalReagent;
-					r.FourthReagent = recipeSpec.FourthReagent;
-					r.ReagentDivisor = recipeSpec.ReagentDivisor;
-				}
-				if (r.Id == "pink_injector" && (document.Value<int?>("RecipeRevision") ?? 1) < 11)
-				{
-					r.MinTemperature = recipeSpec.MinTemperature;
-					r.MaxTemperature = recipeSpec.MaxTemperature;
-					r.Volume = recipeSpec.Volume;
-					r.Ingredient = recipeSpec.Ingredient;
-					r.Input = recipeSpec.Input;
-					r.Reagent = recipeSpec.Reagent;
-					r.ReagentDivisor = recipeSpec.ReagentDivisor;
-					r.ForbiddenIngredient = recipeSpec.ForbiddenIngredient;
-					r.YieldPercent = recipeSpec.YieldPercent;
-				}
-				if ((document.Value<int?>("RecipeRevision") ?? 1) < 5)
-				{
-					r.Input = recipeSpec.Input;
-					r.Reagent = recipeSpec.Reagent;
-					r.ReagentDivisor = recipeSpec.ReagentDivisor;
-					r.ForbiddenIngredient = recipeSpec.ForbiddenIngredient;
-				}
-				if (r.Id == "salve" && (document.Value<int?>("RecipeRevision") ?? 1) < 15)
-				{
-					r.Input = recipeSpec.Input;
-					r.Reagent = recipeSpec.Reagent;
-					r.ReagentDivisor = recipeSpec.ReagentDivisor;
-					r.MinTemperature = recipeSpec.MinTemperature;
-					r.MaxTemperature = recipeSpec.MaxTemperature;
-					r.ReactionPercentPerSecond = recipeSpec.ReactionPercentPerSecond;
-				}
-				if (jObject.Property("RawVolume") == null)
-				{
-					r.RawVolume = recipeSpec.RawVolume;
-				}
-				if (jObject.Property("RawPrice") == null)
-				{
-					r.RawPrice = recipeSpec.RawPrice;
-				}
-				if ((document.Value<int?>("RecipeRevision") ?? 1) < 6 && r.Id == "phagimycin_pill")
-				{
-					r.Volume = recipeSpec.Volume;
-				}
-				if (jObject.Property("Precursor") == null)
-				{
-					r.Precursor = recipeSpec.Precursor;
-				}
-				if (jObject.Property("PrecursorName") == null)
-				{
-					r.PrecursorName = recipeSpec.PrecursorName;
-				}
-				if (jObject.Property("PrecursorPrice") == null)
-				{
-					r.PrecursorPrice = recipeSpec.PrecursorPrice;
-				}
-			}
-			if ((document.Value<int?>("RecipeRevision") ?? 1) < 6)
-			{
-				RecipeSpec recipeSpec2 = s.Recipes.Find((RecipeSpec recipeSpec4) => recipeSpec4.Id == "unlicensed_phagimycin_pill");
-				RecipeSpec recipeSpec3 = s.Recipes.Find((RecipeSpec recipeSpec4) => recipeSpec4.Id == "phagimycin_pill");
-				if (recipeSpec2 != null && recipeSpec3 != null)
-				{
-					recipeSpec3.Volume = recipeSpec2.Volume;
-				}
-			}
-			s.Recipes.RemoveAll(recipe => recipe?.Id == "PE_crimson" || recipe?.Id == "PE_balance" || recipe?.Id == "PE_mist");
-			if ((document.Value<int?>("RecipeRevision") ?? 1) < 9 && s.Recipes.Count == balanceSettings.Recipes.Count - 1 && !s.Recipes.Exists((RecipeSpec recipe) => recipe?.Id == "PE_immunivax"))
-			{
-				s.Recipes.Add(balanceSettings.Recipes.Find((RecipeSpec recipe) => recipe.Id == "PE_immunivax"));
-			}
-			s.RecipeRevision = balanceSettings.RecipeRevision;
-		}
-
-		private static void Validate(BalanceSettings s)
-		{
-			if (s == null || s.UpgradeCosts == null || s.UpgradeCosts.Length != 3 || s.ReducingAgentPrice < 1 || s.ReducingAgentVolume < 100 || s.ReducingAgentVolume > 250000 || s.CaffeinePrice < 1 || s.StabilizerPrice < 1 || s.FantaPrice < 1 || s.FatPrice < 1 || s.CertificateMachinePrice < 1)
-			{
-				throw new ArgumentException("费用或试剂容量不正确");
-			}
-			int[] upgradeCosts = s.UpgradeCosts;
-			for (int i = 0; i < upgradeCosts.Length; i++)
-			{
-				if (upgradeCosts[i] < 1)
-				{
-					throw new ArgumentException("等级费用必须为正数");
-				}
-			}
-			BalanceSettings balanceSettings = new BalanceSettings();
-			if (s.Recipes == null || s.Recipes.Count != balanceSettings.Recipes.Count)
-			{
-				throw new ArgumentException("配方数量不正确");
-			}
-			for (int j = 0; j < balanceSettings.Recipes.Count; j++)
-			{
-				RecipeSpec recipeSpec = s.Recipes[j];
-				RecipeSpec recipeSpec2 = balanceSettings.Recipes[j];
-				if (recipeSpec?.Id == "PE_immunivax" && (recipeSpec.AdditionalReagent != recipeSpec2.AdditionalReagent || recipeSpec.ReactionPercentPerSecond < 1 || recipeSpec.ReactionPercentPerSecond > 100))
-				{
-					throw new ArgumentException("免疫宁的反应成分或速率不正确");
-				}
-				if (recipeSpec?.Id == "black_injector" && (recipeSpec.AdditionalReagent != recipeSpec2.AdditionalReagent || recipeSpec.FourthReagent != recipeSpec2.FourthReagent))
-					throw new ArgumentException("塞纳普斯配方需要微生物和梦魇菇萃取物");
-				if (recipeSpec?.Id == "salve" && (recipeSpec.ReactionPercentPerSecond < 1 || recipeSpec.ReactionPercentPerSecond > 100))
-				{
-					throw new ArgumentException("软膏反应速率应为每秒1%至100%");
-				}
-				if (recipeSpec?.Id == "pink_injector" && (recipeSpec.Volume != recipeSpec2.Volume || recipeSpec.MinTemperature != 50.0 || recipeSpec.MaxTemperature != 60.0))
-				{
-					throw new ArgumentException("奥克西莫的剂量或温区不正确");
-				}
-				if (recipeSpec == null || recipeSpec.Id != recipeSpec2.Id || recipeSpec.Ingredient != recipeSpec2.Ingredient || recipeSpec.Precursor != recipeSpec2.Precursor || recipeSpec.Tier != recipeSpec2.Tier || recipeSpec.Original != recipeSpec2.Original || recipeSpec.Sprite != recipeSpec2.Sprite || recipeSpec.Input != recipeSpec2.Input || recipeSpec.Reagent != recipeSpec2.Reagent || recipeSpec.ReagentDivisor != recipeSpec2.ReagentDivisor || recipeSpec.ForbiddenIngredient != recipeSpec2.ForbiddenIngredient || string.IsNullOrWhiteSpace(recipeSpec.Name) || string.IsNullOrWhiteSpace(recipeSpec.PrecursorName) || recipeSpec.Volume < 100 || recipeSpec.Volume > 50000 || recipeSpec.PrecursorVolume < 100 || recipeSpec.PrecursorVolume > 200000 || recipeSpec.RawVolume < 100 || recipeSpec.RawVolume > 250000 || (recipeSpec.Id != "pink_injector" && recipeSpec.RawPrice < 1) || recipeSpec.RawPrice < 0 || recipeSpec.WaterVolume < 0 || recipeSpec.WaterVolume + recipeSpec.PrecursorVolume > 250000 || recipeSpec.PrecursorPrice < 1 || recipeSpec.YieldPercent < 1 || recipeSpec.YieldPercent > 100 || recipeSpec.ReactionPerSecond < 1 || recipeSpec.ReactionPerSecond > 20000 || double.IsNaN(recipeSpec.MinTemperature) || double.IsNaN(recipeSpec.MaxTemperature) || recipeSpec.MinTemperature < 26.0 || recipeSpec.MaxTemperature > 200.0 || recipeSpec.MinTemperature > recipeSpec.MaxTemperature || recipeSpec.Contraband < 0 || recipeSpec.Contraband > 3 || (!recipeSpec.Original && recipeSpec.Value < 1))
-				{
-					throw new ArgumentException("配方字段不正确：" + recipeSpec2.Id);
-				}
-			}
-			RecipeSpec recipeSpec3 = s.Recipes[0];
-			RecipeSpec recipeSpec4 = s.Recipes[1];
-			if (recipeSpec3.Volume != recipeSpec4.Volume || recipeSpec3.PrecursorPrice != recipeSpec4.PrecursorPrice || recipeSpec3.PrecursorVolume != recipeSpec4.PrecursorVolume || recipeSpec3.WaterVolume != recipeSpec4.WaterVolume || recipeSpec3.MinTemperature != recipeSpec4.MinTemperature || recipeSpec3.MaxTemperature != recipeSpec4.MaxTemperature || recipeSpec3.YieldPercent != recipeSpec4.YieldPercent || recipeSpec3.RawVolume != recipeSpec4.RawVolume || recipeSpec3.RawPrice != recipeSpec4.RawPrice || recipeSpec3.ReactionPerSecond != recipeSpec4.ReactionPerSecond)
-			{
-				throw new ArgumentException("两种抗菌药必须共用相同原液补给");
-			}
-		}
-	}
-	[HarmonyPatch(typeof(ConsumableHelper), "InitSynaprest")]
 	internal static class SynaprestPurity
 	{
 		private sealed class DoseControls
@@ -2122,9 +1765,9 @@ namespace MedicineCraftingbyKuon
 			else item.Destroy();
 		}
 
-		private const string ItemId = "black_injector";
+		private const string ItemId = MedicineCatalog.Black;
 
-		private const double MinimumPurity = 30.0;
+		private static double MinimumPurity => Settings.Current.Drugs[Drug.Synaprest].MinimumPurity;
 
 		private static readonly ConditionalWeakTable<GameItem, DoseControls> bindings = new ConditionalWeakTable<GameItem, DoseControls>();
 
@@ -2138,20 +1781,10 @@ namespace MedicineCraftingbyKuon
 
 		private static bool IsBlackInjector(GameItem item)
 		{
-			return item?.identifier == "black_injector";
+			return item?.identifier == MedicineCatalog.Black;
 		}
 
-		private static void Bind(GameItem item) => bindings.GetOrCreateValue(item).Attach(item);
-
-		internal static void RestoreOwnedDoses(IEnumerable<GameItem> inventory, RecipeSpec recipe)
-		{
-			foreach (var dose in inventory)
-			{
-				if (!IsBlackInjector(dose) || !GeneralHelper.IsItemOwned(dose)) continue;
-				if (recipe != null) Catalog.InitializeComposition(dose, recipe);
-				Bind(dose);
-			}
-		}
+		internal static void Bind(GameItem item) => bindings.GetOrCreateValue(item).Attach(item);
 
 		private static bool HasPlayer()
 		{
@@ -2200,7 +1833,7 @@ namespace MedicineCraftingbyKuon
 			}
 			if (!DoseComposition.Reaches(item, MinimumPurity))
 			{
-				return L.T("synaprest_err_low_purity", "纯度不足30%。");
+				return L.T("synaprest_err_low_purity", "纯度不足{0}%。", MinimumPurity.ToString("g", L.NumberCulture));
 			}
 			if (!HealthData.CanUseSynaprest())
 			{
@@ -2215,7 +1848,7 @@ namespace MedicineCraftingbyKuon
 			{
 				return;
 			}
-			builder.AddLine(L.T("synaprest_tip_effect", "纯度至少30%时，可随机解除一项现有成瘾；每次消耗1份。"));
+			builder.AddLine(L.T("synaprest_tip_effect", "纯度至少{0}%时，可随机解除一项现有成瘾；每次消耗1份。", MinimumPurity.ToString("g", L.NumberCulture)));
 			if (HasRecipeComposition(item))
 			{
 				double purity = ChemicalProductHelper.GetPurity(item);
@@ -2231,49 +1864,33 @@ namespace MedicineCraftingbyKuon
 			}
 		}
 	}
-	[HarmonyPatch(typeof(MedsItemDirectory), "Injector")]
 	internal static class Oxymo
 	{
 		private static void Postfix(GameItem __result, string ability)
 		{
-			if (Entry.Enabled && !MedicineBuyer.CreatingReference && ability == "pink_injector" && __result != null)
+			if (Entry.Enabled && !MedicineBuyer.CreatingReference && ability == MedicineCatalog.Pink && __result != null)
 			{
-				if (SaveManager.IsDecoding)
-				{
-					ChemicalHelper.InitChemItem(__result, isBlendable: true, isSoluble: true);
-				}
-				else
-				{
-					Catalog.InitializeComposition(__result, Catalog.Find("pink_injector"));
-				}
-				__result.onLoaded = (Action<GameItem>)Delegate.Combine(__result.onLoaded, new Action<GameItem>(RestoreGrade));
-
+				Catalog.InitializeComposition(__result, Catalog.Find(MedicineCatalog.Pink));
 			}
 		}
 
-		private static void InitializeNativeDose(TagSystem tags, int volume)
+		private static void MigrateNativeDoseTags(TagSystem tags)
 		{
 			Dictionary<string, TagState> dict = tags.dict;
 			string text = tags.GetTag("ACTIVATE_INGREDIENT_TAG").GetString();
-			if ((string.IsNullOrEmpty(text) || text == "dream_cap_extract") && dict.TryGetValue("CURRENT_PART_DREAM_CAP_EXTRACT", out var value) && value.GetInt() > 0)
+			if ((string.IsNullOrEmpty(text) || text == Liquids.Dream) && dict.TryGetValue(Liquids.DreamPart, out var value) && value.GetInt() > 0)
 			{
-				TagState tag = tags.GetTag("CURRENT_PART_PE_OXYMO");
+				TagState tag = tags.GetTag(Liquids.OxymoPart);
 				long num = (long)tag.GetInt() + (long)value.GetInt();
 				if (num <= int.MaxValue)
 				{
 					tag.Enable().SetInt((int)num);
-					dict.Remove("CURRENT_PART_DREAM_CAP_EXTRACT");
+					dict.Remove(Liquids.DreamPart);
 				}
-			}
-			if (!dict.Any((KeyValuePair<string, TagState> p) => p.Key.StartsWith("CURRENT_PART_", StringComparison.Ordinal) && p.Value.GetInt() > 0) && !tags.IsTag("CHEMICAL_PRODUCT_TAG"))
-			{
-				int num2 = (int)((long)volume * 70L / 100);
-				tags.GetTag("CURRENT_PART_PE_OXYMO").Enable().SetInt(num2);
-				tags.GetTag("CURRENT_PART_STARCH").Enable().SetInt(volume - num2);
 			}
 			tags.EnableTag("CHEM_ITEM_TAG").EnableTag("BLENDABLE_TAG").EnableTag("SOLUBLE_TAG")
 				.EnableTag("CHEMICAL_PRODUCT_TAG");
-			tags.GetTag("ACTIVATE_INGREDIENT_TAG").Enable().SetString("pe_oxymo");
+			tags.GetTag("ACTIVATE_INGREDIENT_TAG").Enable().SetString(Liquids.Oxymo);
 			if (dict.TryGetValue("CHEMICAL_INTENT_TAG", out var value2) && value2.GetInt() == 3)
 			{
 				dict.Remove("CHEMICAL_INTENT_TAG");
@@ -2282,222 +1899,37 @@ namespace MedicineCraftingbyKuon
 
 		internal static void RestoreGrade(GameItem item)
 		{
-			if (!Entry.Enabled || item?.identifier != "pink_injector")
+			if (!Entry.Enabled || item?.identifier != MedicineCatalog.Pink)
 			{
 				return;
 			}
 			// A vanilla injector first loaded with the mod needs its chemical composition.
-			if (!item.state.IsTag("CHEMICAL_PRODUCT_TAG") || item.state.GetTag("ACTIVATE_INGREDIENT_TAG").GetString() != "pe_oxymo")
+			if (!item.state.IsTag("CHEMICAL_PRODUCT_TAG") || item.state.GetTag("ACTIVATE_INGREDIENT_TAG").GetString() != Liquids.Oxymo || ChemicalHelper.GetTotalVolume(item) <= 0)
 			{
-				InitializeNativeDose(item.state, Catalog.Find("pink_injector").Volume);
+				MigrateNativeDoseTags(item.state);
 				item.ValidateShapeState();
 			}
-			int totalVolume = ChemicalHelper.GetTotalVolume(item);
-			if (totalVolume > 0)
+			if (ChemicalHelper.GetTotalVolume(item) <= 0)
 			{
-				double num = (double)item.GetTagReadonly(Liquid.GetCurrentPartFromId("pe_oxymo")).GetInt() / (double)totalVolume * 100.0;
-				if (!item.IsTag("CHEMICAL_PRODUCT_PURITY_TAG") || Math.Abs(ChemicalProductHelper.GetPurity(item) - num) > 1E-06 || ChemicalProductHelper.GetChemicalFeature(item) == null)
-				{
-					ChemicalProductHelper.GradeProduct(item);
-				}
+				var recipe = Catalog.Find(MedicineCatalog.Pink);
+				Catalog.FillMissingDose(item, recipe, defaultActiveUL: recipe.Volume * 7 / 10);
 			}
+			Catalog.RestoreProductGrade(item, Liquids.Oxymo);
 		}
 	}
-	[HarmonyPatch(typeof(ChemicalHelper), "HandleDreamCapExtractDegradation")]
 	internal static class OxymoReaction
 	{
-		internal const string Product = "pe_oxymo";
-
-		internal const string Extract = "dream_cap_extract";
-
-		internal const string Acid = "acid";
-
-		internal const int MinTemperature = 50;
-
-		internal const int MaxTemperature = 60;
-
 		private static void Postfix(GameItem container, ref int __result)
 		{
-			if (!Entry.Enabled || container == null || !container.IsTag("LIQUID_CONTAINER_TAG"))
-			{
-				return;
-			}
-			double num = container.GetTagReadonly("CONTAINER_TEMP_TAG").GetDouble();
-			if (!(num >= 50.0) || !(num <= 60.0))
-			{
-				return;
-			}
-			string currentPartFromId = Liquid.GetCurrentPartFromId("dream_cap_extract");
-			string currentPartFromId2 = Liquid.GetCurrentPartFromId("acid");
-			string currentPartFromId3 = Liquid.GetCurrentPartFromId("pe_oxymo");
-			int extract = container.GetTagReadonly(currentPartFromId).GetInt();
-			int acid = container.GetTagReadonly(currentPartFromId2).GetInt();
-			int pairs = ReactedPerSecond(Math.Min(extract, acid), num);
-			if (pairs <= 0)
-			{
-				return;
-			}
-			long updated = container.GetTagReadonly(currentPartFromId3).GetInt() + 2L * (long)pairs;
-			if (updated <= int.MaxValue)
-			{
-				container.ModifyTag(currentPartFromId, delegate(TagState t)
-				{
-					t.Enable().SetInt(extract - pairs);
-				}, skipValidate: true);
-				container.ModifyTag(currentPartFromId2, delegate(TagState t)
-				{
-					t.Enable().SetInt(acid - pairs);
-				}, skipValidate: true);
-				container.ModifyTag(currentPartFromId3, delegate(TagState t)
-				{
-					t.Enable().SetInt((int)updated);
-				});
-				__result = 1;
-			}
-		}
-
-		private static int ReactedPerSecond(int available, double temperature)
-		{
-			return Math.Min(available, Math.Max(100, (int)Math.Round((double)available * ((!(temperature >= 55.0)) ? 0.05 : 0.1))));
+			if (BottleReaction.Tick(container, Drug.Oxymo)) __result = 1;
 		}
 	}
-	[HarmonyPatch(typeof(ChemicalHelper), "HandleNightmareCapExtractDegradation")]
+
 	internal static class PhagimycinReaction
 	{
-		internal const string RecipeId = "unlicensed_phagimycin_pill";
-
-		private const int StartUL = 2000;
-
-		private const string PendingTag = "PE_PHAGIMYCIN_REMAINING_UL_V1";
-
-		private const string Extract = "CURRENT_PART_NIGHTMARE_EXTRACT";
-
-		private const string Microbe = "CURRENT_PART_MICROBE";
-
-		private const string Product = "CURRENT_PART_PE_ANTIBIOTIC";
-
-		private static int Amount(GameItem container, string key)
-		{
-			if (!container.state.dict.TryGetValue(key, out var value))
-			{
-				return 0;
-			}
-			return value.GetInt();
-		}
-
-		private static void SetPending(GameItem container, int amount)
-		{
-			if (amount > 0)
-			{
-				container.ModifyTag("PE_PHAGIMYCIN_REMAINING_UL_V1", delegate(TagState t)
-				{
-					t.Enable().SetInt(amount);
-				}, skipValidate: true);
-			}
-			else
-			{
-				container.state.dict.Remove("PE_PHAGIMYCIN_REMAINING_UL_V1");
-				container.modifiedState?.dict.Remove("PE_PHAGIMYCIN_REMAINING_UL_V1");
-			}
-		}
-
-		internal static void ClampPending(GameItem container)
-		{
-			if (Entry.Enabled && container?.state != null && container.state.dict.TryGetValue("PE_PHAGIMYCIN_REMAINING_UL_V1", out var value))
-			{
-				int num = ((Amount(container, "CURRENT_PART_MICROBE") > 0) ? Math.Min(value.GetInt(), Amount(container, "CURRENT_PART_NIGHTMARE_EXTRACT")) : 0);
-				if (num != value.GetInt() || num <= 0)
-				{
-					SetPending(container, num);
-				}
-			}
-		}
-
 		private static void Postfix(GameItem container, ref int __result)
 		{
-			if (!Entry.Enabled || container == null || !container.IsTag("LIQUID_CONTAINER_TAG"))
-			{
-				return;
-			}
-			int num = Amount(container, "CURRENT_PART_MICROBE");
-			int extract = Amount(container, "CURRENT_PART_NIGHTMARE_EXTRACT");
-			int num2 = ((num >= 2000 && extract >= 2000) ? extract : Math.Min(extract, Amount(container, "PE_PHAGIMYCIN_REMAINING_UL_V1")));
-			if (num2 <= 0 || num <= 0)
-			{
-				ClampPending(container);
-				return;
-			}
-			RecipeSpec recipeSpec = Settings.Current.Recipes[0];
-			double num3 = container.GetTagReadonly("CONTAINER_TEMP_TAG").GetDouble();
-			if (!(num3 >= recipeSpec.MinTemperature) || !(num3 <= recipeSpec.MaxTemperature))
-			{
-				return;
-			}
-			long val = Math.Max(1L, (long)num * (long)recipeSpec.ReactionPerSecond / 1000);
-			int product = Amount(container, "CURRENT_PART_PE_ANTIBIOTIC");
-			int converted = (int)Math.Min(Math.Min(val, num2), 2147483647L - (long)product);
-			if (converted > 0)
-			{
-				SetPending(container, num2 - converted);
-				container.ModifyTag("CURRENT_PART_NIGHTMARE_EXTRACT", delegate(TagState t)
-				{
-					t.Enable().SetInt(extract - converted);
-				}, skipValidate: true);
-				container.ModifyTag("CURRENT_PART_PE_ANTIBIOTIC", delegate(TagState t)
-				{
-					t.Enable().SetInt(product + converted);
-				});
-				__result = Math.Max(1, __result);
-			}
-		}
-	}
-	internal static class LocalizedQualityPatches
-	{
-		private static string targetLocale;
-		private static bool installed;
-
-		internal static void BeginLoad()
-		{
-			if (installed) return;
-			targetLocale = LocHelper.ResolveStartupLocale();
-			TryInstall();
-		}
-
-		internal static void TryInstall()
-		{
-			// Preparing these methods on Unity Mono initializes the vanilla buyers' water names.
-			if (targetLocale == null || !LocalizationSettings.InitializationOperation.IsDone ||
-				!string.Equals(LocHelper.GetCurrentLocaleCode(), targetLocale, StringComparison.OrdinalIgnoreCase)) return;
-
-			var harmony = ModLoader.Mods?.Find(mod => mod.Manifest?.ID == Entry.Id && mod.IsEnabled)?.HarmonyInstance;
-			if (harmony == null) return;
-			targetLocale = null;
-			var pour = AccessTools.Method(typeof(WaterFeatureHelper), nameof(WaterFeatureHelper.OnLiquidContainerPourOutOf));
-			var changed = AccessTools.Method(typeof(WaterFeatureHelper), nameof(WaterFeatureHelper.OnLiquidChanged));
-			var confront = AccessTools.Method(typeof(ItemFeature), nameof(ItemFeature.CreateCustomerConfrontDialog));
-			var liquid = new HarmonyMethod(typeof(PhagimycinLiquidChanged), nameof(PhagimycinLiquidChanged.Postfix));
-			var dialogue = new HarmonyMethod(typeof(BrandConfrontation), nameof(BrandConfrontation.Prefix));
-			try
-			{
-				harmony.Patch(pour, postfix: liquid);
-				harmony.Patch(changed, postfix: liquid);
-				harmony.Patch(confront, prefix: dialogue);
-				installed = true;
-			}
-			catch (Exception error)
-			{
-				Entry.Warn("Could not install the locale-dependent patches: " + error);
-				if (pour != null) harmony.Unpatch(pour, liquid.method);
-				if (changed != null) harmony.Unpatch(changed, liquid.method);
-				if (confront != null) harmony.Unpatch(confront, dialogue.method);
-			}
-		}
-
-		internal static void Reset()
-		{
-			// The loader removes this Harmony owner's patches after OnDisable.
-			targetLocale = null;
-			installed = false;
+			if (BottleReaction.Tick(container, Drug.Phagimycin)) __result = Math.Max(1, __result);
 		}
 	}
 
@@ -2505,97 +1937,30 @@ namespace MedicineCraftingbyKuon
 	{
 		internal static void Postfix(GameItem __0)
 		{
-			PhagimycinReaction.ClampPending(__0);
-			if (Entry.Enabled)
-			{
-				ImmunivaxReaction.LiquidChanged(__0);
-				SalveReaction.LiquidChanged(__0);
-			}
+			if (!Entry.Enabled) return;
+			BottleReaction.LiquidChanged(__0, Drug.Phagimycin);
+			BottleReaction.LiquidChanged(__0, Drug.Immunivax);
+			BottleReaction.LiquidChanged(__0, Drug.Salve);
 		}
 	}
-	[HarmonyPatch(typeof(ChemicalHelper), "HandleMethylolHeatReaction")]
+
 	internal static class ImmunivaxReaction
 	{
-		private const string ProgressTag = "PE_IMMUNIVAX_BATCH_V1";
-
-		internal static void LiquidChanged(GameItem bottle)
-		{
-			if (bottle?.state == null || !bottle.state.dict.ContainsKey(ProgressTag)) return;
-			int available = Math.Min(ProportionalBatch.Amount(bottle, "CURRENT_PART_CAFFEINE") / 2,
-				Math.Min(ProportionalBatch.Amount(bottle, "CURRENT_PART_METHYLOL"), ProportionalBatch.Amount(bottle, "CURRENT_PART_PE_ANTIBIOTIC")));
-			ProportionalBatch.CheckRemaining(bottle, ProgressTag, available);
-		}
-
 		private static void Postfix(GameItem container, ref int __result)
 		{
-			if (!Entry.Enabled || container == null || !container.IsTag("LIQUID_CONTAINER_TAG"))
-			{
-				return;
-			}
-			int methylol = ProportionalBatch.Amount(container, "CURRENT_PART_METHYLOL");
-			if (methylol <= 0)
-			{
-				LiquidChanged(container);
-				return;
-			}
-			RecipeSpec recipeSpec = Catalog.Find("PE_immunivax");
-			double num = container.GetTagReadonly("CONTAINER_TEMP_TAG").GetDouble();
-			if (!(num >= recipeSpec.MinTemperature) || !(num <= recipeSpec.MaxTemperature))
-			{
-				return;
-			}
-			string currentPartFromId = Liquid.GetCurrentPartFromId(recipeSpec.Input);
-			string currentPartFromId2 = Liquid.GetCurrentPartFromId(recipeSpec.AdditionalReagent);
-			int caffeine = ProportionalBatch.Amount(container, currentPartFromId);
-			int antibiotic = ProportionalBatch.Amount(container, currentPartFromId2);
-			int ratio = recipeSpec.ReagentDivisor;
-			int num2 = Math.Min(caffeine / ratio, Math.Min(methylol, antibiotic));
-			if (num2 <= 0)
-			{
-				LiquidChanged(container);
-				return;
-			}
-			string currentPartFromId3 = Liquid.GetCurrentPartFromId(recipeSpec.Ingredient);
-			int product = ProportionalBatch.Amount(container, currentPartFromId3);
-			int yieldPerUnit = ratio + 2;
-			int reacted = ProportionalBatch.Step(container, ProgressTag, num2, recipeSpec.ReactionPercentPerSecond, (int)((2147483647L - (long)product) / yieldPerUnit));
-			if (reacted > 0)
-			{
-				container.ModifyTag(currentPartFromId, delegate(TagState t)
-				{
-					t.Enable().SetInt(caffeine - ratio * reacted);
-				}, skipValidate: true);
-				container.ModifyTag("CURRENT_PART_METHYLOL", delegate(TagState t)
-				{
-					t.Enable().SetInt(methylol - reacted);
-				}, skipValidate: true);
-				container.ModifyTag(currentPartFromId2, delegate(TagState t)
-				{
-					t.Enable().SetInt(antibiotic - reacted);
-				}, skipValidate: true);
-				container.ModifyTag(currentPartFromId3, delegate(TagState t)
-				{
-					t.Enable().SetInt(product + yieldPerUnit * reacted);
-				});
-				__result = Math.Max(1, __result);
-			}
+			if (BottleReaction.Tick(container, Drug.Immunivax)) __result = Math.Max(1, __result);
 		}
 	}
-	[HarmonyPatch(typeof(StoreClient), "IsClientRefusingItem", new Type[]
-	{
-		typeof(GameItem),
-		typeof(bool)
-	})]
+
 	internal static class MedicineRefusal
 	{
 		private static bool Prefix(StoreClient __instance, GameItem gameItem, bool ignoreContents, ref bool __result)
 		{
 			string id = MedicineBuyer.ReferenceId(gameItem);
 			if (id == null) return true;
-			if (BrandCertification.Status(gameItem) == Certification.Pending &&
-				__instance.clientBuyingTagList.Contains("CONTRABAND") &&
-				!__instance.clientBlackIdList.Contains(id))
-				return true;
+			var verdict = TradeAdapter.Verdict(TradeAdapter.Item(gameItem, sale: true), TradeAdapter.Buyer(__instance, id));
+			if (verdict.Route == PurchaseRoute.Refuse) { __result = true; return false; }
+			if (verdict.Route != PurchaseRoute.CheckReference) return true;
 			var sample = MedicineBuyer.Reference(id);
 			if (sample != null && __instance.IsClientBuyingThisItem(sample, ignoreContents))
 				return true; // Run the normal refusal checks on the actual dose.
@@ -2603,27 +1968,14 @@ namespace MedicineCraftingbyKuon
 			return false;
 		}
 
-		private static void Postfix(StoreClient __instance, GameItem gameItem, Func<GameItem, bool> ___willAcceptItemPreference, ref bool __result)
+		private static void Postfix(GameItem gameItem, Func<GameItem, bool> ___willAcceptItemPreference, ref bool __result)
 		{
-			string id = MedicineBuyer.ReferenceId(gameItem);
-			if (__result || !Entry.Enabled || id == null) return;
-			if (BrandCertification.UpperRefuses(__instance, gameItem))
-				__result = true;
-			else if (__instance.clientBuyingTagList.Contains("ALL_TYPE_EXCEPT_CONTRABAND") &&
-				!__instance.clientBuyingTagList.Contains("ALL_TYPE") && !__instance.clientBuyingIdList.Contains(id) &&
-				BrandCertification.IsContrabandForBuyer(gameItem, __instance))
-				__result = true;
 			// These vanilla buyers store their individual grade cutoff inside their substance preference.
-			else if (___willAcceptItemPreference?.Method.DeclaringType?.DeclaringType == typeof(StoreClientListTierSubstance) &&
-				ChemicalProductHelper.HasChemicalPurity(gameItem))
+			if (!__result && ___willAcceptItemPreference?.Method.DeclaringType?.DeclaringType == typeof(StoreClientListTierSubstance) &&
+				MedicineBuyer.ReferenceId(gameItem) != null && ChemicalProductHelper.HasChemicalPurity(gameItem))
 				__result = !___willAcceptItemPreference(gameItem);
 		}
 	}
-	[HarmonyPatch(typeof(StoreClient), "IsClientBuyingThisItem", new Type[]
-	{
-		typeof(GameItem),
-		typeof(bool)
-	})]
 	internal static class MedicineBuyer
 	{
 		private static readonly Dictionary<string, GameItem> references = new Dictionary<string, GameItem>();
@@ -2634,20 +1986,9 @@ namespace MedicineCraftingbyKuon
 
 		internal static string ReferenceId(GameItem item)
 		{
-			if (!Entry.Enabled || item == null) return null;
-			switch (item.identifier)
-			{
-				case Immunivax.ItemId:
-				case Immunivax.NativeItemId:
-				case "pink_injector":
-				case "black_injector":
-				case "salve":
-				case PharmaCertificate.PillId:
-				case "phagimycin_pill":
-					if (!GeneralHelper.IsItemOwned(item) || IsReference(item)) return null;
-					return item.identifier == Immunivax.ItemId ? Immunivax.NativeItemId : item.identifier;
-				default: return null;
-			}
+			if (!Entry.Enabled || !MedicineCatalog.TryGetItem(item?.identifier, out var medicine) ||
+				!GeneralHelper.IsItemOwned(item) || IsReference(item)) return null;
+			return medicine.ReferenceId;
 		}
 
 		internal static GameItem Reference(string id)
@@ -2681,7 +2022,6 @@ namespace MedicineCraftingbyKuon
 		}
 	}
 
-	[HarmonyPatch(typeof(StoreClient), nameof(StoreClient.willAcceptItem), MethodType.Getter)]
 	internal static class MedicineBuyerDialogue
 	{
 		private static void Postfix(StoreClient __instance, ref Func<GameItem, bool> __result)

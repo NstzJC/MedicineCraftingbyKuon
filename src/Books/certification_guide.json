@@ -73,13 +73,13 @@
         {"type":"text","id":"carmicheal_name","text":"卡迈克尔制药","loc":"guide_p1_carmicheal_name","x":42,"y":114,"w":248,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
         {"type":"image","id":"carmicheal_art","sprite":"MedicineCraftingbyKuon:pe_master_carmicheal_c","x":42,"y":132,"w":48,"h":48,"fit":"fit"},
         {"type":"text","id":"carmicheal_use","text":"噬菌霉素片\n奥克西莫\n免疫宁","loc":"guide_p1_carmicheal_use","x":104,"y":132,"w":112,"h":48,"fontSize":10,"style":"body","align":"left","valign":"middle"},
-        {"type":"text","id":"carmicheal_quality","text":"+0%\n+50%\n+100%","x":220,"y":132,"w":57,"h":48,"fontSize":10,"style":"body","align":"right","valign":"middle"},
+        {"type":"text","id":"carmicheal_quality","slot":"carmicheal_quality","x":220,"y":132,"w":57,"h":48,"fontSize":10,"style":"body","align":"right","valign":"middle"},
         {"type":"text","id":"pastel_name","text":"帕斯泰尔公司","loc":"guide_p1_pastel_name","x":42,"y":191,"w":248,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
         {"type":"image","id":"pastel_art","sprite":"MedicineCraftingbyKuon:pe_master_pastel_d","x":42,"y":209,"w":48,"h":48,"fit":"fit"},
         {"type":"text","id":"pastel_use","text":"塞纳普斯注射器","loc":"guide_p1_pastel_use","x":104,"y":209,"w":112,"h":48,"fontSize":10,"style":"body","align":"left","valign":"middle"},
-        {"type":"text","id":"pastel_quality","text":"+200%","x":220,"y":209,"w":57,"h":48,"fontSize":10,"style":"body","align":"right","valign":"middle"},
+        {"type":"text","id":"pastel_quality","slot":"pastel_quality","x":220,"y":209,"w":57,"h":48,"fontSize":10,"style":"body","align":"right","valign":"middle"},
         {"type":"text","id":"trade_name","text":"出售药品","loc":"guide_p1_trade_name","x":42,"y":269,"w":245,"h":17,"fontSize":11,"style":"section","align":"left","valign":"top"},
-        {"type":"text","id":"trade","text":"无证专利药属违禁品。下层买家出正常价的五成，带化学分析仪且愿意收药的非上层买家出七成半，中上层普通顾客拒收。通过鉴别按正常价交易，纯度仍影响报价。柜台当场识破，按无证药重新议价。","loc":"guide_p1_trade","x":42,"y":289,"w":245,"h":56,"fontSize":9,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"trade","text":"无证专利药属违禁品。上层顾客和拒收违禁品的买家都不收。药品种类和纯度也须符合要求。愿意收的买家按{0}估价，带分析仪的非保安买家按{1}。假标被识破后按无证药重新验货。","slot":"guide_p1_trade","x":42,"y":289,"w":245,"h":56,"fontSize":9,"style":"body","align":"left","valign":"top"},
         {"type":"text","id":"salve","text":"南丁格尔软膏是普通医疗品，制成后即可出售。","loc":"guide_p1_salve","x":42,"y":349,"w":245,"h":21,"fontSize":9,"style":"body","align":"left","valign":"top"}
       ]
     },
@@ -91,12 +91,12 @@
         {"type":"text","id":"print","text":"完整认证须有本厂同位素认证和联网登记。错印厂标，谁都能识破。只印对厂标，能辨假烟的顾客可识破。若缺项或同位素与专利厂牌不符，带化学分析仪的顾客仍可识破。","loc":"guide_p2_print","x":42,"y":67,"w":245,"h":53,"fontSize":9,"style":"body","align":"left","valign":"top"},
         {"type":"text","id":"isotope_name","text":"提取与辐照","loc":"guide_p2_iso_name","x":42,"y":124,"w":248,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
         {"type":"image","id":"isotope_art","sprite":"MedicineCraftingbyKuon:pe_labeler_2026_11_08","x":44,"y":143,"w":32,"h":32,"fit":"fit"},
-        {"type":"text","id":"isotope_use","text":"绿框标可提取原厂药，橙框标认证不全的药，青/橙框标容器与标签页。不同厂牌可混放，无需母版。每件限提一次，普通提取入库 20 µL。","loc":"guide_p2_iso_use","x":84,"y":143,"w":203,"h":49,"fontSize":9,"style":"body","align":"left","valign":"top"},
-        {"type":"text","id":"isotope_cost","text":"智能提取保留原认证，每件入库 20 µL 减去辐照用量，按厂牌分存。辐照每件用 20 µL，效率每满 +10% 少用 1 µL，+150% 起用 5 µL。","loc":"guide_p2_iso_cost","x":42,"y":194,"w":245,"h":40,"fontSize":9,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"isotope_use","text":"绿框标可提取原厂药，橙框标认证不全的药，青/橙框标容器与标签页。不同厂牌可混放，无需母版。每件限提一次，普通提取入库 {0} µL。","slot":"guide_p2_iso_use","x":84,"y":143,"w":203,"h":49,"fontSize":9,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"isotope_cost","text":"智能提取保留原认证，每件入库 {0} µL 减去辐照用量，按厂牌分存。辐照每件用 {1} µL，效率每满 +{2}% 少用 1 µL，+{4}% 起用 {3} µL。","slot":"guide_p2_iso_cost","x":42,"y":194,"w":245,"h":40,"fontSize":9,"style":"body","align":"left","valign":"top"},
         {"type":"text","id":"registry_name","text":"联网登记","loc":"guide_p2_reg_name","x":42,"y":238,"w":248,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
         {"type":"image","id":"registry_art","sprite":"MedicineCraftingbyKuon:pe_network_chip","x":44,"y":257,"w":32,"h":32,"fit":"fit"},
-        {"type":"text","id":"registry_use","text":"将网络入侵芯片装机过夜。每晚基础耗电 10 kJ，破解推进 50 点。性能每提高 2% 多得 1 点。每满 100 点可登记整批一次，芯片数码屏显示剩余次数。","loc":"guide_p2_reg_use","x":84,"y":257,"w":203,"h":58,"fontSize":9,"style":"body","align":"left","valign":"top"},
-        {"type":"text","id":"buttons","text":"「完整认证」按母版印上厂标，同厂同位素与已有联网记录可沿用，他厂同位素会按当前母版覆写。只为需辐照的药扣料，有药需联网才扣一次登记。每次提取或认证均按整批耗电，基础为 12 kJ。","loc":"guide_p2_buttons","x":42,"y":322,"w":245,"h":49,"fontSize":9,"style":"body","align":"left","valign":"top"}
+        {"type":"text","id":"registry_use","text":"芯片装机过夜：基础 {0} kJ，破解 {1} 点，每 +{3}% 性能多 {2} 点。每 100 点攒 1 次，芯片数码屏显示余额。将金属锭拖到机身，每 4 个加 4 列，上限 12 列。","slot":"guide_p2_reg_use","x":84,"y":257,"w":203,"h":58,"fontSize":9,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"buttons","text":"完整认证按母版盖章，补做缺失或厂牌不符的同位素。仅当有药需联网时，4、8、12 列药品区每批分别扣 1、2、3 次登记。提取或认证每批基础耗电 {0} kJ。","slot":"guide_p2_buttons","x":42,"y":322,"w":245,"h":49,"fontSize":9,"style":"body","align":"left","valign":"top"}
       ]
     },
     {
@@ -106,14 +106,14 @@
         {"type":"text","id":"section","text":"分离、成型与认证","loc":"guide_p3_sec","x":37,"y":44,"w":255,"h":16,"fontSize":11,"style":"title","align":"center","valign":"middle","color":"#F4ECD8"},
         {"type":"text","id":"centrifuge_name","text":"离心机","loc":"guide_p3_cent_name","x":42,"y":73,"w":248,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
         {"type":"image","id":"centrifuge_art","sprite":"MedicineCraftingbyKuon:pe_centrifuge","x":44,"y":91,"w":32,"h":32,"fit":"fit"},
-        {"type":"text","id":"centrifuge_use","text":"装入电池和两个瓶子，默认选粒径最大的成分。点带下划线的名称预览分离量，再点「启动」。基础上限 20 mL，耗电 12 kJ。性能提高上限，质量可让更小的颗粒分离，效率降低耗电。","loc":"guide_p3_cent_use","x":84,"y":91,"w":203,"h":63,"fontSize":9,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"centrifuge_use","text":"装入电池和两个瓶子，默认选粒径最大的成分。点带下划线的名称预览分离量，再点「启动」。基础上限 {0} mL，耗电 {1} kJ。性能提高上限，质量可让更小的颗粒分离，效率降低耗电。","slot":"guide_p3_cent_use","x":84,"y":91,"w":203,"h":63,"fontSize":9,"style":"body","align":"left","valign":"top"},
         {"type":"text","id":"finisher_name","text":"化学制剂成型机","loc":"guide_p3_fin_name","x":42,"y":158,"w":248,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
         {"type":"image","id":"finisher_art","sprite":"items_tool2/chem_finisher","x":44,"y":176,"w":32,"h":32,"fit":"fit"},
         {"type":"text","id":"finisher_use","text":"放入蒸干的混液，选择已学会的配方。每剂按瓶内成分比例取样。机器会把剂量的 12% 换成杂质，装入 1 至 4 件升级模组后依次降至 6%、3%、1%、0%。","loc":"guide_p3_fin_use","x":84,"y":176,"w":203,"h":57,"fontSize":9,"style":"body","align":"left","valign":"top"},
         {"type":"text","id":"certifier_name","text":"药品认证机","loc":"guide_p3_cert_name","x":42,"y":243,"w":248,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
         {"type":"image","id":"certifier_art","sprite":"MedicineCraftingbyKuon:pe_labeler_2026_11_08","x":44,"y":261,"w":32,"h":32,"fit":"fit"},
         {"type":"text","id":"certifier_use","text":"博士出售离心机和认证机，每周一还卖网络入侵芯片。认证机属中级违禁品。装好电池，用对应母版给药品认证。母版可重复使用，属高级违禁品。自制药通过认证后，来源仍为「非原厂」。","loc":"guide_p3_cert_use","x":84,"y":261,"w":203,"h":68,"fontSize":9,"style":"body","align":"left","valign":"top"},
-        {"type":"text","id":"extraction","text":"提取原厂同位素所需性能加成\n卡迈克尔 +100%，帕斯泰尔 +240%。","loc":"guide_p3_extract","x":42,"y":337,"w":245,"h":32,"fontSize":9,"style":"body","align":"left","valign":"top"}
+        {"type":"text","id":"extraction","text":"提取原厂同位素所需性能加成\n卡迈克尔 +{0}%，帕斯泰尔 +{1}%。","slot":"guide_p3_extract","x":42,"y":337,"w":245,"h":32,"fontSize":9,"style":"body","align":"left","valign":"top"}
       ]
     }
   ]

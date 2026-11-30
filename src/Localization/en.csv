@@ -22,7 +22,7 @@ drug_oxymo_short,Oxymo
 drug_immunivax_short,Immunivax
 drug_synaprest_short,Synaprest
 item_immunivax_name,Immunivax Injector
-item_immunivax_desc,Temporarily suppresses Sentinel Collapse Syndrome. Usable at 60%+ true purity.
+item_immunivax_desc,Temporarily suppresses Sentinel Collapse Syndrome. Usable at {0}%+ true purity.
 immunivax_self_batch,Self-Crafted
 
 # Legacy Supplies & Notes (Old Save Compatibility)
@@ -32,7 +32,7 @@ supply_caffeine_name,Caffeine Solution
 supply_stabilizer_name,Stabilizer Solution
 supply_fanta_name,Fanta Solution
 supply_fat_name,Medical Lipids
-supply_bottle_desc,20 mL of {0}, ready for synthesis.
+supply_bottle_desc,{1} mL of {0}, ready for synthesis.
 raw_bottle_desc,Purity depends on actual contents; fillers allowed, finisher samples proportionally.
 archived_note_title,Chemist's Old Formula Note
 archived_note_body,Recipes have been moved into the Patent Medicine & Certification Guide.
@@ -42,11 +42,11 @@ tooltip_raw_summary,{0} mL mixture with {1} mL active {2} ({3}%).
 tooltip_raw_immunivax_use,Used to craft Immunivax and Synaprest.
 tooltip_raw_forming_note,Finisher samples proportionally per dose; 0% active still produces a fake dose.
 tooltip_precursor_antibiotic,Filter residue and dry to press Unlicensed Phagimycin Pills. Certify with a master plate.
-tooltip_supply_caffeine,Contains 20 mL Caffeine for Immunivax and vanilla formulas.
-tooltip_supply_reducing,Contains 20 mL Reducing Agent for vanilla formulas and Fanta synthesis.
-tooltip_supply_stabilizer,20 mL of {0} for vanilla formulas.
-tooltip_supply_fanta,Contains 20 mL Fanta for Synaprest synthesis.
-tooltip_supply_fat,Contains 20 mL Fat.
+tooltip_supply_caffeine,Contains {0} mL Caffeine for Immunivax and vanilla formulas.
+tooltip_supply_reducing,Contains {0} mL Reducing Agent for vanilla formulas and Fanta synthesis.
+tooltip_supply_stabilizer,{1} mL of {0} for vanilla formulas.
+tooltip_supply_fanta,Contains {0} mL Fanta for Synaprest synthesis.
+tooltip_supply_fat,Contains {0} mL Fat.
 
 # Network Upgrades & Progression
 channel_chemist,Chemist
@@ -68,9 +68,9 @@ synaprest_err_no_save,No active save loaded.
 synaprest_err_not_in_inv,Item is not in a usable inventory.
 synaprest_err_not_owned,You must own this medicine first.
 synaprest_err_no_comp,Missing Synaprest composition or purity data.
-synaprest_err_low_purity,Purity below 30%.
+synaprest_err_low_purity,Purity below {0}%.
 synaprest_err_no_addiction,No treatable addiction.
-synaprest_tip_effect,At 30%+ purity, consumes 1 dose to cure one random addiction.
+synaprest_tip_effect,At {0}%+ purity, consumes 1 dose to cure one random addiction.
 synaprest_tip_purity,True Purity: {0}%
 synaprest_tip_blocked,Unavailable: {0}
 
@@ -87,8 +87,6 @@ cert_label_network,Online Registered
 cert_label_stamp,Stamp Only
 cert_label_pending,Uncertified
 cert_tip_status,Current certification status: {0}
-cert_tip_iso_match,Isotope: {0}
-cert_tip_iso_mismatch,Isotope: {0} (Brand Mismatch)
 cert_label_wrong_stamp,Wrong brand stamp
 cert_label_wrong_iso,Isotope mismatch
 cert_record_isotope,matching isotope
@@ -111,7 +109,7 @@ confront_wrong_iso,My analyzer shows the isotope doesn't match the patent brand.
 confront_flawed,My analyzer shows incomplete certification records.
 confront_wrong,This company doesn't even make this drug.
 confront_dec_upper, I won't buy this batch.
-confront_dec_chem, I'll pay at most 75% unlicensed price.
+confront_dec_chem, I'll pay at most {0} unlicensed price.
 confront_dec_lower, I'll only pay unlicensed price.
 
 # Post-Sale Feedback
@@ -149,7 +147,7 @@ cert_btn_3,Full Cert
 cert_btn_extract,Extract Isotope
 certifier_smart_extract,Smart Extraction
 certifier_smart_extract_tip,Keep the medicine's isotope certification when extracting. The amount collected is reduced according to machine efficiency.
-certifier_err_smart_zero,Smart Extraction yields 0 µL per unit. Raise efficiency to +10% or turn Smart Extraction off.
+certifier_err_smart_zero,Smart Extraction yields 0 µL per unit. Raise efficiency to +{0}% or turn Smart Extraction off.
 certifier_mod_perf,Nightly {0} pts · Extract {1}/{2} brands
 certifier_mod_eff,Batch {0} kJ · Night {1} kJ · {2} µL/dose
 certifier_mod_qual,Certifies {0}/{1} drugs
@@ -158,7 +156,12 @@ certifier_err_plate,Insert your own Master Plate
 certifier_err_quality,Increase machine Quality to certify
 certifier_err_no_drugs,No eligible medicines to process
 certifier_err_iso_short,Need {0} µL of this brand's isotope
-certifier_err_chip,Requires a chip with stored charges
+certifier_err_chip,Registry charges needed: {0}. Available: {1}.
+certifier_tray_size,Medicine tray: {0} rows × {1} columns · Registry charges per batch: {2}
+certifier_tray_next,Drag metal ingots onto the machine ({0}/{1}).\nNext upgrade: +{2} columns, {3} registry charges per batch.
+certifier_tray_max,Medicine tray fully expanded.
+certifier_tray_progress,Tray upgrade · Metal ingots fitted: {0}/{1}
+certifier_tray_expanded,Tray expanded to {0} rows × {1} columns. Registry charges per batch: {2}.
 certifier_err_power,Insufficient power
 certifier_err_perf,Increase machine Performance to extract
 certifier_err_no_donors,No extractable factory medicines
@@ -176,7 +179,7 @@ certifier_tip_print,Stamp {0} with {1}'s brand mark.
 certifier_tip_reprint_only,{0}\nCredentials already present; only reprinting the brand stamp.
 certifier_tip_iso_batch,Irradiate {0} dose(s) at {1} µL each,\nspending {3} µL of {2} isotope.
 certifier_tip_iso_generic,Irradiate eligible doses,\nspending {1} µL of {0} isotope per dose.
-certifier_tip_net_head,Spend 1 Intrusion Chip charge\nto breach {0}'s registry
+certifier_tip_net_head,Intrusion Chip charges required: {1}.\nAccess {0}'s registry
 certifier_tip_net_both,\nand register all pending doses under {0}.
 certifier_tip_net_only,\nand register {0} under {1}.
 certifier_cap_drugs,Can certify: {0}
@@ -246,26 +249,26 @@ guide_plate_pastel,Pastel Master Plate
 
 guide_r_pill_title,Phagimycin Pill
 guide_r_pill_mat,Blend Nightmare Shrooms into paste, add 5x alcohol, and extract at 40–50°C. Separate Nightmare Extract.
-guide_r_pill_react,Mix at least 2 mL each of Nightmare Extract and Microbes at {0}. Extract converts into Phagimycin; Microbes are reusable.
+guide_r_pill_react,Mix at least {4} mL each of {7} and {8} at {0}. Extract converts into Phagimycin; {8} are reusable.
 guide_r_pill_form,Separate Phagimycin, dry volatiles, and press in the Chem Finisher at {0}/pill. Produces Unlicensed Pills.
 
 guide_r_oxymo_title,Oxymo
 guide_r_oxymo_mat,Blend Dream Cap Shrooms into paste, add 5x alcohol, and extract at 40–50°C. Separate Dream Cap Extract.
-guide_r_oxymo_react,Heat at {0}–{1}°C. Each 1 mL Dream Cap Extract + 1 mL Acid yields 2 mL Oxymo.
+guide_r_oxymo_react,Heat at {0}. Each {5} mL {7} + {6} mL {8} yields {2} mL Oxymo.
 guide_r_oxymo_form,Separate and dry Oxymo, then load into syringes in the Chem Finisher at {0}/dose.
 
-guide_r_salve_mat,Mix 1 part Phagimycin with {0} parts Plant Matter in one bottle.
+guide_r_salve_mat,Mix {0} part {4} with {1} parts {5} in one bottle.
 guide_r_salve_react,Hold at {0} for ~{1}s to produce {2} parts {3}.
-guide_r_salve_form,Separate and dry {0}, then pack in the Chem Finisher at {1}/jar. Ready to sell without certification.
+guide_r_salve_form,Separate and dry {1}, then pack in the Chem Finisher at {0}/jar. Ready to sell without certification.
 
 guide_r_immunivax_title,Immunivax
-guide_r_immunivax_mat,Mix {0} parts Caffeine, 1 part Methylol, and 1 part Phagimycin in one bottle.
+guide_r_immunivax_mat,Mix {0} parts {4}, {1} part {5}, and {2} part {6} in one bottle.
 guide_r_immunivax_react,Hold at {0} for ~{1}s to synthesize {2} parts Immunivax Base.
 guide_r_immunivax_form,Dry volatiles and form Immunivax at {0}/dose. Centrifuge Immunivax Base first for higher purity.
 
 guide_r_synaprest_title,Synaprest
-guide_r_synaprest_mat,Mix 1 mL each of Fanta, Immunivax Base, Microbes, and Nightmare Extract (scales proportionally).
-guide_r_synaprest_react,Reacts at room temp: 1 mL of all four yields 4 mL Synaprest. Excess reagents remain in the bottle.
+guide_r_synaprest_mat,Mix {0} mL each of {4}, {5}, {6}, and {7} (scales proportionally).
+guide_r_synaprest_react,Reacts at room temp: {5} mL of all four yields {2} mL Synaprest. Excess reagents remain in the bottle.
 guide_r_synaprest_form,Separate and dry Synaprest, then form Synaprest Injectors in the Chem Finisher at {0}/dose.
 
 guide_p1_sec,Patent Drugs & Brands
@@ -275,23 +278,36 @@ guide_p1_carmicheal_use,Phagimycin\nOxymo\nImmunivax
 guide_p1_pastel_name,Pastel Corp
 guide_p1_pastel_use,Synaprest Injector
 guide_p1_trade_name,Selling Medicine
-guide_p1_trade,Uncertified patent drugs are contraband: 50% price to Lower Level buyers, 75% to non-Upper chem-analyzer buyers, refused by regular Mid/Upper buyers. Exposed fakes revert to uncertified.
+guide_p1_trade,Upper Level buyers and anyone who refuses contraband reject uncertified drugs. Type and purity must also fit. Willing buyers offer {0} or {1} with an analyzer outside Security. Exposed fakes are checked again.
 guide_p1_salve,Nightingale Salve is regular medical stock—no certification needed.
 
 guide_p2_sec,Isotopes & Online Registry
 guide_p2_print,Full cert needs matching isotope + online registry. Wrong brand: anyone catches it. Stamp only: fake-cig spotters. Missing/wrong isotope: chem analyzers.
 guide_p2_iso_name,Extract & Irradiate
-guide_p2_iso_use,Green: donors. Amber: incomplete certification. Cyan/amber: containers and tabs. Mix brands without a plate. Extract once per unit. Normal yield: 20 µL.
-guide_p2_iso_cost,Smart Extraction keeps certification and stores 20 µL minus the irradiation cost by brand. Cost starts at 20 µL and falls by 1 µL per +10% efficiency to 5 µL at +150%.
+guide_p2_iso_use,Green: donors. Amber: incomplete certification. Cyan/amber: containers and tabs. Mix brands without a plate. Extract once per unit. Normal yield: {0} µL.
+guide_p2_iso_cost,Smart Extraction keeps certification and stores {0} µL minus the irradiation cost by brand. Cost starts at {1} µL and falls by 1 µL per +{2}% efficiency to {3} µL at +{4}%.
 guide_p2_reg_name,Online Registry
-guide_p2_reg_use,Slot an Intrusion Chip overnight: 10 kJ base power, +50 pts (+1 per +2% Perf.). Every 100 pts grants 1 batch charge shown on the chip display.
-guide_p2_buttons,Full Cert stamps the plate brand, keeps matching isotope & existing registry, and overwrites mismatched isotopes. Base 12 kJ power per batch.
+guide_p2_reg_use,Chip per night: {0} kJ, {1} pts (+{2} per +{3}% Perf.). Every 100 pts adds 1 charge to its display. Drag metal ingots onto the machine: 4 add 4 columns, up to 12.
+guide_p2_buttons,Full Cert stamps the plate brand and replaces missing or mismatched isotopes. When a batch needs registry, a 4/8/12-column tray spends 1/2/3 charges. Base power: {0} kJ per batch.
 
 guide_p3_sec,Centrifuge, Finisher & Certifier
 guide_p3_cent_name,Centrifuge
-guide_p3_cent_use,Add battery & two bottles. Click underlined names to preview, then Start. Base 20 mL max, 12 kJ. Perf. raises cap, Qual. lowers min size, Eff. cuts power.
+guide_p3_cent_use,Add battery & two bottles. Click underlined names to preview, then Start. Base {0} mL max, {1} kJ. Perf. raises cap, Qual. lowers min size, Eff. cuts power.
 guide_p3_fin_name,Chem Finisher
 guide_p3_fin_use,Insert dried mix and pick a learned recipe. Samples proportionally; adds 12% impurity (6%/3%/1%/0% with 1–4 upgrade modules).
 guide_p3_cert_name,Medicine Certifier
 guide_p3_cert_use,Dr. Jackson sells Centrifuge, Certifier (Mid Contraband), and Monday Intrusion Chips. Reusable Plates are High Contraband. Self-crafted drugs stay Non-Factory.
-guide_p3_extract,Performance needed for isotope extraction:\nCarmicheal +100%, Pastel +240%.
+guide_p3_extract,Performance needed for isotope extraction:\nCarmicheal +{0}%, Pastel +{1}%.
+
+guide_part_nightmare_extract,Nightmare Extract
+guide_part_microbe,Microbes
+guide_part_dream_cap_extract,Dream Cap Extract
+guide_part_acid,Acid
+guide_part_pe_antibiotic,Phagimycin
+guide_part_plant_matter,Plant Matter
+guide_part_caffeine,Caffeine
+guide_part_methylol,Methylol
+guide_part_fanta,Fanta
+guide_part_pe_immunivax,Immunivax Base
+guide_rate_catalyst,Converts {0}% of the catalyst volume per second.
+guide_rate_pairs,Rate: {0}% of pairs per second, or {2}% from {1}°C.

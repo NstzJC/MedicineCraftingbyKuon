@@ -1,97 +1,77 @@
 using System;
-using HarmonyLib;
 
 namespace MedicineCraftingbyKuon
 {
-    // Store progress on the bottle so pausing heat or saving does not restart a batch.
-    internal static class ProportionalBatch
+    internal static class BottleReaction
     {
-        internal static int Amount(GameItem bottle, string part) =>
-            bottle.state.dict.TryGetValue(part, out var value) ? value.GetInt() : 0;
+        private static int Amount(GameItem bottle, string key) =>
+            bottle.state.dict.TryGetValue(key, out var value) ? value.GetInt() : 0;
 
-        private static void Clear(GameItem bottle, string tag)
+        private static BatchProgress SavedProgress(GameItem bottle, string key) =>
+            key != null && bottle.state.dict.TryGetValue(key, out var tag)
+                ? new BatchProgress(tag.GetInt(), tag.GetLong(), tag.GetDouble()) : default;
+
+        private static ReactionInput Read(GameItem bottle, ReactionSpec recipe, bool tick)
         {
-            bottle.state.dict.Remove(tag);
-            bottle.modifiedState?.dict.Remove(tag);
+            int ReadPart(int i) => i < recipe.Reagents.Count ? Amount(bottle, recipe.Reagents[i].Part) : 0;
+            int a = ReadPart(0), b = ReadPart(1), c = ReadPart(2), d = ReadPart(3);
+            bool unlocked = !tick || recipe.Drug != Drug.Synaprest ||
+                (a > 0 && b > 0 && c > 0 && d > 0 && Progress.IsRecipeUnlocked(MedicineCatalog.Black));
+            return new ReactionInput(a, b, c, d,
+                tick ? Amount(bottle, recipe.ProductPart) : 0,
+                tick && recipe.Drug != Drug.Synaprest ? bottle.GetTagReadonly("CONTAINER_TEMP_TAG").GetDouble() : 0, unlocked);
         }
 
-        internal static void CheckRemaining(GameItem bottle, string tag, int available)
+        private static void ApplyProgress(GameItem bottle, ReactionSpec recipe, ReactionStep step)
         {
-            if (bottle.state.dict.TryGetValue(tag, out var progress) && progress.GetLong() != available)
-                Clear(bottle, tag);
-        }
-
-        internal static int Step(GameItem bottle, string tag, int available, int percentPerTick, int capacity)
-        {
-            if (available <= 0)
+            if (!step.UpdateProgress) return;
+            string key = recipe.ProgressTag;
+            var next = step.Progress;
+            if (!next.Present)
             {
-                Clear(bottle, tag);
-                return 0;
+                bottle.state.dict.Remove(key);
+                bottle.modifiedState?.dict.Remove(key);
             }
-            int initial = available;
-            int elapsedPercent = 0;
-            if (bottle.state.dict.TryGetValue(tag, out var progress) && progress.GetLong() == available &&
-                progress.GetInt() >= available && progress.GetDouble() >= 0 && progress.GetDouble() < 100)
-            {
-                initial = progress.GetInt();
-                elapsedPercent = (int)progress.GetDouble();
-            }
-
-            int nextPercent = Math.Min(100, elapsedPercent + percentPerTick);
-            int remaining = initial - (int)((long)initial * nextPercent / 100);
-            int reacted = available - remaining;
-            if (reacted < 0 || reacted > capacity) return 0;
-            if (remaining == 0)
-                Clear(bottle, tag);
+            else if (recipe.Drug == Drug.Phagimycin)
+                bottle.ModifyTag(key, t => t.Enable().SetInt(next.Initial), skipValidate: true);
             else
-                bottle.ModifyTag(tag, t => t.Enable().SetInt(initial).SetLong(remaining).SetDouble(nextPercent), skipValidate: true);
-            return reacted;
+                bottle.ModifyTag(key, t => t.Enable().SetInt(next.Initial).SetLong(next.Remaining).SetDouble(next.Elapsed), skipValidate: true);
+        }
+
+        internal static void LiquidChanged(GameItem bottle, Drug drug)
+        {
+            var recipe = ReactionRules.For(drug);
+            if (bottle?.state == null || !bottle.state.dict.ContainsKey(recipe.ProgressTag)) return;
+            ApplyProgress(bottle, recipe, ReactionRules.LiquidChanged(recipe, Read(bottle, recipe, false), SavedProgress(bottle, recipe.ProgressTag)));
+        }
+
+        internal static bool Tick(GameItem bottle, Drug drug)
+        {
+            if (!Entry.Enabled || bottle == null || !bottle.IsTag("LIQUID_CONTAINER_TAG")) return false;
+            var recipe = ReactionRules.For(drug);
+            if (drug == Drug.Synaprest && Amount(bottle, recipe.Reagents[0].Part) <= 0) return false;
+            var input = Read(bottle, recipe, true);
+            var step = ReactionRules.Step(recipe, Settings.Current.Reactions[drug], input, SavedProgress(bottle, recipe.ProgressTag));
+            ApplyProgress(bottle, recipe, step);
+            if (step.Units <= 0) return false;
+            for (int i = 0; i < recipe.Reagents.Count; i++)
+            {
+                var reagent = recipe.Reagents[i];
+                if (reagent.Consumed == 0) continue;
+                int amount = step.ReagentAfter(recipe, input, i);
+                bottle.ModifyTag(reagent.Part, t => t.Enable().SetInt(amount), skipValidate: true);
+            }
+            int product = step.ProductAfter(recipe, input);
+            bottle.ModifyTag(recipe.ProductPart, t => t.Enable().SetInt(product));
+            return true;
         }
     }
 
-    // This native stage runs once per temperature-reaction tick. Its result also refreshes liquid readouts.
-    [HarmonyPatch(typeof(ChemicalHelper), nameof(ChemicalHelper.HandleProteinPrecipitation))]
     internal static class SalveReaction
     {
-        private const string ProgressTag = "PE_SALVE_BATCH_V1";
-        private const string Antibiotic = "CURRENT_PART_PE_ANTIBIOTIC";
-        private const string PlantMatter = "CURRENT_PART_PLANT_MATTER";
-        private const string Product = "CURRENT_PART_PE_SALVE";
-        internal const int PlantParts = 2;
-
-        internal static void LiquidChanged(GameItem bottle)
-        {
-            if (bottle?.state == null || !bottle.state.dict.ContainsKey(ProgressTag)) return;
-            int available = Math.Min(ProportionalBatch.Amount(bottle, Antibiotic), ProportionalBatch.Amount(bottle, PlantMatter) / PlantParts);
-            ProportionalBatch.CheckRemaining(bottle, ProgressTag, available);
-        }
-
         private static void Postfix(GameItem container, ref int __result)
         {
-            if (!Entry.Enabled || container == null || !container.IsTag("LIQUID_CONTAINER_TAG")) return;
-            int antibiotic = ProportionalBatch.Amount(container, Antibiotic);
-            int plant = ProportionalBatch.Amount(container, PlantMatter);
-            int available = Math.Min(antibiotic, plant / PlantParts);
-            if (available <= 0)
-            {
-                LiquidChanged(container);
-                return;
-            }
-
-            var recipe = Catalog.Find("salve");
-            double temperature = container.GetTagReadonly("CONTAINER_TEMP_TAG").GetDouble();
-            if (!(temperature >= recipe.MinTemperature && temperature <= recipe.MaxTemperature)) return;
-            int product = ProportionalBatch.Amount(container, Product);
-            const int yieldPerUnit = 1 + PlantParts;
-            int room = (int)(((long)int.MaxValue - product) / yieldPerUnit);
-            int reacted = ProportionalBatch.Step(container, ProgressTag, available, recipe.ReactionPercentPerSecond, room);
-            if (reacted == 0) return;
-
-            container.ModifyTag(Antibiotic, t => t.Enable().SetInt(antibiotic - reacted), skipValidate: true);
-            container.ModifyTag(PlantMatter, t => t.Enable().SetInt(plant - PlantParts * reacted), skipValidate: true);
-            container.ModifyTag(Product, t => t.Enable().SetInt(product + yieldPerUnit * reacted));
-            __result = Math.Max(1, __result);
+            if (BottleReaction.Tick(container, Drug.Salve)) __result = Math.Max(1, __result);
         }
     }
 }
-

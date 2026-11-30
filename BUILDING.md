@@ -52,3 +52,19 @@ pwsh -NoProfile -File ./tests/WaterQuality.ps1 -GameRoot $env:PROBABLY_STOLEN_DI
 ```
 
 测试通过时各项会输出 `OK` 并以状态码 0 结束。实机验证时可在游戏中打开物品指南、查看机器动画并完成一笔认证药交易。
+
+### 独立规则与官方扫描验收
+
+用 .NET 10 SDK 从仓库根目录运行纯 C# 用例。测试工程直接编译 `src/Core/` 的五个源文件，只依赖 .NET 标准库。
+
+```powershell
+dotnet run --project ./tests/CoreRules/CoreRules.csproj -c Release
+```
+
+`WaterQuality.ps1` 还会在游戏自带的 Mono 中运行官方控制台命令 `mod-scan MedicineCraftingbyKuon` 的处理方法，扫描传入的 Release 包。测试使用游戏加载器从实际安装目录收集程序集，检查清单和扫描结果中的能力均为空、没有拒绝项；随后用临时配置验证三语手册和 Revision 18 兼容。实机可在 F8 控制台运行同一命令。
+
+`CertificationDisplayAndDose.ps1` 通过原版 `SaveItemNode.OnAfterDeserialize` 读取 2026 年 11 月 28 日旧档中的药品、认证机和芯片 Tag 样例，并用一组自定义数值比对按钮、模组悬停及实际扣费。
+
+### 调平衡数值
+
+`src/Balance.json` 是出厂数值，也是安装包中可编辑的配置。药品按药品族命名，两种药片共用一组数值；药品身份、母版、液体和存档键由 `src/Core/MedicineCatalog.cs` 定义。温度单位为摄氏度，体积单位为 µL，功耗单位为 kJ。省略的数值继承出厂值，配置损坏或参数互相冲突时整份回退。Revision 18 配置按旧字段读入，更早版本会提示使用当前默认值。加载配置不会写回文件或改写存档。

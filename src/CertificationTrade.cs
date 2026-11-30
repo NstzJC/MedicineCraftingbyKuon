@@ -9,34 +9,19 @@ using HarmonyLib;
 
 namespace MedicineCraftingbyKuon
 {
-    [HarmonyPatch(typeof(StoreClient), nameof(StoreClient.CanClientExposeThisFeature))]
     internal static class CertificationInspection
     {
-        internal static bool Detects(StoreClient client, Certification status)
-        {
-            if (client == null) return false;
-            switch (status)
-            {
-                case Certification.Wrong: return true;
-                case Certification.WrongIsotope:
-                case Certification.Flawed: return client.CanExposeChem;
-                case Certification.Poor:
-                    return client.CanClientExposeThisFeature(ItemFeatureList.CigaretteFakeAuthenticity());
-                default: return false;
-            }
-        }
+        internal static bool Detects(StoreClient client, Certification status) =>
+            TradeAdapter.Verdict(DrugSnapshot.FromFeature(status), TradeAdapter.Buyer(client, inspectSmoke: status == Certification.Poor)).CanDetect;
+
         private static void Postfix(StoreClient __instance, ItemFeature itemFeature, ref bool __result)
         {
             if (!Entry.Enabled || !BrandCertification.IsDefect(itemFeature)) return;
-            var grade = itemFeature.identifier == BrandCertification.FeatureId ? Certification.Wrong
-                : itemFeature.identifier == BrandCertification.WrongIsotopeFeature ? Certification.WrongIsotope
-                : itemFeature.identifier == BrandCertification.FlawedFeature ? Certification.Flawed
-                : Certification.Poor;
+            var grade = TradeRules.FeatureGrade(itemFeature.identifier);
             __result = !itemFeature.isDisabled && !itemFeature.IsExposed() && Detects(__instance, grade);
         }
     }
 
-    [HarmonyPatch(typeof(StoreClient), nameof(StoreClient.ClientExposeFeature))]
     internal static class CustomerExposedMedicine
     {
         // Vanilla enumerates the feature list while showing the dialog and applying reputation.
@@ -52,26 +37,24 @@ namespace MedicineCraftingbyKuon
         }
     }
 
-    [HarmonyPatch(typeof(ItemFeature), nameof(ItemFeature.GetCurrentValueMod))]
     internal static class UnlicensedQuote
     {
         private static void Postfix(ItemFeature __instance, ref int __result)
         {
             if (!Entry.Enabled || __instance.identifier != BrandCertification.PendingFeatureId || !PlayerStore.HasInstance) return;
             var buyer = PlayerStore.Instance.currentClientInstance?.GetClientBlueprint();
-            if (buyer != null && !buyer.isSecurity && buyer.clientFaction != "FACTION_UPPER_LEVEL" && buyer.CanExposeChem &&
-                (buyer.IsClientBuying() || buyer.clientIntent == StoreClient.ClientIntent.BARTER)) __result = -25;
+            var verdict = TradeAdapter.Verdict(DrugSnapshot.FromFeature(Certification.Pending), TradeAdapter.Buyer(buyer));
+            if (verdict.QuoteOverride.HasValue) __result = verdict.QuoteOverride.Value;
         }
     }
 
-    [HarmonyPatch]
     internal static class SmugglerChipStock
     {
         private static readonly FieldInfo pool = AccessTools.Field(typeof(StoreClientListSupplier), "HYPERTECH_SMUGGLER_STOCK");
 
         // The supplier factory binds its stock and report actions. Follow only its own
         // delegates and identify the stock action by the vanilla pool it reads.
-        private static MethodBase TargetMethod()
+        internal static MethodBase TargetMethod()
         {
             var factory = AccessTools.Method(typeof(StoreClientListSupplier), nameof(StoreClientListSupplier.CreateHypertechSmuggler));
             return PatchProcessor.GetOriginalInstructions(factory)
@@ -93,34 +76,32 @@ namespace MedicineCraftingbyKuon
         }
     }
 
-    [HarmonyPatch(typeof(SoldItem), nameof(SoldItem.TrackItem))]
     internal static class CertificationSale
     {
-        internal const string Sale = "PE_CERT_SALE";
-        internal const string Done = "PE_CERT_SALE_SETTLED";
-        internal const string NoEvidence = "PE_CERT_NO_EVIDENCE";
+        internal const string Sale = SaveKeys.Sale;
+        internal const string Done = SaveKeys.Settled;
+        internal const string NoEvidence = SaveKeys.NoEvidence;
         private static void Prefix(GameItem __0, StoreClient __1, int __2)
         {
             if (!Entry.Enabled || !BrandCertification.CanLoad(__0) || __1 == null) return;
             var grade = BrandCertification.Status(__0);
-            if (!CertificationInspection.Detects(__1, grade)) return;
+            var verdict = TradeAdapter.Verdict(DrugSnapshot.FromFeature(grade), TradeAdapter.Buyer(__1, inspectSmoke: grade == Certification.Poor));
+            if (!verdict.CanDetect) return;
             // The sold bag serializes this exact item. SoldItem stores its ID, buyer, faction and actual price.
             __0.ModifyTag(Sale, t => t.Enable().SetInt(__0.unitCount).SetString(grade.ToString()));
             __0.DisableTag(Done, true);
-            if (__1.isNoContributeToEvidence) __0.EnableTag(NoEvidence, true);
+            if (verdict.AfterSale.NoEvidence) __0.EnableTag(NoEvidence, true);
             else __0.DisableTag(NoEvidence, true);
         }
         internal static bool Pending(GameItem item) => item != null && item.IsTag(Sale) && !item.IsTag(Done);
     }
 
-    [HarmonyPatch(typeof(SoldItem), nameof(SoldItem.SelectEligibleChemicalItem))]
     internal static class CertificateFeedbackSelection
     {
         [ThreadStatic] internal static bool Selecting;
         private static void Prefix() => Selecting = true;
         private static void Finalizer() => Selecting = false;
     }
-    [HarmonyPatch(typeof(ChemicalFeedbackHelper), nameof(ChemicalFeedbackHelper.GetItemFeedbackLevel))]
     internal static class CertificateFeedbackWeight
     {
         private static void Postfix(GameItem __0, ref int __result)
@@ -130,7 +111,6 @@ namespace MedicineCraftingbyKuon
         }
     }
 
-    [HarmonyPatch(typeof(ChemicalFeedbackHelper), nameof(ChemicalFeedbackHelper.GenerateReaction))]
     internal static class CertificateFeedback
     {
         [ThreadStatic] internal static SoldItem RefundSale;
@@ -143,10 +123,11 @@ namespace MedicineCraftingbyKuon
             if (!Entry.Enabled || !CertificationSale.Pending(item)) return;
             reportable = !item.IsTag(CertificationSale.NoEvidence) && ChemicalFeedbackHelper.CanReport(item, sale);
             var record = item.GetTagReadonly(CertificationSale.Sale);
-            string grade = record.GetString();
-            string defect = grade == Certification.Wrong.ToString() ? L.T("sale_defect_wrong", "厂标与专利企业不符")
-                : grade == Certification.WrongIsotope.ToString() ? L.T("sale_defect_wrong_iso", "同位素与专利厂牌不符")
-                : grade == Certification.Poor.ToString() ? L.T("sale_defect_poor", "包装仅有仿印厂标，缺乏有效认证")
+            var verdict = TradeAdapter.Verdict(DrugSnapshot.FromSale(record.GetString()));
+            var grade = verdict.Status;
+            string defect = grade == Certification.Wrong ? L.T("sale_defect_wrong", "厂标与专利企业不符")
+                : grade == Certification.WrongIsotope ? L.T("sale_defect_wrong_iso", "同位素与专利厂牌不符")
+                : grade == Certification.Poor ? L.T("sale_defect_poor", "包装仅有仿印厂标，缺乏有效认证")
                 : L.T("sale_defect_flawed", "企业认证记录不全");
             lines.Add(L.T("sale_feedback_line", "{0}（{1}件）{2}。", sale.itemName, record.GetInt(), defect));
             item.EnableTag(CertificationSale.Done);
@@ -155,7 +136,7 @@ namespace MedicineCraftingbyKuon
             mayVisit = sale.CanReturn;
             compensation = false;
             returnsToBuy = false;
-            reputation = Math.Min(reputation, -4);
+            reputation = verdict.AfterSale.Reputation(reputation);
         }
 
         private static void Note(List<string> lines, SoldItem sale, int reputation)
@@ -206,7 +187,7 @@ namespace MedicineCraftingbyKuon
     // Only outstanding certification claims are stored; the callbacks are reconstructed on load.
     internal static class CertificationClaims
     {
-        private const string Prefix = "certificate_refund_v2_";
+        private const string Prefix = SaveKeys.RefundPrefix;
         private sealed class Claim
         {
             public SoldItem Sale;
@@ -279,11 +260,10 @@ namespace MedicineCraftingbyKuon
         }
     }
 
-    [HarmonyPatch(typeof(StoreClientListSpec), nameof(StoreClientListSpec.CreateChemicalFeedbackClient))]
     internal static class CertificationRefundAmount
     {
         private static int Amount(int normal, SoldItem sale) => ReferenceEquals(CertificateFeedback.RefundSale, sale)
-            ? (int)Math.Round(sale.soldPrice / 2.0, MidpointRounding.ToEven) : normal;
+            ? new AfterSaleTerms(Settings.Current.Trade, false).Refund(sale.soldPrice) : normal;
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {

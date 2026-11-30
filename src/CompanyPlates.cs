@@ -1,13 +1,11 @@
-using HarmonyLib;
-
 namespace MedicineCraftingbyKuon
 {
     internal static class CompanyPlates
     {
         internal const string CarmichealPlate = PharmaCertificate.DocumentId;
-        internal const string PastelPlate = "PE_pastel_certificate_master";
-        internal const string Carmicheal = "carmicheal";
-        internal const string Pastel = "pastel";
+        internal const string PastelPlate = MedicineCatalog.PastelPlate;
+        internal const string Carmicheal = MedicineCatalog.Carmicheal;
+        internal const string Pastel = MedicineCatalog.Pastel;
         private const int PlateCells = 3;
         private const int PlatePixels = PlateCells * 16;
         private static string PlateDescription => L.T("plate_desc", "<size=100%>装入药品认证机，为整批药品加盖厂标。</size>\n<size=100%>母版可重复使用。</size>");
@@ -24,7 +22,7 @@ namespace MedicineCraftingbyKuon
         internal static string CompanyName(string issuer, GameItem plate = null)
         {
             if (issuer == null) return L.T("none", "无");
-            string supplied = plate?.IsTag("PE_PHARMA_COMPANY_NAME") == true ? plate.GetTagReadonly("PE_PHARMA_COMPANY_NAME").GetString() : null;
+            string supplied = plate?.IsTag(SaveKeys.CompanyName) == true ? plate.GetTagReadonly(SaveKeys.CompanyName).GetString() : null;
             if (!string.IsNullOrWhiteSpace(supplied)) return supplied;
             string fallback = issuer == Carmicheal ? L.T("company_carmicheal", "卡迈克尔制药")
                 : issuer == Pastel ? L.T("company_pastel", "帕斯泰尔公司") : issuer;
@@ -32,7 +30,7 @@ namespace MedicineCraftingbyKuon
         }
 
         private static string CompanyForId(string id) =>
-            id == CarmichealPlate ? Carmicheal : id == PastelPlate ? Pastel : null;
+            System.Linq.Enumerable.FirstOrDefault(MedicineCatalog.Issuers, issuer => issuer.Plate == id).Id;
 
         internal static string Name(string company) =>
             company == Carmicheal ? L.T("plate_carmicheal_name", "卡迈克尔制药认证母版")
@@ -87,7 +85,7 @@ namespace MedicineCraftingbyKuon
             UnityEngine.Object.Destroy(original);
         }
 
-        private static int Price(string company) => company == Carmicheal ? 800 : 2700;
+        private static int Price(string company) => company == Carmicheal ? Settings.Current.Prices.CarmichealPlatePrice : Settings.Current.Prices.PastelPlatePrice;
 
     }
 
@@ -97,27 +95,25 @@ namespace MedicineCraftingbyKuon
         {
             if (!Entry.Enabled || !BrandCertification.IsDefect(__instance)) return true;
             __result = new Dialogue();
-            string defect = __instance.identifier == BrandCertification.PoorFeatureId
-                ? L.T("confront_poor", "只有图案，这批药的认证有问题。")
-                : __instance.identifier == BrandCertification.WrongIsotopeFeature
-                    ? L.T("confront_wrong_iso", "分析仪测出同位素与专利厂牌不符。")
-                    : __instance.identifier == BrandCertification.FlawedFeature
-                        ? L.T("confront_flawed", "分析仪显示认证记录不全。")
-                        : L.T("confront_wrong", "这家厂不生产这种药。");
             var buyer = PlayerStore.HasInstance ? PlayerStore.Instance.currentClientInstance?.GetClientBlueprint() : null;
-            string decision = buyer?.clientFaction == "FACTION_UPPER_LEVEL"
-                ? L.T("confront_dec_upper", "这批药我不收。")
-                : buyer != null && !buyer.isSecurity && buyer.CanExposeChem
-                    ? L.T("confront_dec_chem", "我最多按七成半的无证价收。")
-                    : buyer != null && !buyer.isSecurity && buyer.clientFaction == "FACTION_LOWER_LEVEL"
-                        ? L.T("confront_dec_lower", "我只出无证药的价。")
-                        : "";
+            var verdict = TradeAdapter.Verdict(DrugSnapshot.FromFeature(__instance.identifier), TradeAdapter.Buyer(buyer));
+            string defect = verdict.Status switch {
+                Certification.Poor => L.T("confront_poor", "只有图案，这批药的认证有问题。"),
+                Certification.WrongIsotope => L.T("confront_wrong_iso", "分析仪测出同位素与专利厂牌不符。"),
+                Certification.Flawed => L.T("confront_flawed", "分析仪显示认证记录不全。"),
+                _ => L.T("confront_wrong", "这家厂不生产这种药。")
+            };
+            string decision = verdict.Intent switch {
+                ConfrontationIntent.Refuse => L.T("confront_dec_upper", "这批药我不收。"),
+                ConfrontationIntent.AnalyzerPrice => L.T("confront_dec_chem", "我最多按{0}的无证价收。", L.QuoteFraction(Settings.Current.Trade.AnalyzerPricePercent)),
+                ConfrontationIntent.UnlicensedPrice => L.T("confront_dec_lower", "我只出无证药的价。"),
+                _ => ""
+            };
             __result.SetText("CLIENT", defect + decision);
             return false;
         }
     }
 
-    [HarmonyPatch(typeof(GameItem), nameof(GameItem.GetSplitItem))]
     internal static class SplitCertifiedBatch
     {
         private static void Postfix(GameItem __instance, GameItem __result)

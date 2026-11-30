@@ -4,5 +4,32 @@
     "publishedfileid" "0"
     "contentfolder"   "@PACKAGE@/content"
     "previewfile"     "@PACKAGE@/preview.gif"
-    "changenote"      "2026.11.29.3\n简体中文\n• 新增俄语，覆盖配方、指南、机器界面和买家对话。\n• 药名下方显示当前认证状态，可直接看出厂标缺失或同位素不符。\n• 修复上层区寻欢客购买仅贴标奥克西莫时无法成交的问题。\n• 认证机新增「智能提取」，保留药品原有同位素认证，入库量取决于机器效率。\n\nEnglish\n• Added Russian for recipes, the guide, machine controls and buyer dialogue.\n• Each patent medicine now shows its certification status below its name, including missing brand stamps and mismatched isotopes.\n• Fixed a sale getting blocked when an upper-level hedonist buys stamp-only Oxymo.\n• Smart Extraction preserves isotope certification. The amount collected depends on machine efficiency.\n\nРусский\n• Добавлен русский перевод рецептов, справочника, интерфейсов аппаратов и реплик покупателей.\n• Под названием патентованного лекарства теперь виден статус сертификации, в том числе отсутствие клейма или изотоп другой компании.\n• Исправлена ошибка, мешавшая гедонисту с верхних уровней купить Оксимор только с клеймом.\n• Умное извлечение сохраняет изотопную метку препарата. Выход зависит от эффективности аппарата."
+    "changenote"      "2026.11.29.2
+
+简体中文
+• 修复「同行」等拒收违禁品的买家仍收购未认证药品的问题。药品种类、纯度和违禁限制都要满足才能成交。
+• 修复上层区寻欢客无法购买仅贴厂标的奥克西莫的问题。纯度符合要求且买家未识破厂标时可以成交。
+• 药品提示框保留原版药名和厂牌的排版，标题下方显示当前认证状态，包括缺少厂标、同位素不符等情况。
+• 药品认证机新增「智能提取」。开启后，提取同位素会保留原药的同位素认证，提取量取决于机器效率。
+• 认证机药品区可从 4 列扩至 8 列、12 列。每投入 4 个金属锭扩容一次，最多两次。对应容量的每批联网登记分别消耗 1、2、3 次芯片使用次数。
+• 修复旧存档中已售药品缺少纯度、导致次日卷帘门无法打开的问题。读档时优先按现有成分计算纯度。成分丢失但纯度仍在时，按保存的比例补回。
+• 新增俄语，覆盖物品、配方、八页指南、机器界面和买家对话。启用后，模组菜单中的名称会随游戏语言切换。
+
+English
+• Buyers who refuse contraband, including the merchant, now turn down uncertified medicine. Each dose must meet their product, purity and contraband requirements.
+• Fixed a blocked sale to the Upper Level Hedonist. They can buy stamp-only Oxymo when it meets their purity requirement and the false stamp passes inspection.
+• Medicine tooltips keep the original name and manufacturer layout. The certification status below the title shows details such as a missing stamp or a mismatched isotope.
+• The Medicine Certifier now offers Smart Extraction. It keeps the original dose’s isotope certification intact, and the amount extracted depends on machine efficiency.
+• Expand the certifier tray from 4 to 8 or 12 columns. Each upgrade takes 4 metal ingots, up to two upgrades. Online registration costs 1, 2 or 3 chip charges per batch at these sizes.
+• Fixed an issue where sold medicine with a missing purity grade could prevent the shutter from opening the next day in older saves. Loading uses the existing ingredients to calculate purity. If the ingredients are missing but purity was saved, the mixture is restored to that ratio.
+• Added Russian for items, recipes, all eight guide pages, machine controls and buyer dialogue. Once enabled, the mod’s name in the Mods menu follows the game language.
+
+Русский
+• Покупатели, которые отказываются от контрабанды, в том числе торговец, теперь отказываются и от лекарств без сертификата. Для продажи препарат должен подходить покупателю по типу, чистоте и легальности.
+• Исправлена ошибка при продаже Оксимора гедонисту с верхних уровней. Он купит препарат только с клеймом, если его устроит чистота и он не распознает подделку.
+• В подсказке лекарства название и производитель выводятся как в основной игре. Под заголовком отображается состояние сертификации, в том числе отсутствие клейма или несоответствие изотопной метки.
+• В сертификационном аппарате появился режим умного извлечения. Он сохраняет изотопную метку препарата. Выход изотопа зависит от эффективности аппарата.
+• Лоток аппарата можно расширить с 4 до 8, а затем до 12 столбцов. Каждое из двух расширений стоит 4 металлических слитка. Сетевая регистрация партии расходует соответственно 1, 2 или 3 заряда чипа.
+• Исправлена ошибка старых сохранений, при которой из-за утраченной категории чистоты проданного лекарства на следующий день не открывались рольставни. При загрузке чистота определяется по составу. Если состав утрачен, смесь восстанавливается по сохранённому значению чистоты.
+• Добавлен русский перевод предметов, рецептов, всех восьми страниц справочника, панелей аппаратов и реплик покупателей. Название включённого мода в меню также меняется вместе с языком игры."
 }

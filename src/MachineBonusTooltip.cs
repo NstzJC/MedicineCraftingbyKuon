@@ -1,8 +1,5 @@
-using HarmonyLib;
-
 namespace MedicineCraftingbyKuon
 {
-    [HarmonyPatch(typeof(MachineryHelper), nameof(MachineryHelper.AddTooltipModuleBonus))]
     internal static class MachineBonusTooltip
     {
         private static bool Prefix(RichTextBuilder builder, GameItem item)

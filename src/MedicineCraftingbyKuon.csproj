@@ -26,7 +26,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="*.cs" />
+    <Compile Include="*.cs;Core/*.cs" />
+    <EmbeddedResource Include="Balance.json" LogicalName="MedicineCraftingbyKuon.Balance.json" />
     <Reference Condition="'$(GameManagedDir)' != ''" Include="$(GameManagedDir)*.dll" Private="false" />
 
     <BakedTexture Include="$(ArtBuildDir)/pe_centrifuge.png;$(ArtBuildDir)/pe_centrifuge_cycle_v2.png;

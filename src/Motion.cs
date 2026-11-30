@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace MedicineCraftingbyKuon
 {
-    [HarmonyPatch(typeof(GameItemElement), "ValidateSelectLocked")]
     internal static class InventoryItemAppearance
     {
         private static void Postfix(GameItemElement __instance)

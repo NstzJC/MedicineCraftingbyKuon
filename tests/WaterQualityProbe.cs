@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using HarmonyLib;
+using UnityEngine.Localization.Settings;
 
 // The outer executable starts the game's Mono in a fresh process for each locale.
 // Only the inner entry point references game types.
@@ -32,7 +33,7 @@ internal static class WaterQualityProbe
     {
         try
         {
-            if (args[0] == "run") return WaterQualityChecks.Run(args[1]);
+            if (args[0] == "run") return WaterQualityChecks.Run(args[1], args[2], args[3]);
             var root = args[0];
             var managed = Path.Combine(root, "Probably Stolen_Data", "Managed");
             var mono = Path.Combine(root, "MonoBleedingEdge");
@@ -46,7 +47,7 @@ internal static class WaterQualityProbe
             string fileName = Path.GetFileName(exe);
             var assembly = mono_domain_assembly_open(domain, fileName);
             if (assembly == IntPtr.Zero) throw new Exception("Mono could not load the regression probe");
-            string[] inner = { fileName, "run", args[1] };
+            string[] inner = { fileName, "run", args[1], root, args[2] };
             return mono_jit_exec(domain, assembly, inner.Length, inner);
         }
         catch (Exception e)
@@ -64,12 +65,21 @@ public static class WaterQualityChecks
     public static string WantedLocale;
     public static bool Ready;
     private static int earlyGradeLookups;
+    private static int recipeLookups, liquidLookups;
+    private static int ratchetPlays;
+    public static void RecordAudio(UnityEngine.AudioSource source)
+    {
+        if (EmporiumAudioPlayer.Instance != null && ReferenceEquals(source, EmporiumAudioPlayer.Instance.ratchet)) ratchetPlays++;
+    }
     private const string ModId = "MedicineCraftingbyKuon";
+    private const string Owner = "mod." + ModId;
 
     // The temporary game copy routes localization services here. A prefix marks the
     // locale at lookup time, so no test depends on the wording in a translation file.
     public static string Translate(string key)
     {
+        if (key == "item_caffeine_pill_name") recipeLookups++;
+        if (key == "liquid_water") liquidLookups++;
         if ((!Ready || Locale != WantedLocale) &&
             (key == "mech_condition_pure_water" || key == "mech_condition_lab_pure"))
             earlyGradeLookups++;
@@ -82,31 +92,101 @@ public static class WaterQualityChecks
         Console.WriteLine("OK  " + message);
     }
 
-    public static int Run(string language)
+    public static string GameDataFolder;
+    public static int Run(string language, string gameRoot, string releasePackage)
     {
         Console.WriteLine("Cold start with target locale " + language);
+        GameDataFolder = Path.Combine(gameRoot, "Probably Stolen_Data");
         WantedLocale = language;
+        // Awake normally inventories the installed game assemblies before any mods load.
+        var loader = typeof(ModLoader);
+        var installed = AccessTools.Method(loader, "CollectGameAssemblyNames").Invoke(null, null);
+        AccessTools.Field(loader, "gameAssemblyNames").SetValue(null, installed);
         var mod = Assembly.LoadFrom(ModId + ".dll");
-        var harmony = new Harmony(ModId);
+        var harmony = new Harmony(Owner);
         var mods = (List<LoadedMod>)AccessTools.Field(typeof(ModLoader), "mods").GetValue(null);
-        var package = new LoadedMod { Manifest = new ModManifest { ID = ModId }, IsEnabled = true, HarmonyInstance = harmony,
+        var manifest = (ModManifest)AccessTools.Method(typeof(ModLoader), "ParseManifestForTools")
+            .Invoke(null, new object[] { Environment.CurrentDirectory, null });
+        Check(manifest.Name == "专利药制作与认证", "Disabled MOD has a single Chinese title");
+        var package = new LoadedMod { Manifest = manifest, Assembly = mod, IsEnabled = true, HarmonyInstance = harmony,
             FolderPath = Environment.CurrentDirectory };
         mods.Add(package);
+        if (language == "zh")
+        {
+            Check(mod.GetReferencedAssemblies().All(a => File.Exists(Path.Combine(GameDataFolder, "Managed", a.Name + ".dll"))),
+                "Every MOD reference is present in the installed game");
+            package.FolderPath = releasePackage;
+            string scan = (string)AccessTools.Method(typeof(ModLoader).Assembly.GetType("ModSecurityDebug"), "Scan")
+                .Invoke(null, new object[] { ModId });
+            Console.WriteLine(scan);
+            Check(scan.Contains("declared: none") && scan.Contains("detected: none") &&
+                !scan.Contains("HARD FLAGS") && !scan.Contains("UNDECLARED") && !scan.Contains("scan error"),
+                "Official mod-scan accepts the Release package");
+            package.FolderPath = Environment.CurrentDirectory;
+        }
         AccessTools.Method(typeof(ModLoader), "LoadLocalization").Invoke(FormatterServices.GetUninitializedObject(typeof(ModLoader)),
             new object[] { package });
         SelectedLocale = (UnityEngine.Localization.Locale)FormatterServices.GetUninitializedObject(typeof(UnityEngine.Localization.Locale));
         // Make Unity's managed null check recognize this stand-in as a live Locale.
         AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(SelectedLocale, new IntPtr(1));
         SelectedLocale.Identifier = new UnityEngine.Localization.LocaleIdentifier(Locale);
+        var settings = (LocalizationSettings)FormatterServices.GetUninitializedObject(typeof(LocalizationSettings));
+        AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(settings, new IntPtr(2));
+        LocalizationSettings.Instance = settings;
         harmony.PatchAll(mod);
-        ((IMod)Activator.CreateInstance(mod.GetType(ModId + ".Entry", true))).OnEnable();
+        var entry = (IMod)Activator.CreateInstance(mod.GetType(ModId + ".Entry", true));
+        entry.OnEnable();
         Check(earlyGradeLookups == 0, "Quality translations requested during main-menu patching: " + earlyGradeLookups);
-        // These two calls start the unrelated scene work following the deferred
-        // installer. Stop there so the actual loader hooks and Update run headlessly.
+        // Stop at unrelated scene and configuration work so the actual loader hooks
+        // and localization callbacks can run without a Unity scene.
         var headless = new Harmony("test.water-quality.scene");
+        headless.Patch(AccessTools.Method(typeof(LocHelper), "HasEntry"), prefix: new HarmonyMethod(typeof(WaterQualityChecks), "HasItemName"));
         var stop = new HarmonyMethod(typeof(WaterQualityChecks), "StopAtSceneServices");
         headless.Patch(AccessTools.Method(mod.GetType(ModId + ".IsotopeHighlights"), "Clear"), prefix: stop);
         headless.Patch(AccessTools.Method(mod.GetType(ModId + ".MachineMotion"), "Tick"), prefix: stop);
+        headless.Patch(AccessTools.Method(mod.GetType(ModId + ".CompanyPlates"), "SizeSprites"), prefix: stop);
+        var assetsLoaded = (Action<LoadedMod>)AccessTools.Field(typeof(ModHook), "OnModAssetsLoaded").GetValue(null);
+        var otherMod = new LoadedMod { Manifest = new ModManifest { ID = "other", Name = "Other MOD" } };
+        assetsLoaded(otherMod);
+        Action loadAssets = delegate { assetsLoaded(package); };
+        if (language != "ru") RunUntilSceneServices(loadAssets);
+        var directory = StandIn<ModItemDirectory>();
+        var factories = new Dictionary<string, Func<GameItem>>();
+        AccessTools.Property(typeof(ModItemDirectory), "factoryDictionary").SetValue(directory, factories, null);
+        var register = (Action<ModItemDirectory>)AccessTools.Field(typeof(ModHook), "OnModItemDirectoryInit").GetValue(null);
+        register(directory);
+        register(directory);
+        Check(factories.ContainsKey("PE_immunivax") && factories.ContainsKey("PE_raw_pe_immunivax"), "Directory registers drug factories before starting a game");
+        if (language == "en") { Ready = true; SelectLanguage(language); }
+        Check(recipeLookups == 0 && liquidLookups == 0, "Menu, asset, directory and menu-language callbacks leave both game tables cold");
+        Check(harmony.GetPatchedMethods().Select(m => m.DeclaringType).OrderBy(t => t.Name)
+            .SequenceEqual(new[] { typeof(ModConfigWindow), typeof(NetworkUpgrade) }), "Only settings and network definitions are installed in the main menu");
+
+        return CheckGame(language, harmony, mod, entry, package, settings, headless, loadAssets, otherMod);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static int CheckGame(string language, Harmony harmony, Assembly mod, IMod entry, LoadedMod package,
+        LocalizationSettings settings, Harmony headless, Action loadAssets, LoadedMod otherMod)
+    {
+        var manifest = package.Manifest;
+        // An unrelated consumer is allowed to initialize the original English recipes first.
+        var stockRecipes = ChemFinisherRecipe.chemFinisherRecipes.ToArray();
+        var foreignRecipe = new ChemFinisherRecipe { identifier = "other_mod_product", displayName = "Custom label" };
+        ChemFinisherRecipe.chemFinisherRecipes.Add(foreignRecipe);
+        var coffee = ChemFinisherRecipe.GetRecipeById("caffeine_pill");
+        Check(coffee.displayName == "en:item_caffeine_pill_name", "Foreign first read cached the English name");
+        coffee.requiredVolume = 4321;
+        var difficulty = AccessTools.Method(typeof(ModHook), "FireOnDifficultyApplied");
+        difficulty.Invoke(null, new object[] { "normal" });
+        Check(harmony.GetPatchedMethods().Count() == (Ready ? 42 : 39), "Difficulty installs gameplay before initial items or decoding");
+        var balance = AccessTools.Field(mod.GetType(ModId + ".Settings"), "Current").GetValue(null);
+        var prices = AccessTools.Field(balance.GetType(), "Prices").GetValue(balance);
+        Check((int)AccessTools.Field(prices.GetType(), "CaffeinePrice").GetValue(prices) == 71,
+            "Difficulty uses the configured balance even when the package asset event is late");
+        Check(Harmony.GetPatchInfo(AccessTools.Method(typeof(MedsItemDirectory), "Injector")).Owners.Contains(Owner) &&
+            Harmony.GetPatchInfo(AccessTools.Method(typeof(ChemFinisherRecipe), "CanOutput")).Owners.Contains(Owner) &&
+            Liquid.LiquidDict.ContainsKey("pe_oxymo"), "Initial injector factory, saved machine guard and chemistry are ready together");
         var tickType = mod.GetType(ModId + ".ExpansionTick", true);
         var tick = (Action)Delegate.CreateDelegate(typeof(Action), FormatterServices.GetUninitializedObject(tickType),
             AccessTools.Method(tickType, "Update"));
@@ -114,6 +194,7 @@ public static class WaterQualityChecks
         var newGame = (Action<string>)AccessTools.Field(typeof(ModHook), "OnNewGameStarted").GetValue(null);
         Action startGame = delegate { newGame("probe"); };
         RunUntilSceneServices(language == "zh" ? loaded : startGame);
+        Check(harmony.GetPatchedMethods().Count() == (Ready ? 50 : 47), "Shop inventory installs eight presentation and interaction targets");
         RunUntilSceneServices(tick);
         Check(earlyGradeLookups == 0, "Loading waits for Unity localization");
         if (language != Locale)
@@ -123,15 +204,88 @@ public static class WaterQualityChecks
             Check(earlyGradeLookups == 0, "The temporary English locale does not initialize quality tables");
         }
         Ready = true;
-        Locale = language;
-        SelectedLocale.Identifier = new UnityEngine.Localization.LocaleIdentifier(Locale);
+        SelectLanguage(language);
+        // Cover both startup orderings: the final locale or the MOD assets may arrive first.
+        if (language == "ru")
+        {
+            // The locale changed before our asset callback subscribed to its event.
+            RunUntilSceneServices(tick);
+            Check(coffee.displayName == "ru:item_caffeine_pill_name",
+                "Readiness retry repairs a cached recipe without a locale notification");
+            RunUntilSceneServices(loadAssets);
+        }
+        Check(harmony.GetPatchedMethods().Count() == 50, "All targets installed when the saved locale and inventory are ready");
+        CheckFinisherNames(stockRecipes, package);
+        Check(manifest.Name == package.Localization[language]["mod_name"], "Menu title on " + language + " startup");
+        RunUntilSceneServices(loadAssets);
         RunUntilSceneServices(tick);
+        difficulty.Invoke(null, new object[] { "normal" });
         RunUntilSceneServices(language == "zh" ? startGame : loaded);
         RunUntilSceneServices(tick);
+        Check(harmony.GetPatchedMethods().Count() == 50 && harmony.GetPatchedMethods().All(target => {
+            var patches = Harmony.GetPatchInfo(target);
+            return patches.Prefixes.Concat(patches.Postfixes).Concat(patches.Transpilers).Concat(patches.Finalizers)
+                .Where(p => p.owner == Owner).GroupBy(p => p.PatchMethod).All(g => g.Count() == 1);
+        }), "Repeated difficulty and inventory events install each hook only once");
+        foreach (var target in harmony.GetPatchedMethods())
+        {
+            var patches = Harmony.GetPatchInfo(target);
+            var applied = patches.Prefixes.Concat(patches.Postfixes).Concat(patches.Transpilers).Concat(patches.Finalizers)
+                .Where(p => p.owner == Owner).Select(p => p.PatchMethod).ToArray();
+            foreach (var type in applied.Select(method => method.DeclaringType).Distinct())
+            {
+                var expected = type.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly)
+                    .Where(method => new[] { "Prefix", "Postfix", "Transpiler", "Finalizer" }.Contains(method.Name));
+                Check(expected.All(method => applied.Contains(method)), "All declared hook kinds installed for " + type.Name);
+            }
+        }
         var translations = package.Localization[language];
         CheckAfterLoad(mod, translations);
         CheckGuideAndReadout(mod, translations);
+        CheckBalanceFiles(mod);
+        if (language == "zh") CheckTrayExpansion(mod, headless);
+        string nextLanguage = language == "ru" ? "en" : "ru";
+        SelectLanguage(nextLanguage);
+        CheckFinisherNames(stockRecipes, package);
+        Check(ReferenceEquals(ChemFinisherRecipe.GetRecipeById("caffeine_pill"), coffee) && coffee.requiredVolume == 4321 &&
+            ChemFinisherRecipe.GetRecipeById(foreignRecipe.identifier) == foreignRecipe && foreignRecipe.displayName == "Custom label",
+            "Refreshing names preserves live recipe settings and another mod's label");
+        Check(manifest.Name == package.Localization[nextLanguage]["mod_name"], "Menu title after switching to " + nextLanguage);
+        SelectLanguage("fr");
+        Check(manifest.Name == package.Localization["en"]["mod_name"], "Untranslated menu title falls back to English");
+        RunUntilSceneServices(entry.OnDisable);
+        Check(!(bool)AccessTools.Property(typeof(LocalizationSettings), "HasSelectedLocaleChangedSubscribers")
+            .GetValue(settings, null), "Disabling removes the language listener even after repeated asset callbacks");
+        SelectLanguage("ru");
+        Check(manifest.Name == "专利药制作与认证" && otherMod.Manifest.Name == "Other MOD",
+            "Disabling restores the packaged title and later language changes leave it intact");
         return 0;
+    }
+
+    // Get is backed by Translate. Allow item-name lookups through the game's GetLocalizedOrDefault as well.
+    private static bool HasItemName(string __0, string __1, ref bool __result)
+    {
+        if (__0 != "Item" || !__1.StartsWith("item_") || !__1.EndsWith("_name")) return true;
+        __result = true;
+        return false;
+    }
+
+    private static void CheckFinisherNames(ChemFinisherRecipe[] stock, LoadedMod package)
+    {
+        foreach (var recipe in stock)
+            Check(ChemFinisherRecipe.GetRecipeById(recipe.identifier).displayName == Translate("item_" + recipe.identifier + "_name"),
+                Locale + " finisher shows the current item name for " + recipe.identifier);
+        Check(ChemFinisherRecipe.GetRecipeById("salve").displayName == Translate("item_salve_name") &&
+            ChemFinisherRecipe.GetRecipeById("PE_immunivax").displayName == package.Localization[Locale]["item_immunivax_name"],
+            Locale + " finisher resolves added recipes from the game and mod tables");
+    }
+
+    private static void SelectLanguage(string language)
+    {
+        Locale = language;
+        SelectedLocale.Identifier = new UnityEngine.Localization.LocaleIdentifier(language);
+        AccessTools.Method(typeof(LocalizationSettings), "InvokeSelectedLocaleChanged")
+            .Invoke(LocalizationSettings.Instance, new object[] { SelectedLocale });
     }
 
     private sealed class SceneServicesReached : Exception { }
@@ -184,7 +338,7 @@ public static class WaterQualityChecks
                 string line = ui.ResolveText(element, page);
                 bool valid = !string.IsNullOrEmpty(element.loc) ? line == text[element.loc] :
                     !string.IsNullOrWhiteSpace(line) && !line.Contains("{") &&
-                    (Locale != "ru" || element.slot == "title" || line.Any(c => c >= '\u0400' && c <= '\u04ff'));
+                    (Locale != "ru" || element.slot == "title" || element.slot.EndsWith("_quality") || line.Any(c => c >= '\u0400' && c <= '\u04ff'));
                 if (!valid) throw new Exception(Locale + " guide: " + page.name + "/" + element.id + " = " + line);
             }
         }
@@ -195,6 +349,54 @@ public static class WaterQualityChecks
             .All(k => readout.Contains(text[k])), Locale + " certifier lists all four patent medicines");
     }
 
+    private static void CheckBalanceFiles(Assembly mod)
+    {
+        // This is the probe's temporary package. Reload via the same ModHelper path as gameplay.
+        const string file = "Balance.json";
+        string original = File.ReadAllText(file);
+        var settings = mod.GetType(ModId + ".Settings");
+        var load = AccessTools.Method(settings, "Load");
+        var catalog = AccessTools.Method(mod.GetType(ModId + ".Catalog"), "Find");
+        int Dose()
+        {
+            var recipe = catalog.Invoke(null, new object[] { "PE_immunivax" });
+            return (int)AccessTools.Property(recipe.GetType(), "Volume").GetValue(recipe, null);
+        }
+        void Reload(string text) { File.WriteAllText(file, text); load.Invoke(null, null); }
+        try
+        {
+            File.Delete(file);
+            load.Invoke(null, null);
+            Check(Dose() == 4000, "Missing file uses embedded default");
+            Reload("{invalid");
+            Check(Dose() == 4000, "Malformed JSON falls back");
+            Reload("{\"RecipeRevision\":17,\"Recipes\":[{\"Id\":\"PE_immunivax\",\"Volume\":8000}]}");
+            Check(Dose() == 4000, "Pre-18 configuration uses current defaults");
+            Reload(File.ReadAllText("Balance.Revision18.json"));
+            var legacy = AccessTools.Field(settings, "Current").GetValue(null);
+            var legacyRecipe = catalog.Invoke(null, new object[] { "PE_immunivax" });
+            var speed = AccessTools.Property(legacyRecipe.GetType(), "Reaction").GetValue(legacyRecipe, null);
+            Check(Dose() == 4200 && (int)AccessTools.Field(speed.GetType(), "PercentPerTick").GetValue(speed) == 8 &&
+                (int)AccessTools.Property(legacyRecipe.GetType(), "RawPrice").GetValue(legacyRecipe, null) == 350 &&
+                ((IReadOnlyList<int>)AccessTools.Field(legacy.GetType(), "UpgradeCosts").GetValue(legacy))[1] == 1750,
+                "Revision 18 preserves custom dose, reaction speed, raw price and upgrade cost");
+            Reload("{\"Certifier\":{\"EfficiencyStep\":0},\"Drugs\":{\"Immunivax\":{\"DoseUL\":7000}}}");
+            Check(Dose() == 4000, "Invalid division step rejects entire configuration");
+            Reload("{\"Drugs\":{\"Immunivax\":{\"DoseUL\":7000}},\"Certifier\":{\"IrradiationUL\":29,\"ExtractionUL\":31},\"Trade\":{\"AnalyzerPricePercent\":83},\"Reactions\":{\"Oxymo\":{\"FastTemperature\":57,\"FastPercent\":17},\"Phagimycin\":{\"CatalystPermille\":135}}}");
+            Check(Dose() == 7000, "New sparse tuning overrides only selected values");
+            var source = ModHelper.ParsePaperBook(File.ReadAllText("certification_guide.json"));
+            var edition = (PaperBookData)AccessTools.Method(mod.GetType(ModId + ".PharmaGuide"), "Edition").Invoke(null, new object[] { source, 4 });
+            var slots = edition.pages.SelectMany(p => p.slots).ToList();
+            Check(edition.pages[1].slots["reaction"].Contains("57") && edition.pages[1].slots["reaction"].Contains("17%") &&
+                (edition.pages[0].slots["reaction"].Contains("13.5%") || edition.pages[0].slots["reaction"].Contains("13,5%")),
+                Locale + " renders the live fast-temperature and catalyst rates");
+            Check(edition.pages[3].slots["forming"].Contains("7") && slots.Single(k => k.Key == "guide_p1_trade").Value.Contains("83%") &&
+                slots.Single(k => k.Key == "guide_p2_iso_cost").Value.Contains("29") && slots.Single(k => k.Key == "guide_p2_iso_use").Value.Contains("31"),
+                Locale + " renders configured dose, quote and machine yields in the handbook");
+        }
+        finally { Reload(original); }
+    }
+
     private static GameItemElement NewItem(string identifier)
     {
         var item = (GameItemElement)FormatterServices.GetUninitializedObject(typeof(GameItemElement));
@@ -202,6 +404,108 @@ public static class WaterQualityChecks
             .Invoke(item, new object[] { identifier, null });
         AccessTools.Field(typeof(GameItemElement), "validateLock").SetValue(item, true);
         return item;
+    }
+
+    private static bool SkipRendering() { return false; }
+
+    private static T StandIn<T>() where T : class
+    {
+        var value = (T)FormatterServices.GetUninitializedObject(typeof(T));
+        if (value is UnityEngine.Object)
+            AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(value, new IntPtr(1));
+        return value;
+    }
+
+    private static void CheckTrayExpansion(Assembly mod, Harmony headless)
+    {
+        // Keep native targeting, destruction, grid geometry and the save callbacks. Skip scene rendering.
+        var skip = new HarmonyMethod(typeof(WaterQualityChecks), "SkipRendering");
+        foreach (var method in new[] {
+            AccessTools.Method(typeof(GameGridInventory), "Validate"), AccessTools.Method(typeof(PixelWindow), "Validate"),
+            AccessTools.Method(typeof(PixelWindow), "IsVisible"), AccessTools.Method(typeof(OverlayHandler), "UpdateInventoryStateUI"),
+            AccessTools.Method(typeof(AudioManager), "TryPlayOne")
+        }) headless.Patch(method, prefix: skip);
+        AccessTools.Field(typeof(GameMaster), "<current>k__BackingField").SetValue(null, StandIn<GameMaster>());
+        AccessTools.Field(typeof(AudioManager), "mInstance").SetValue(null, StandIn<AudioManager>());
+        AccessTools.Field(typeof(EmporiumAudioPlayer), "<Instance>k__BackingField").SetValue(null, StandIn<EmporiumAudioPlayer>());
+        EmporiumAudioPlayer.Instance.ratchet = StandIn<UnityEngine.AudioSource>();
+        OverlayHandler.current = StandIn<OverlayHandler>();
+
+        var type = mod.GetType(ModId + ".CertificateMachine", true);
+        var logic = FormatterServices.GetUninitializedObject(type);
+        var machine = NewItem("PE_pharma_certifier_2026_11_07");
+        machine.EnableTag("IS_OWNED_TAG", false);
+        var grid = StandIn<GameGridInventory>();
+        var tray = new List<GameItem>();
+        AccessTools.Field(typeof(GameGridInventory), "items").SetValue(grid, tray);
+        grid.SetShape(4, 6);
+        var window = StandIn<PixelWindow>();
+        AccessTools.Field(typeof(PixelWindow), "<childElement>k__BackingField").SetValue(window, grid);
+        AccessTools.Field(typeof(GameItem), "<contentWindow>k__BackingField").SetValue(machine, window);
+        AccessTools.Field(type, "drugs").SetValue(logic, grid);
+        AccessTools.Field(type, "machine").SetValue(logic, machine);
+        machine.onItemTargetThisFunc += (Action<GameItem,GameItem>)Delegate.CreateDelegate(typeof(Action<GameItem,GameItem>), logic, AccessTools.Method(type, "InstallIngot"));
+        machine.onLoaded += (Action<GameItem>)Delegate.CreateDelegate(typeof(Action<GameItem>), logic, AccessTools.Method(type, "ResizeTray"));
+
+        var stack = NewItem("metal_ingot");
+        stack.EnableTag("IS_OWNED_TAG", false);
+        stack.SetUnitCount(9);
+        AccessTools.Field(typeof(GameItemElement), "<handler>k__BackingField").SetValue(stack, StandIn<TreeNodeRender>());
+        stack.mayThisTargetItemFunc = stack.canThisTargetItemFunc = MaterialDirectory.CanIngotTarget;
+        stack.onThisTargetItemFunc = MaterialDirectory.OnIngotTarget;
+        var dose = NewItem("pink_injector");
+        dose.SetShape(new GridShapeBuilder(1, 1).SetDataFill(1).SetPosition(3, 5).Build());
+        var position = dose.shape;
+        tray.Add(dose);
+        AccessTools.Property(typeof(GameItem), "parentInventory").SetValue(dose, grid, null);
+        const string tag = "PE_CERTIFIER_TRAY_INGOTS";
+        var other = NewItem(machine.identifier);
+        other.EnableTag("IS_OWNED_TAG", false);
+        var otherLogic = FormatterServices.GetUninitializedObject(type);
+        AccessTools.Field(type, "machine").SetValue(otherLogic, other);
+        other.onItemTargetThisFunc += (Action<GameItem,GameItem>)Delegate.CreateDelegate(typeof(Action<GameItem,GameItem>), otherLogic, AccessTools.Method(type, "InstallIngot"));
+        stack.Target(other);
+        Check(other.GetTagReadonly(tag).GetInt() == 1 && stack.unitCount == 8 && ratchetPlays == 1, "Second machine keeps its own first ingot");
+        machine.EnableTag("BROKEN_MACHINE_TAG", false);
+        Check(!stack.CanTarget(machine), "Broken certifier rejects the ingot");
+        machine.DisableTag("BROKEN_MACHINE_TAG", false);
+        for (int n = 1; n <= 8; n++)
+        {
+            Check(stack.MayTarget(machine) && stack.CanTarget(machine), "Native ingot targeting accepts contribution " + n);
+            stack.Target(machine);
+            int columns = 4 * (1 + n / 4);
+            Check(machine.GetTagReadonly(tag).GetInt() == n && other.GetTagReadonly(tag).GetInt() == 1 &&
+                grid.inventoryShape.width == columns && grid.inventoryShape.height == 6 && ReferenceEquals(tray[0].shape, position) &&
+                ratchetPlays == n + 1 && (n == 8 ? stack.IsDestroyed() : stack.unitCount == 8 - n),
+                "Contribution " + n + " consumes one ingot and plays the native ratchet once; tray width " + columns);
+            if (n == 3 || n == 8)
+            {
+                if (n == 8) dose.SetShape(new GridShapeBuilder(1, 1).SetDataFill(1).SetPosition(11, 5).Build());
+                var nodes = SaveManager.EncodeNodes(machine);
+                var saved = nodes.Single(node => node.identifier == machine.identifier);
+                saved.OnBeforeSerialize();
+                saved.OnAfterDeserialize();
+                machine.state = saved.itemState;
+                dose.SetShape(nodes.Single(node => node.identifier == dose.identifier).itemShape.Build());
+                position = dose.shape;
+                grid.SetShape(4, 6);
+                machine.onLoaded(machine);
+                Check(grid.inventoryShape.width == columns && machine.GetTagReadonly(tag).GetInt() == n &&
+                    position.minX == columns - 1 && position.minY == 5 && grid.CheckShapePlacement(dose, position, null),
+                    "Saved tray width and partial progress restored at " + n + " ingots");
+            }
+        }
+        var lastColumn = new GridShapeBuilder(1, 1).SetDataFill(1).SetPosition(11, 5).Build();
+        var extra = NewItem("metal_ingot");
+        extra.EnableTag("IS_OWNED_TAG", false);
+        extra.SetUnitCount(1);
+        AccessTools.Field(typeof(GameItemElement), "<handler>k__BackingField").SetValue(extra, StandIn<TreeNodeRender>());
+        bool fits = grid.CheckShapePlacement(dose, lastColumn, null);
+        Check(fits && !MaterialDirectory.CanIngotTarget(extra, machine),
+            "The twelfth column accepts medicine and the fully upgraded machine rejects further ingots");
+        machine.onItemTargetThisFunc(extra, machine);
+        Check(!extra.IsDestroyed() && extra.unitCount == 1 && ratchetPlays == 9,
+            "A rejected contribution leaves the ingot and plays no upgrade sound");
     }
 
     private static void CheckAfterLoad(Assembly mod, Dictionary<string, string> text)
@@ -215,7 +519,7 @@ public static class WaterQualityChecks
         foreach (var target in targets)
         {
             var info = Harmony.GetPatchInfo(target);
-            Check(info != null && info.Prefixes.Concat(info.Postfixes).Count(p => p.owner == ModId) == 1,
+            Check(info != null && info.Prefixes.Concat(info.Postfixes).Count(p => p.owner == Owner) == 1,
                 "One MOD patch after repeated loads for " + target.Name);
         }
 

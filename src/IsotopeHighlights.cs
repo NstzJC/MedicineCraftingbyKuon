@@ -328,7 +328,6 @@ namespace MedicineCraftingbyKuon
         }
     }
 
-    [HarmonyPatch(typeof(GameItemElement), nameof(GameItemElement.Destroy))]
     internal static class RemoveIsotopeFrame
     {
         private static void Postfix(GameItemElement __instance) => IsotopeHighlights.Remove(__instance);

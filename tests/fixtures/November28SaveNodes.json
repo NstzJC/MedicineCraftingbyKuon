@@ -1,0 +1,397 @@
+[
+  {
+    "identifier": "PE_immunivax",
+    "_keys": [
+      "CURRENT_PART_PE_IMMUNIVAX",
+      "PE_PHARMA_ORIGIN_V2",
+      "PE_PHARMA_BRAND_STAMP",
+      "PE_PHARMA_ISOTOPE_V2",
+      "PE_PHARMA_NETWORK_V2",
+      "PE_PHARMA_CERTIFIED"
+    ],
+    "_values": [
+      {
+        "<identifier>k__BackingField": "CURRENT_PART_PE_IMMUNIVAX",
+        "<identifierName>k__BackingField": "TYPE-STRING_CURRENT_PART_PE_IMMUNIVAX",
+        "valueEnabled": true,
+        "internalValueString": "",
+        "valueInt": 4000,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_PHARMA_ORIGIN_V2",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_PHARMA_ORIGIN_V2",
+        "valueEnabled": true,
+        "internalValueString": "self",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_PHARMA_BRAND_STAMP",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_PHARMA_BRAND_STAMP",
+        "valueEnabled": true,
+        "internalValueString": "carmicheal",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_PHARMA_ISOTOPE_V2",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_PHARMA_ISOTOPE_V2",
+        "valueEnabled": true,
+        "internalValueString": "carmicheal",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_PHARMA_NETWORK_V2",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_PHARMA_NETWORK_V2",
+        "valueEnabled": true,
+        "internalValueString": "carmicheal",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_PHARMA_CERTIFIED",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_PHARMA_CERTIFIED",
+        "valueEnabled": true,
+        "internalValueString": "免疫宁注射器",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      }
+    ]
+  },
+  {
+    "identifier": "pink_injector",
+    "_keys": [
+      "CURRENT_PART_CHEMICAL_CONTAMINANT",
+      "CURRENT_PART_PHYSICAL_CONTAMINANT",
+      "CURRENT_PART_STARCH",
+      "CURRENT_PART_PE_OXYMO",
+      "PE_PHARMA_ORIGIN_V2",
+      "PE_PHARMA_BRAND_STAMP",
+      "PE_PHARMA_ISOTOPE_V2",
+      "PE_PHARMA_NETWORK_V2",
+      "PE_PHARMA_CERTIFIED",
+      "PE_PHARMA_EXTRACTED_V2"
+    ],
+    "_values": [
+      {
+        "<identifier>k__BackingField": "CURRENT_PART_CHEMICAL_CONTAMINANT",
+        "<identifierName>k__BackingField": "TYPE-STRING_CURRENT_PART_CHEMICAL_CONTAMINANT",
+        "valueEnabled": true,
+        "internalValueString": "",
+        "valueInt": 151,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "CURRENT_PART_PHYSICAL_CONTAMINANT",
+        "<identifierName>k__BackingField": "TYPE-STRING_CURRENT_PART_PHYSICAL_CONTAMINANT",
+        "valueEnabled": true,
+        "internalValueString": "",
+        "valueInt": 635,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "CURRENT_PART_STARCH",
+        "<identifierName>k__BackingField": "TYPE-STRING_CURRENT_PART_STARCH",
+        "valueEnabled": true,
+        "internalValueString": "",
+        "valueInt": 270,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "CURRENT_PART_PE_OXYMO",
+        "<identifierName>k__BackingField": "TYPE-STRING_CURRENT_PART_PE_OXYMO",
+        "valueEnabled": true,
+        "internalValueString": "",
+        "valueInt": 2944,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_PHARMA_ORIGIN_V2",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_PHARMA_ORIGIN_V2",
+        "valueEnabled": true,
+        "internalValueString": "original",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_PHARMA_BRAND_STAMP",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_PHARMA_BRAND_STAMP",
+        "valueEnabled": true,
+        "internalValueString": "carmicheal",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_PHARMA_ISOTOPE_V2",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_PHARMA_ISOTOPE_V2",
+        "valueEnabled": true,
+        "internalValueString": "carmicheal",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_PHARMA_NETWORK_V2",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_PHARMA_NETWORK_V2",
+        "valueEnabled": true,
+        "internalValueString": "carmicheal",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_PHARMA_CERTIFIED",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_PHARMA_CERTIFIED",
+        "valueEnabled": true,
+        "internalValueString": "奥克西莫注射器",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_PHARMA_EXTRACTED_V2",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_PHARMA_EXTRACTED_V2",
+        "valueEnabled": true,
+        "internalValueString": "",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      }
+    ]
+  },
+  {
+    "identifier": "black_injector",
+    "_keys": [
+      "CURRENT_PART_CHEMICAL_CONTAMINANT",
+      "CURRENT_PART_PHYSICAL_CONTAMINANT",
+      "CURRENT_PART_STARCH",
+      "CURRENT_PART_SYNAPREST",
+      "PE_PHARMA_ORIGIN_V2",
+      "PE_PHARMA_BRAND_STAMP",
+      "PE_PHARMA_ISOTOPE_V2",
+      "PE_PHARMA_NETWORK_V2",
+      "PE_PHARMA_CERTIFIED"
+    ],
+    "_values": [
+      {
+        "<identifier>k__BackingField": "CURRENT_PART_CHEMICAL_CONTAMINANT",
+        "<identifierName>k__BackingField": "TYPE-STRING_CURRENT_PART_CHEMICAL_CONTAMINANT",
+        "valueEnabled": true,
+        "internalValueString": "",
+        "valueInt": 29,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "CURRENT_PART_PHYSICAL_CONTAMINANT",
+        "<identifierName>k__BackingField": "TYPE-STRING_CURRENT_PART_PHYSICAL_CONTAMINANT",
+        "valueEnabled": true,
+        "internalValueString": "",
+        "valueInt": 769,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "CURRENT_PART_STARCH",
+        "<identifierName>k__BackingField": "TYPE-STRING_CURRENT_PART_STARCH",
+        "valueEnabled": true,
+        "internalValueString": "",
+        "valueInt": 306,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "CURRENT_PART_SYNAPREST",
+        "<identifierName>k__BackingField": "TYPE-STRING_CURRENT_PART_SYNAPREST",
+        "valueEnabled": true,
+        "internalValueString": "",
+        "valueInt": 2896,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_PHARMA_ORIGIN_V2",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_PHARMA_ORIGIN_V2",
+        "valueEnabled": true,
+        "internalValueString": "original",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_PHARMA_BRAND_STAMP",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_PHARMA_BRAND_STAMP",
+        "valueEnabled": true,
+        "internalValueString": "pastel",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_PHARMA_ISOTOPE_V2",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_PHARMA_ISOTOPE_V2",
+        "valueEnabled": true,
+        "internalValueString": "pastel",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_PHARMA_NETWORK_V2",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_PHARMA_NETWORK_V2",
+        "valueEnabled": true,
+        "internalValueString": "pastel",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_PHARMA_CERTIFIED",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_PHARMA_CERTIFIED",
+        "valueEnabled": true,
+        "internalValueString": "赛纳普斯注射器",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      }
+    ]
+  },
+  {
+    "identifier": "PE_network_registration_chip",
+    "_keys": [
+      "PE_REGISTRATION_CHARGES",
+      "PE_REGISTRATION_PROGRESS"
+    ],
+    "_values": [
+      {
+        "<identifier>k__BackingField": "PE_REGISTRATION_CHARGES",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_REGISTRATION_CHARGES",
+        "valueEnabled": true,
+        "internalValueString": "",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 8,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_REGISTRATION_PROGRESS",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_REGISTRATION_PROGRESS",
+        "valueEnabled": true,
+        "internalValueString": "",
+        "valueInt": 50,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      }
+    ]
+  },
+  {
+    "identifier": "PE_pharma_certifier_2026_11_07",
+    "_keys": [
+      "PE_CERTIFIER_LAYOUT_V3",
+      "PE_CERTIFIER_CARMICHEAL_UL",
+      "PE_CERTIFIER_PASTEL_UL"
+    ],
+    "_values": [
+      {
+        "<identifier>k__BackingField": "PE_CERTIFIER_LAYOUT_V3",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_CERTIFIER_LAYOUT_V3",
+        "valueEnabled": true,
+        "internalValueString": "",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 0,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_CERTIFIER_CARMICHEAL_UL",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_CERTIFIER_CARMICHEAL_UL",
+        "valueEnabled": true,
+        "internalValueString": "",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 10,
+        "valueDouble": 0.0,
+        "valueBool": false
+      },
+      {
+        "<identifier>k__BackingField": "PE_CERTIFIER_PASTEL_UL",
+        "<identifierName>k__BackingField": "TYPE-STRING_PE_CERTIFIER_PASTEL_UL",
+        "valueEnabled": true,
+        "internalValueString": "",
+        "valueInt": 0,
+        "valueFloat": 0.0,
+        "valueLong": 210,
+        "valueDouble": 0.0,
+        "valueBool": false
+      }
+    ]
+  }
+]

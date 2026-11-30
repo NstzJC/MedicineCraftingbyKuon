@@ -9,12 +9,11 @@ namespace MedicineCraftingbyKuon
 {
     internal static class CertificationSupplies
     {
-        internal const string ChipId = "PE_network_registration_chip";
+        internal const string ChipId = MedicineCatalog.Chip;
         internal static string ChipName => L.T("chip_name", "网络入侵芯片");
         internal const int ChipCells = 2;
-        internal const int ExtractionUL = 20;
-        internal const string Charges = "PE_REGISTRATION_CHARGES";
-        internal const string Progress = "PE_REGISTRATION_PROGRESS";
+        internal const string Charges = SaveKeys.Charges;
+        internal const string Progress = SaveKeys.ChipProgress;
         private const int ProgressPerCharge = 100;
         internal static long Count(GameItem chip) =>
             chip != null && chip.state.dict.TryGetValue(Charges, out var count) ? count.GetLong() : 0;
@@ -63,7 +62,7 @@ namespace MedicineCraftingbyKuon
                 ChipAppearance(loaded);
                 if (!FitChip(loaded)) loaded.onOneSecondItemFunc += RetryChipSize;
             };
-            chip.unitValue = 3000;
+            chip.unitValue = Settings.Current.Prices.ChipPrice;
             chip.SetGameItemType(TypeHelper.TOOL);
             chip.mayStackItemFunc = (_, __) => false;
             SetContraband(chip, 3);
@@ -99,11 +98,15 @@ namespace MedicineCraftingbyKuon
 
     internal sealed class CertificateMachine
     {
-        internal const string ItemId = "PE_pharma_certifier_2026_11_07";
+        internal const string ItemId = MedicineCatalog.Certifier;
         internal const string SpriteKey = "pe_labeler_2026_11_08";
-        private const string CarmichealStock = "PE_CERTIFIER_CARMICHEAL_UL";
-        private const string PastelStock = "PE_CERTIFIER_PASTEL_UL";
-        private const string SmartExtractionTag = "PE_CERTIFIER_SMART_EXTRACTION";
+        private const string SmartExtractionTag = SaveKeys.SmartExtraction;
+        private const string TrayIngotsTag = SaveKeys.TrayIngots;
+        private const int IngotsPerExpansion = 4, MaxIngots = 8;
+        private const int TrayRows = 6, ColumnsPerSection = 4;
+        private static int TrayIngots(GameItem item) =>
+            Math.Min(MaxIngots, Math.Max(0, item.GetTagReadonly(TrayIngotsTag).GetInt()));
+        private static int TraySections(int ingots) => 1 + ingots / IngotsPerExpansion;
         private static string ModeName(int mode) => mode switch
         {
             0 => L.T("cert_btn_0", "仅图案认证"),
@@ -111,18 +114,9 @@ namespace MedicineCraftingbyKuon
             2 => L.T("cert_btn_2", "联网登记认证"),
             _ => L.T("cert_btn_3", "完整认证")
         };
-        private static readonly (string id, string key, string fallback)[] Medicines = {
-            (PharmaCertificate.PillId, "drug_phagimycin_short", "噬菌霉素片"),
-            ("pink_injector", "drug_oxymo_short", "奥克西莫"),
-            (Immunivax.ItemId, "drug_immunivax_short", "免疫宁"),
-            ("black_injector", "drug_synaprest_short", "塞纳普斯")
-        };
-        private static readonly (string company, int performance)[] ExtractionTiers = {
-            (CompanyPlates.Carmicheal, 100), (CompanyPlates.Pastel, 240)
-        };
         private readonly GameSlotInventory battery = new GameSlotInventory();
         private readonly GameSlotInventory plate = new GameSlotInventory(3, 3);
-        private readonly GameGridInventory drugs = new GameGridInventory(4, 6);
+        private readonly GameGridInventory drugs = new GameGridInventory(ColumnsPerSection, TrayRows);
         private readonly GameSlotInventory chip = new GameSlotInventory(CertificationSupplies.ChipCells, CertificationSupplies.ChipCells);
         private static readonly ConditionalWeakTable<GameSlotInventory, CertificateMachine> ChipHosts =
             new ConditionalWeakTable<GameSlotInventory, CertificateMachine>();
@@ -134,30 +128,29 @@ namespace MedicineCraftingbyKuon
         private readonly GameItem machine;
         private bool busy;
         private int Stat(string tag) => machine.GetTagReadonly(tag).GetInt();
-        private const int BatchPower = 12, NightPower = 10;
-        private const int BaseIsotopeUL = 20;
-        private static int IsotopePerUnit(int efficiency) => BaseIsotopeUL - Math.Min(150, Math.Max(0, efficiency)) / 10;
-        internal const int BaseNightGain = 50;
-        private static int PowerCost(int basis, int efficiency) => (int)Math.Max(1L, basis - basis * (long)efficiency / 100);
-        internal static int BatchPowerCost(int efficiency) => PowerCost(BatchPower, efficiency);
-        private int Cost(int basis) => PowerCost(basis, Stat(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT));
-        private static int NightGain(int performance) => (int)Math.Max(0L, BaseNightGain + (long)BaseNightGain * performance / 100);
+        internal static int BaseNightGain => Settings.Current.Certifier.BaseNightGain;
+        private static CertifierRatings Ratings(int performance = 0, int quality = 0, int efficiency = 0) =>
+            new CertifierRatings(Settings.Current, performance, quality, efficiency);
+        internal static int BatchPowerCost(int efficiency) => Ratings(efficiency: efficiency).BatchPower;
 
         internal static string ModuleEffect(string tag, int bonus)
         {
             switch (tag)
             {
                 case ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT:
-                    int issuers = ExtractionTiers.Count(t => bonus >= t.performance);
-                    return L.T("certifier_mod_perf", "每晚破解 {0} · 可提取 {1}/{2} 家", MachineReadout.Change(NightGain(0), NightGain(bonus)), issuers, ExtractionTiers.Length);
+                    var performance = Ratings(performance: bonus);
+                    int issuers = MedicineCatalog.Issuers.Count(performance.CanExtract);
+                    return L.T("certifier_mod_perf", "每晚破解 {0} · 可提取 {1}/{2} 家", MachineReadout.Change(BaseNightGain, performance.NightGain), issuers, MedicineCatalog.Issuers.Count);
                 case ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT:
+                    var basis = Ratings();
+                    var effective = Ratings(efficiency: bonus);
                     return L.T("certifier_mod_eff", "每批 {0} kJ · 每晚 {1} kJ · 辐照每件 {2} µL",
-                        MachineReadout.Change(BatchPower, PowerCost(BatchPower, bonus)),
-                        MachineReadout.Change(NightPower, PowerCost(NightPower, bonus)),
-                        MachineReadout.Change(BaseIsotopeUL, IsotopePerUnit(bonus)));
+                        MachineReadout.Change(basis.BatchPower, effective.BatchPower),
+                        MachineReadout.Change(basis.NightPower, effective.NightPower),
+                        MachineReadout.Change(basis.IrradiationUL, effective.IrradiationUL));
                 case ModuleHelper.TOTAL_PERCENTAGE_QUALITY_BONUS_INT:
-                    int drugs = Medicines.Count(m => bonus >= BrandCertification.Gate(m.id));
-                    return L.T("certifier_mod_qual", "可认证 {0}/{1} 种药品", drugs, Medicines.Length);
+                    int drugs = MedicineCatalog.Certified.Count(Ratings(quality: bonus).CanCertify);
+                    return L.T("certifier_mod_qual", "可认证 {0}/{1} 种药品", drugs, MedicineCatalog.Certified.Count);
                 default: return null;
             }
         }
@@ -168,7 +161,7 @@ namespace MedicineCraftingbyKuon
         internal static GameItem Create() => new CertificateMachine().machine;
         private CertificateMachine()
         {
-            // Vanilla expects power and modules at 0/1. The historical 4×6 processing grid stays at 2.
+            // The save format addresses inventories by index. Resize the original processing grid at 2.
             for (int i = 0; i < certify.Length; i++)
             {
                 int mode = i;
@@ -188,7 +181,7 @@ namespace MedicineCraftingbyKuon
             machine = ItemDirectory.CreateEmptyItem(ItemId).SetContentWindow(window).SetSpriteAndShape("Items/items_tool2", "printer_off");
             ChipHosts.Add(chip, this);
             machine.name = L.T("certifier_name", "药品认证机");
-            machine.unitValue = Settings.Current.CertificateMachinePrice;
+            machine.unitValue = Settings.Current.Prices.CertificateMachinePrice;
             machine.EnableTag("CONTAINER_TAG");
             machine.EnableTag(MachineHelper.STANDARD_MACHINE_TAG);
             machine.mayStackItemFunc = (_, __) => false;
@@ -200,12 +193,14 @@ namespace MedicineCraftingbyKuon
             chip.mayInventoryAddItemFunc = (i, _) => GeneralHelper.IsItemOwned(machine, i) && i.identifier == CertificationSupplies.ChipId;
             drugs.mayInventoryAddItemFunc = (i, _) => GeneralHelper.IsItemOwned(machine, i) && BrandCertification.CanLoad(i);
             drugs.maxSlotAmountItemFunc = (_, __, ___) => int.MaxValue;
+            machine.onItemTargetThisFunc += InstallIngot;
             extract.SetCallback(() => Run(null));
             foreach (GameInventory inventory in new GameInventory[] { drugs, plate, chip, battery })
             {
                 inventory.onSlotAddItemEndFunc += (_, __, ___) => Refresh();
                 inventory.onSlotRemoveItemEndFunc += (_, __, ___) => Refresh();
             }
+            machine.onLoaded += ResizeTray;
             machine.onLoaded += _ => {
                 ModuleEffectHelper.ComputeAllModuleTempStat(modules.childItems);
                 ModuleHelper.ComputeModuleEffect(modules.childItems, machine);
@@ -222,6 +217,58 @@ namespace MedicineCraftingbyKuon
             CertificationSupplies.SetContraband(machine, 2);
             MachineMotion.Track(machine);
             Refresh();
+        }
+
+        internal static bool CanInstallIngot(GameItem source, GameItem target) =>
+            target?.identifier == ItemId && source?.identifier == "metal_ingot" && Entry.Enabled &&
+            source.unitCount > 0 && !(source is GameItemElement view && view.IsDestroyed()) &&
+            !GeneralHelper.IsDisplayOnly(source) && !GeneralHelper.IsDisplayOnly(target) &&
+            GeneralHelper.IsItemEffectivelyOwned(source) && GeneralHelper.IsItemEffectivelyOwned(target) &&
+            !target.IsTag("BROKEN_MACHINE_TAG") && TrayIngots(target) < MaxIngots;
+
+        private void InstallIngot(GameItem source, GameItem target)
+        {
+            if (busy || target != machine || !CanInstallIngot(source, target)) return;
+            busy = true;
+            try
+            {
+                int total = TrayIngots(machine) + 1;
+                if (source.unitCount > 1) source.SetUnitCount(source.unitCount - 1);
+                else source.Destroy();
+                machine.ModifyTag(TrayIngotsTag, t => t.Enable().SetInt(total));
+                int progress = total % IngotsPerExpansion;
+                if (progress == 0) ResizeTray(machine);
+                EmporiumAudioPlayer.Instance?.ratchet?.Play();
+                int sections = TraySections(total);
+                StoreUIManager.Instance?.Notify(progress == 0
+                    ? L.T("certifier_tray_expanded", "药品区已扩至 {0} 行 × {1} 列。每批联网登记消耗 {2} 次。", TrayRows, sections * ColumnsPerSection, sections)
+                    : L.T("certifier_tray_progress", "药品区扩容 · 已投入金属锭 {0}/{1}", progress, IngotsPerExpansion), "sec");
+            }
+            finally
+            {
+                busy = false;
+                Refresh();
+            }
+        }
+
+        private void ResizeTray(GameItem item)
+        {
+            int columns = ColumnsPerSection * TraySections(TrayIngots(item));
+            if (drugs.inventoryShape.width == columns) return;
+            drugs.SetShape(columns, TrayRows);
+            var window = item.contentWindow;
+            window.Validate();
+            if (window.IsVisible()) window.FixBounds();
+        }
+
+        internal static void AddTrayTooltip(RichTextBuilder builder, GameItem item)
+        {
+            int ingots = TrayIngots(item);
+            int sections = TraySections(ingots);
+            builder.AddLine(L.T("certifier_tray_size", "药品区 {0} 行 × {1} 列 · 联网登记每批 {2} 次", TrayRows, sections * ColumnsPerSection, sections), color: Palette.LightCyan);
+            builder.AddLine(ingots == MaxIngots ? L.T("certifier_tray_max", "药品区已扩至上限。") :
+                L.T("certifier_tray_next", "将金属锭拖到机身扩容（{0}/{1}）。\n下一级增加 {2} 列，联网登记每批消耗 {3} 次。",
+                    ingots % IngotsPerExpansion, IngotsPerExpansion, ColumnsPerSection, sections + 1), color: Palette.LightYellow);
         }
 
         private void SetSmartExtraction(bool enabled)
@@ -251,6 +298,7 @@ namespace MedicineCraftingbyKuon
             internal long Count, BelowGate;
             internal int Power, Mode;
             internal bool Network;
+            internal int NetworkRate;
             internal Dictionary<string, long> ExtractedUL;
             internal bool Extracting => ExtractedUL != null;
             internal bool PreserveIsotope;
@@ -267,14 +315,18 @@ namespace MedicineCraftingbyKuon
             int quality = Stat(ModuleHelper.TOTAL_PERCENTAGE_QUALITY_BONUS_INT);
             var company = CompanyPlates.Company(plate.childItem);
             int efficiency = Stat(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT);
-            int perUnit = IsotopePerUnit(efficiency);
-            if (!Operational) return new Batch { UnitIsotopeUL = perUnit, Reason = L.T("certifier_err_machine", "需要自有、完好的机器") };
-            if (company == null || !GeneralHelper.IsItemEffectivelyOwned(plate.childItem)) return new Batch { UnitIsotopeUL = perUnit, Reason = L.T("certifier_err_plate", "请装入自己的企业母版") };
-            var b = Plan(drugs.childItems.Where(GeneralHelper.IsItemEffectivelyOwned), company, mode, quality, PowerCost(BatchPower, efficiency), perUnit);
+            var ratings = Ratings(quality: quality, efficiency: efficiency);
+            var b = new Batch { UnitIsotopeUL = ratings.IrradiationUL, NetworkRate = TraySections(TrayIngots(machine)),
+                Power = ratings.BatchPower, Company = company, Mode = mode };
+            if (!Operational) b.Reason = L.T("certifier_err_machine", "需要自有、完好的机器");
+            else if (company == null || !GeneralHelper.IsItemEffectivelyOwned(plate.childItem)) b.Reason = L.T("certifier_err_plate", "请装入自己的企业母版");
+            if (b.Reason != null) return b;
+            Plan(b, drugs.childItems.Where(GeneralHelper.IsItemEffectivelyOwned), quality);
             if (b.Count == 0) b.Reason = b.BelowGate > 0 ? L.T("certifier_err_quality", "请提高机器质量后再认证") : L.T("certifier_err_no_drugs", "没有需要办理的合格药品");
             else if (b.Isotope && Stock(machine, b.Company) < b.IsotopeCost)
                 b.Reason = L.T("certifier_err_iso_short", "本厂同位素不足 {0} µL", b.IsotopeCost);
-            else if (b.Network && (!OwnedChip || CertificationSupplies.Count(chip.childItem) < 1)) b.Reason = L.T("certifier_err_chip", "需要有可用次数的芯片");
+            else if (b.Network && AvailableCharges < b.NetworkRate)
+                b.Reason = L.T("certifier_err_chip", "本批需要 {0} 次联网登记，芯片可用 {1} 次。", b.NetworkRate, AvailableCharges);
             else if (!Powered(b.Power)) b.Reason = L.T("certifier_err_power", "电量不足");
             return b;
         }
@@ -285,13 +337,7 @@ namespace MedicineCraftingbyKuon
             requiredPerformance = 0;
             if (!BrandCertification.CanExtract(drug) || GeneralHelper.IsDisplayOnly(drug) || !GeneralHelper.IsItemEffectivelyOwned(drug)) return false;
             company = BrandCertification.NativeCompany(drug.identifier);
-            foreach (var tier in ExtractionTiers)
-                if (tier.company == company)
-                {
-                    requiredPerformance = tier.performance;
-                    return true;
-                }
-            return false;
+            return Settings.Current.ExtractionPerformance.TryGetValue(company, out requiredPerformance);
         }
 
         internal static bool CanHighlight(GameItem drug, int performance) =>
@@ -309,10 +355,11 @@ namespace MedicineCraftingbyKuon
         {
             int efficiency = Stat(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT);
             bool preserve = machine.state.IsTag(SmartExtractionTag);
+            var ratings = Ratings(efficiency: efficiency);
             var b = new Batch {
                 ExtractedUL = new Dictionary<string, long>(),
                 PreserveIsotope = preserve,
-                ExtractionPerUnitUL = CertificationSupplies.ExtractionUL - (preserve ? IsotopePerUnit(efficiency) : 0)
+                ExtractionPerUnitUL = preserve ? ratings.SmartExtractionUL : ratings.ExtractionUL
             };
             if (!Operational)
             {
@@ -321,7 +368,7 @@ namespace MedicineCraftingbyKuon
             }
             if (b.ExtractionPerUnitUL == 0)
             {
-                b.Reason = L.T("certifier_err_smart_zero", "智能提取每件可获得 0 µL。请将机器效率提高到 +10%，或关闭智能提取。");
+                b.Reason = L.T("certifier_err_smart_zero", "智能提取每件可获得 0 µL。请将机器效率提高到 +{0}%，或关闭智能提取。", Settings.Current.Certifier.EfficiencyStep);
                 return b;
             }
 
@@ -342,26 +389,19 @@ namespace MedicineCraftingbyKuon
                 b.Items.Add(drug);
             }
             if (b.Count == 0) b.Reason = b.BelowGate > 0 ? L.T("certifier_err_perf", "请提高机器性能后再提取") : L.T("certifier_err_no_donors", "没有可提取的原厂药");
-            else b.Power = BatchPowerCost(efficiency);
+            else b.Power = ratings.BatchPower;
             if (b.Reason == null && !CanCredit(b.ExtractedUL)) b.Reason = L.T("certifier_err_stock_full", "机内库存已满");
             if (b.Reason == null && !Powered(b.Power)) b.Reason = L.T("certifier_err_power", "电量不足");
             return b;
         }
 
-        private static bool NeedsCredential(GameItem drug, int mode, int option, string key, string company) =>
-            (mode & option) != 0 && (key == BrandCertification.Network
-                ? !BrandCertification.HasCredential(drug, key)
-                : BrandCertification.Credential(drug, key) != company);
-
-        private static Batch Plan(IEnumerable<GameItem> items, string company, int mode, int quality, int power, int perUnit)
+        private static void Plan(Batch b, IEnumerable<GameItem> items, int quality)
         {
-            var b = new Batch { Power = power, Company = company, Mode = mode, UnitIsotopeUL = perUnit };
             foreach (var drug in items)
             {
                 if (!BrandCertification.CanLoad(drug)) continue;
-                bool iso = NeedsCredential(drug, mode, 1, BrandCertification.Isotope, company);
-                bool net = NeedsCredential(drug, mode, 2, BrandCertification.Network, company);
-                if (!iso && !net && !BrandCertification.NeedsPrint(drug, b.Company)) continue;
+                var work = new CertificateWork(TradeAdapter.Item(drug), b.Company, b.Mode);
+                if (!work.Print && !work.Irradiate && !work.Register) continue;
                 int gate = BrandCertification.Gate(drug.identifier);
                 if (quality < gate)
                 {
@@ -371,18 +411,16 @@ namespace MedicineCraftingbyKuon
                 }
                 b.Items.Add(drug);
                 b.Count += drug.unitCount;
-                if (iso) b.IrradiatedUnits += drug.unitCount;
-                b.Network |= net;
+                if (work.Irradiate) b.IrradiatedUnits += drug.unitCount;
+                b.Network |= work.Register;
             }
-            return b;
         }
 
         private bool OwnedChip => chip.childItem?.identifier == CertificationSupplies.ChipId && GeneralHelper.IsItemEffectivelyOwned(chip.childItem);
+        private long AvailableCharges => OwnedChip ? CertificationSupplies.Count(chip.childItem) : 0;
         private bool Powered(int cost) => battery.childItem != null && GeneralHelper.IsItemEffectivelyOwned(battery.childItem) &&
             PowerHelper.CanDrawPowerSource(battery.childItem, cost);
-        private static string StockKey(string company) =>
-            company == CompanyPlates.Pastel ? PastelStock : company == CompanyPlates.Carmicheal ? CarmichealStock :
-            "PE_CERTIFIER_ISSUER_UL_" + company;
+        private static string StockKey(string company) => MedicineCatalog.StockKey(company);
         internal static long Stock(GameItem item, string company) =>
             company != null && item.state.dict.TryGetValue(StockKey(company), out var t) ? t.GetLong() : 0;
         private bool CanCredit(Dictionary<string, long> gains) =>
@@ -440,7 +478,7 @@ namespace MedicineCraftingbyKuon
             string irradiation = b.IrradiatedUnits > 0
                 ? L.T("certifier_tip_iso_batch", "为本批 {0} 件药品进行同位素辐照认证，\n每件 {1} 微升，共消耗{2}同位素 {3} 微升。", b.IrradiatedUnits, b.UnitIsotopeUL, issuer, b.IsotopeCost)
                 : L.T("certifier_tip_iso_generic", "为待认证药品进行同位素辐照认证，\n每件消耗{0}同位素 {1} 微升。", issuer, b.UnitIsotopeUL);
-            string registration = L.T("certifier_tip_net_head", "消耗网络入侵芯片积蓄的算力（1 次登记），\n入侵{0}数据库，", issuer);
+            string registration = L.T("certifier_tip_net_head", "消耗网络入侵芯片积蓄的算力（{1} 次登记），\n入侵{0}数据库，", issuer, b.NetworkRate);
             if (isotope && network)
                 return irradiation + "\n" +
                     registration + L.T("certifier_tip_net_both", "\n为本批待登记药品写入{0}的联网认证。", issuer);
@@ -448,19 +486,27 @@ namespace MedicineCraftingbyKuon
             return registration + L.T("certifier_tip_net_only", "\n为{0}写入{1}的联网认证。", drugs, issuer);
         }
 
+        private static string DrugName(MedicineIdentity item) => item.Drug switch {
+            Drug.Phagimycin => L.T("drug_phagimycin_short", "噬菌霉素片"),
+            Drug.Oxymo => L.T("drug_oxymo_short", "奥克西莫"),
+            Drug.Immunivax => L.T("drug_immunivax_short", "免疫宁"),
+            _ => L.T("drug_synaprest_short", "塞纳普斯")
+        };
+
         internal static string CapabilityText(int quality, int performance)
         {
             int maxLine = L.IsChinese ? 25 : 36;
-            var available = Medicines.Where(m => BrandCertification.Gate(m.id) <= quality);
+            var ratings = Ratings(performance, quality);
+            var available = MedicineCatalog.Certified.Where(ratings.CanCertify);
             var text = L.T("certifier_cap_drugs", "可认证的药品：{0}",
-                MachineReadout.Value(MachineReadout.Names(available.Select(m => L.T(m.key, m.fallback)), L.IsChinese ? 7 : 13, maxLine)));
-            var next = Medicines.FirstOrDefault(m => BrandCertification.Gate(m.id) > quality);
-            if (next.id != null)
-                text += MachineReadout.Next((long)BrandCertification.Gate(next.id) - quality, L.T("certifier_cap_verb", "认证"), new[] { L.T(next.key, next.fallback) }, maxLine);
-            var extraction = ExtractionTiers.FirstOrDefault(tier => performance < tier.performance);
-            if (extraction.company != null)
+                MachineReadout.Value(MachineReadout.Names(available.Select(DrugName), L.IsChinese ? 7 : 13, maxLine)));
+            var next = ratings.NextMedicine;
+            if (next.Id != null)
+                text += MachineReadout.Next((long)ratings.QualityGate(next) - quality, L.T("certifier_cap_verb", "认证"), new[] { DrugName(next) }, maxLine);
+            var extraction = ratings.NextIssuer;
+            if (extraction.Id != null)
                 text += "\n" + MachineReadout.Accent(L.T("certifier_cap_extract", "还差 {0}% 性能即可提取{1}的认证用标志性同位素。",
-                    (long)extraction.performance - performance, CompanyPlates.CompanyName(extraction.company)));
+                    (long)ratings.ExtractionGate(extraction) - performance, CompanyPlates.CompanyName(extraction.Id)));
             return text;
         }
 
@@ -510,7 +556,7 @@ namespace MedicineCraftingbyKuon
             var beforeExtraction = b.ExtractedUL?.Keys.ToDictionary(company => company, company => Stock(machine, company));
             var registrationChip = b.Network ? chip.childItem : null;
             long oldCharges = CertificationSupplies.Count(registrationChip);
-            if (b.Network && oldCharges < 1) return false;
+            if (b.Network && (!OwnedChip || oldCharges < b.NetworkRate)) return false;
             var undo = b.Items.Select(BrandCertification.Checkpoint).ToList();
             long oldStock = b.Isotope ? Stock(machine, b.Company) : 0;
             bool paid = false;
@@ -519,13 +565,15 @@ namespace MedicineCraftingbyKuon
                 foreach (var drug in b.Items)
                 {
                     if (b.Extracting) BrandCertification.TakeIsotope(drug, b.PreserveIsotope);
-                    else BrandCertification.Stamp(drug, b.Company,
-                        NeedsCredential(drug, b.Mode, 1, BrandCertification.Isotope, b.Company),
-                        NeedsCredential(drug, b.Mode, 2, BrandCertification.Network, b.Company));
+                    else
+                    {
+                        var work = new CertificateWork(TradeAdapter.Item(drug), b.Company, b.Mode);
+                        BrandCertification.Stamp(drug, b.Company, work.Irradiate, work.Register);
+                    }
                 }
                 if (b.Extracting) SetExtractionStock(beforeExtraction, b.ExtractedUL);
                 if (b.Isotope) machine.ModifyTag(StockKey(b.Company), t => t.Enable().SetLong(oldStock - b.IsotopeCost));
-                if (b.Network) CertificationSupplies.SetCount(registrationChip, oldCharges - 1);
+                if (b.Network) CertificationSupplies.SetCount(registrationChip, oldCharges - b.NetworkRate);
                 paid = PowerHelper.DrawPowerSource(battery.childItem, b.Power);
                 return paid;
             }
@@ -548,24 +596,36 @@ namespace MedicineCraftingbyKuon
                 note = L.T("chip_note_uninstalled", "（未装机，基础 {0} 点）", BaseNightGain);
                 return 0;
             }
-            return host.ReadyNightGain(host.Cost(NightPower), out note);
+            return host.ReadyNightGain(host.NightRatings(), out note);
         }
 
-        private int ReadyNightGain(int cost, out string note)
+        private CertifierRatings NightRatings() => Ratings(Stat(ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT),
+            efficiency: Stat(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT));
+
+        private int ReadyNightGain(CertifierRatings ratings, out string note)
         {
             if (!Operational || !OwnedChip) { note = L.T("chip_note_not_ready", "（机器未就绪）"); return 0; }
-            if (!Powered(cost)) { note = L.T("chip_note_no_power", "（供电不足）"); return 0; }
+            if (!Powered(ratings.NightPower)) { note = L.T("chip_note_no_power", "（供电不足）"); return 0; }
             note = "";
-            return NightGain(Stat(ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT));
+            return ratings.NightGain;
         }
 
         private void Night()
         {
-            int cost = Cost(NightPower);
-            int gain = ReadyNightGain(cost, out _);
-            if (!CertificationSupplies.TryCharge(chip.childItem, battery.childItem, cost, gain)) return;
+            var ratings = NightRatings();
+            int gain = ReadyNightGain(ratings, out _);
+            if (!CertificationSupplies.TryCharge(chip.childItem, battery.childItem, ratings.NightPower, gain)) return;
             MachineHelper.OnMachineActioned(machine, modules);
             Refresh();
+        }
+    }
+
+    // The ingot calls this for both hover and drop eligibility. The certifier handles the actual drop.
+    internal static class CertifierIngotTarget
+    {
+        private static void Postfix(GameItem source, GameItem target, ref bool __result)
+        {
+            if (!__result) __result = CertificateMachine.CanInstallIngot(source, target);
         }
     }
 }

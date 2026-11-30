@@ -1,132 +1,108 @@
 {
-  "RecipeRevision": 18,
+  "Prices": {
+    "CaffeinePrice": 60,
+    "StabilizerPrice": 80,
+    "FantaPrice": 100,
+    "FatPrice": 40,
+    "ReducingAgentPrice": 10,
+    "ReducingAgentVolumeUL": 20000,
+    "SupplyVolumeUL": 20000,
+    "CertificateMachinePrice": 300,
+    "CentrifugePrice": 400,
+    "ChipPrice": 3000,
+    "CarmichealPlatePrice": 800,
+    "PastelPlatePrice": 2700,
+    "LicensedPillValue": 25
+  },
+  "Trade": {
+    "PendingPricePercent": 50,
+    "AnalyzerPricePercent": 75,
+    "ReputationLimit": -4,
+    "RefundPercent": 50
+  },
+  "Certifier": {
+    "BatchPowerKJ": 12,
+    "NightPowerKJ": 10,
+    "BaseNightGain": 50,
+    "ExtractionUL": 20,
+    "IrradiationUL": 20,
+    "EfficiencyStep": 10,
+    "EfficiencyCap": 150
+  },
+  "Centrifuge": {
+    "LimitUL": 20000,
+    "LimitPerPerformanceUL": 200,
+    "ParticleThreshold": 200,
+    "QualityPerParticle": 2,
+    "PowerKJ": 12
+  },
   "UpgradeCosts": [
     750,
     1500,
     3000
   ],
-  "ReducingAgentVolume": 20000,
-  "ReducingAgentPrice": 10,
-  "CaffeinePrice": 60,
-  "StabilizerPrice": 80,
-  "FantaPrice": 100,
-  "Recipes": [
-    {
-      "Original": true,
-      "Value": 0,
-      "Contraband": 0,
-      "RawVolume": 16000,
+  "ExtractionPerformance": {
+    "carmicheal": 100,
+    "pastel": 240
+  },
+  "Drugs": {
+    "Phagimycin": {
+      "DoseUL": 1000,
+      "RawVolumeUL": 16000,
       "RawPrice": 40,
-      "Id": "unlicensed_phagimycin_pill",
-      "Name": "无证噬菌霉素片",
-      "Tier": 2,
-      "Ingredient": "pe_antibiotic",
-      "Volume": 1000,
-      "PrecursorPrice": 50,
-      "Input": "nightmare_extract",
-      "Reagent": "microbe",
-      "ReagentDivisor": 0,
+      "CertificationQuality": 0
+    },
+    "Oxymo": {
+      "DoseUL": 4000,
+      "RawVolumeUL": 20000,
+      "RawPrice": 0,
+      "CertificationQuality": 50
+    },
+    "Salve": {
+      "DoseUL": 5000,
+      "RawVolumeUL": 16000,
+      "RawPrice": 82
+    },
+    "Immunivax": {
+      "DoseUL": 4000,
+      "RawVolumeUL": 13000,
+      "RawPrice": 300,
+      "Value": 160,
+      "CertificationQuality": 100,
+      "MinimumPurity": 60
+    },
+    "Synaprest": {
+      "DoseUL": 4000,
+      "RawVolumeUL": 4000,
+      "RawPrice": 200,
+      "CertificationQuality": 200,
+      "MinimumPurity": 30
+    }
+  },
+  "Reactions": {
+    "Phagimycin": {
       "MinTemperature": 40,
       "MaxTemperature": 50,
-      "ReactionPerSecond": 100
+      "StartUL": 2000,
+      "CatalystPermille": 100
     },
-    {
-      "Original": true,
-      "Value": 0,
-      "Contraband": 0,
-      "RawVolume": 16000,
-      "RawPrice": 40,
-      "Id": "phagimycin_pill",
-      "Name": "正规药认证",
-      "Tier": 3,
-      "Ingredient": "pe_antibiotic",
-      "Volume": 1000,
-      "PrecursorPrice": 50,
-      "Input": "nightmare_extract",
-      "Reagent": "microbe",
-      "ReagentDivisor": 0,
-      "MinTemperature": 40,
-      "MaxTemperature": 50,
-      "ReactionPerSecond": 100
+    "Oxymo": {
+      "MinTemperature": 50,
+      "MaxTemperature": 60,
+      "FastTemperature": 55,
+      "PercentPerTick": 5,
+      "FastPercent": 10,
+      "MinimumStepUL": 100
     },
-    {
-      "Original": true,
-      "Value": 0,
-      "Contraband": 0,
-      "RawVolume": 16000,
-      "RawPrice": 82,
-      "Id": "salve",
-      "Name": "南丁格尔软膏",
-      "Tier": 3,
-      "Ingredient": "pe_salve",
-      "Volume": 5000,
-      "PrecursorPrice": 90,
-      "Input": "plant_matter",
-      "Reagent": "pe_antibiotic",
-      "ReagentDivisor": 2,
+    "Salve": {
       "MinTemperature": 150,
       "MaxTemperature": 160,
-      "ReactionPercentPerSecond": 5
+      "PercentPerTick": 5
     },
-    {
-      "Original": true,
-      "Value": 0,
-      "Contraband": 0,
-      "RawVolume": 4000,
-      "RawPrice": 200,
-      "Id": "black_injector",
-      "Name": "黑针",
-      "Tier": 4,
-      "Ingredient": "synaprest",
-      "Volume": 4000,
-      "PrecursorPrice": 900,
-      "Input": "fanta",
-      "Reagent": "pe_immunivax",
-      "AdditionalReagent": "microbe",
-      "FourthReagent": "nightmare_extract",
-      "ReagentDivisor": 1
-    },
-    {
-      "Original": true,
-      "Value": 0,
-      "Contraband": 0,
-      "RawVolume": 20000,
-      "RawPrice": 0,
-      "Id": "pink_injector",
-      "Name": "奥克西莫",
-      "Tier": 2,
-      "Ingredient": "pe_oxymo",
-      "Volume": 4000,
-      "PrecursorPrice": 60,
-      "Input": "dream_cap_extract",
-      "Reagent": "acid",
-      "ReagentDivisor": 1,
-      "MinTemperature": 50,
-      "MaxTemperature": 60
-    },
-    {
-      "Id": "PE_immunivax",
-      "Name": "免疫宁注射器",
-      "Tier": 3,
-      "Original": false,
-      "Ingredient": "pe_immunivax",
-      "Volume": 4000,
-      "Value": 160,
-      "Contraband": 0,
-      "Precursor": "pe_immunivax_precursor",
-      "PrecursorName": "免疫宁前体",
-      "PrecursorPrice": 300,
-      "Input": "caffeine",
-      "Reagent": "methylol",
-      "ReagentDivisor": 2,
-      "RawVolume": 13000,
-      "RawPrice": 300,
-      "AdditionalReagent": "pe_antibiotic",
+    "Immunivax": {
       "MinTemperature": 140,
       "MaxTemperature": 160,
-      "ReactionPercentPerSecond": 5
+      "PercentPerTick": 5
     }
-  ],
-  "FatPrice": 40,
-  "CertificateMachinePrice": 300
+  }
 }

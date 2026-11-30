@@ -34,7 +34,7 @@ namespace MedicineCraftingbyKuon
             {
                 int efficiency = machine.GetTagReadonly(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT).GetInt();
                 var battery = MachineHelper.GetBatterySlot(machine)?.childItem;
-                int required = centrifuge ? new Centrifuge.Ratings(0, 0, efficiency).Cost : CertificateMachine.BatchPowerCost(efficiency);
+                int required = centrifuge ? Centrifuge.Ratings(0, 0, efficiency).Cost : CertificateMachine.BatchPowerCost(efficiency);
                 if (!PowerHelper.CanDrawPowerSource(battery, required))
                     return MachineMotion.Still;
             }

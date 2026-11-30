@@ -26,6 +26,16 @@ namespace MedicineCraftingbyKuon
         internal static CultureInfo NumberCulture => LocaleCode == "ru"
             ? CultureInfo.GetCultureInfo("ru-RU") : CultureInfo.InvariantCulture;
 
+        internal static string QuoteFraction(int percent)
+        {
+            if (IsChinese)
+            {
+                if (percent >= 10 && percent < 100 && percent % 5 == 0)
+                    return "零一二三四五六七八九"[percent / 10] + "成" + (percent % 10 == 5 ? "半" : "");
+            }
+            return percent.ToString(NumberCulture) + "%";
+        }
+
         internal static string Millilitres(int microlitres) =>
             T("volume_ml", "{0} mL", (microlitres / 1000m).ToString("0.###", NumberCulture));
 

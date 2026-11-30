@@ -22,7 +22,7 @@ function Hook([string]$name) {
 Check (![PlayerStore]::HasInstance) 'Cold start has no store'
 $entry.OnEnable()
 Check (![PlayerStore]::HasInstance) 'Enabling the mod does not create a store'
-foreach ($name in 'OnModItemDirectoryInit','OnModAssetsLoaded','OnGameLoadedInit','OnNewGameStarted','OnPaperOpened') {
+foreach ($name in 'OnModItemDirectoryInit','OnModAssetsLoaded','OnGameLoadedInit','OnDifficultyApplied','OnNewGameStarted','OnPaperOpened') {
     Check ($null -ne (Hook $name)) "Subscribed to $name"
 }
 Check ((Hook 'OnPlaceInventorInventoryItemEarly').Method.Name -ceq 'DoctorMachineStock' -and
@@ -116,7 +116,7 @@ try {
     $null = $store.networkUpgrade.Remove($foreign.id)
 }
 
-$recipeType = $mod.GetType("$id.RecipeSpec")
+$recipeType = $mod.GetType("$id.Revision18Recipe")
 $defaults = [Newtonsoft.Json.JsonConvert]::DeserializeObject('{}',$recipeType)
 Check ($defaults.ReagentDivisor -eq 1 -and $defaults.RawVolume -eq 20000 -and $defaults.PrecursorVolume -eq 20000 -and
     $defaults.WaterVolume -eq 5000 -and $defaults.MinTemperature -eq 40 -and $defaults.MaxTemperature -eq 200 -and
@@ -229,7 +229,7 @@ $issuers = $iv.pages | Where-Object name -ceq '专利药与厂牌'
 $columns = @($issuers.elements | Where-Object id -like '*_quality')
 Check ($columns.Count -eq 2 -and $columns[0].align -ceq 'right' -and $columns[1].align -ceq 'right' -and
     $columns[0].x+$columns[0].w -eq $columns[1].x+$columns[1].w -and
-    ($columns.text -join "`n") -ceq "+0%`n+50%`n+100%`n+200%") 'All four issuer thresholds share the same right edge'
+    (($columns | ForEach-Object { $ui.ResolveText($_,$issuers) }) -join "`n") -ceq "+0%`n+50%`n+100%`n+200%") 'All four issuer thresholds share the same right edge'
 foreach ($company in 'carmicheal','pastel') {
     $art = $issuers.elements | Where-Object id -ceq "${company}_art"
     $names = $issuers.elements | Where-Object id -ceq "${company}_use"
@@ -328,4 +328,5 @@ foreach ($language in 'en','zh','ru') {
 }
 $entry.OnDisable()
 Check ($null -eq (Hook 'OnGameLoadedInit') -and $null -eq (Hook 'OnPaperOpened')) 'Disabling unsubscribes the load and paper hooks'
+Check ($null -eq (Hook 'OnDifficultyApplied')) 'Disabling unsubscribes the staged gameplay installer'
 Check ($null -eq (Hook 'OnPlaceInventorInventoryItemEarly') -and $null -eq (Hook 'OnPlaceInventorInventoryItemLate')) 'Disabling unsubscribes both doctor stock hooks'
