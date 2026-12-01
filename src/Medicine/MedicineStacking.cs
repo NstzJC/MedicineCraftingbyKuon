@@ -27,11 +27,49 @@ namespace MedicineCraftingbyKuon
             if (BrandCertification.CanLoad(a) && (BrandCertification.Source(a) != BrandCertification.Source(b) ||
                 !string.Equals(Credential(a, SaveKeys.Stamp), Credential(b, SaveKeys.Stamp), StringComparison.Ordinal) ||
                 !string.Equals(Credential(a, SaveKeys.Isotope), Credential(b, SaveKeys.Isotope), StringComparison.Ordinal) ||
-                HasCredential(a, SaveKeys.Network) != HasCredential(b, SaveKeys.Network) ||
+                !string.Equals(Credential(a, SaveKeys.Network), Credential(b, SaveKeys.Network), StringComparison.Ordinal) ||
                 a.IsTag(SaveKeys.Extracted) != b.IsTag(SaveKeys.Extracted)))
                 return false;
             if (a.identifier == MedicineCatalog.Immunivax && !SameInjectorTags(a, b)) return false;
-            return SameChemistry(a, b);
+            return SameInspection(a.FindItemFeatureByCategory(SaveKeys.FeatureCategory),
+                b.FindItemFeatureByCategory(SaveKeys.FeatureCategory)) && SameChemistry(a, b);
+        }
+
+        private static bool SameInspection(ItemFeature a, ItemFeature b)
+        {
+            if (a == null || b == null) return a == b;
+            return a.identifier == b.identifier && a.isDisabled == b.isDisabled &&
+                a.IsExposed() == b.IsExposed() && a.IsFeatureDiscovered() == b.IsFeatureDiscovered() &&
+                a.isExposing == b.isExposing && a.useCondition == b.useCondition &&
+                SameCondition(a.fakeCondition, b.fakeCondition) && SameCondition(a.realCondition, b.realCondition);
+        }
+
+        private static bool SameCondition(ItemCondition a, ItemCondition b)
+        {
+            if (a == null || b == null) return a == b;
+            return a.identifier == b.identifier && a.category == b.category && a.display == b.display &&
+                a.modValue == b.modValue && a.modValueDisplay == b.modValueDisplay &&
+                a.isTransformative == b.isTransformative && a.hiddenAsPublic == b.hiddenAsPublic &&
+                a.customValue == b.customValue && a.compareValue == b.compareValue &&
+                a.onActivateActionId == b.onActivateActionId;
+        }
+
+        private static ItemCondition CopyCondition(ItemCondition c) => c == null ? null : new ItemCondition {
+            identifier = c.identifier, category = c.category, display = c.display,
+            modValue = c.modValue, modValueDisplay = c.modValueDisplay, isTransformative = c.isTransformative,
+            hiddenAsPublic = c.hiddenAsPublic, customValue = c.customValue, compareValue = c.compareValue,
+            onActivateActionId = c.onActivateActionId
+        };
+
+        private static void CopyInspection(ItemFeature source, ItemFeature copy)
+        {
+            // SetExposed can execute the active condition. Splitting is not another inspection.
+            copy.useCondition = false;
+            copy.SetExposed(source.IsExposed());
+            copy.useCondition = source.useCondition;
+            copy.SetFeatureDiscovered(source.IsFeatureDiscovered());
+            copy.isExposing = source.isExposing;
+            copy.isDisabled = source.isDisabled;
         }
 
         private static bool SameTypes(List<string> a, List<string> b)
@@ -88,18 +126,13 @@ namespace MedicineCraftingbyKuon
             }
             var featureA = ChemicalProductHelper.GetChemicalFeature(a);
             var featureB = ChemicalProductHelper.GetChemicalFeature(b);
-            if ((featureA == null) != (featureB == null)) return false;
-            return featureA == null ||
-                (featureA.realCondition?.identifier == featureB.realCondition?.identifier &&
-                featureA.fakeCondition?.identifier == featureB.fakeCondition?.identifier &&
-                featureA.isDisabled == featureB.isDisabled &&
-                featureA.IsExposed() == featureB.IsExposed());
+            return SameInspection(featureA, featureB);
         }
 
         private static readonly HashSet<string> batchTags = new HashSet<string>(StringComparer.Ordinal) {
             SaveKeys.Origin, SaveKeys.Stamp, SaveKeys.Isotope, SaveKeys.Network, SaveKeys.Extracted,
             SaveKeys.ContrabandProjection,
-            SaveKeys.Certified, SaveKeys.Uncertified, "IS_OWNED_TAG", "CUSTOM_NAME_TAG", "manufacturer",
+            "IS_OWNED_TAG", "CUSTOM_NAME_TAG", "manufacturer",
             DoseComposition.ActiveIngredientTag, "CHEM_ITEM_TAG", "CHEMICAL_PRODUCT_TAG", "CHEMICAL_PRODUCT_PURITY_TAG",
             "CHEMICAL_INTENT_TAG", "BLENDABLE_TAG", "SOLUBLE_TAG", "CONTRABAND", "CONTRABAND_ITEM_TAG", "CONTRABAND_LEVEL",
             "INJECTOR_BODY", "INJECTOR_INDICATOR", "INJECTOR_COLOR", "INJECTOR_COMPANY", "INJECTOR_MODEL",
@@ -136,20 +169,18 @@ namespace MedicineCraftingbyKuon
             var grade = ChemicalProductHelper.GetChemicalFeature(source);
             if (grade?.realCondition != null && grade.fakeCondition != null)
             {
-                ChemicalProductHelper.SetPurityFeature(part, grade.realCondition, grade.fakeCondition);
-                var copy = ChemicalProductHelper.GetChemicalFeature(part);
-                copy.isDisabled = grade.isDisabled;
-                copy.SetExposed(grade.IsExposed());
+                ChemicalProductHelper.SetPurityFeature(part, CopyCondition(grade.realCondition), CopyCondition(grade.fakeCondition));
+                CopyInspection(grade, ChemicalProductHelper.GetChemicalFeature(part));
             }
-            if (BrandCertification.CanLoad(part))
+            if (BrandCertification.CanLoad(part) && !Oxymo.HasOtherContents(source))
             {
                 BrandCertification.Restore(part);
                 var defect = source.FindItemFeatureByCategory(SaveKeys.FeatureCategory);
                 var copy = part.FindItemFeatureByCategory(SaveKeys.FeatureCategory);
                 if (defect != null && copy?.identifier == defect.identifier)
                 {
-                    copy.SetExposed(defect.IsExposed());
-                    copy.isDisabled = defect.isDisabled;
+                    copy.SetConditions(CopyCondition(defect.fakeCondition), CopyCondition(defect.realCondition));
+                    CopyInspection(defect, copy);
                 }
             }
             else part.ValidateShapeState();
@@ -183,7 +214,7 @@ namespace MedicineCraftingbyKuon
         }
     }
 
-    internal static class SplitCertifiedBatch
+    internal static class SplitMedicineBatch
     {
         private static void Postfix(GameItem __instance, GameItem __result)
         {

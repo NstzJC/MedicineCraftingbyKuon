@@ -1,25 +1,27 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace MedicineCraftingbyKuon
 {
     internal static partial class SessionItems
     {
-        private static ILookup<int, ItemFeature> savedPurity;
+        private static ILookup<int, ItemFeature> savedFeatures;
         private static readonly HashSet<GameItem> unreadable = new HashSet<GameItem>();
 
         internal static void Reset()
         {
-            savedPurity = null;
+            savedFeatures = null;
             unreadable.Clear();
         }
 
-        internal static void RememberSavedPurity()
+        internal static void RememberSavedFeatures()
         {
             // LoadGame clears this list before OnGameLoadedLate, including grades it could not attach.
-            savedPurity = PlayerStore.Instance.savedItemFeatureList?
-                .Where(feature => feature?.category == "CATEGORY_CHEMICAL_PURITY")
+            savedFeatures = PlayerStore.Instance.savedItemFeatureList?
+                .Where(feature => feature?.category == "CATEGORY_CHEMICAL_PURITY" || feature?.category == SaveKeys.FeatureCategory)
                 .ToLookup(feature => feature.parentItemUniqueId);
         }
 
@@ -37,11 +39,74 @@ namespace MedicineCraftingbyKuon
             var store = EmporiumEntry.Instance;
             if (store == null) return;
             var items = StoreItems(store).ToArray();
+            if (savedFeatures != null) AttachSavedFeatures(items);
             MigrateLegacySlot(store, items);
             foreach (var item in items)
             {
                 try { ReprojectItem(item); }
                 catch (Exception error) { Entry.Warn("恢复物品 " + item.identifier + " #" + item.uniqueId + "：" + error.Message); }
+            }
+        }
+
+        private static void AttachSavedFeatures(GameItem[] items)
+        {
+            var owners = items.ToLookup(item => item.uniqueId);
+            foreach (var features in savedFeatures)
+            {
+                var matches = owners[features.Key].ToArray();
+                bool certification = features.Any(f => f.category == SaveKeys.FeatureCategory);
+                if (!certification && !matches.Any(item => MedicineCatalog.TryGetItem(item.identifier, out _))) continue;
+                if (features.Key <= 0 || matches.Length != 1)
+                {
+                    // LoadGame clears its saved-feature list. Keeping only an in-memory
+                    // reference here would lose this evidence on the next ordinary save.
+                    PreserveUnboundFeatures(features.Key, features);
+                    foreach (var ambiguous in matches) unreadable.Add(ambiguous);
+                    continue;
+                }
+                var item = matches[0];
+                foreach (var saved in features)
+                {
+                    if (item.itemFeatures.Contains(saved)) continue;
+                    item.itemFeatures.RemoveAll(current => current?.category == saved.category &&
+                        current.identifier == saved.identifier && !features.Contains(current));
+                    item.itemFeatures.Add(saved);
+                }
+            }
+        }
+
+        // Json.NET already preserves the public fields and conditions. Rev13 also serializes
+        // these private inspection fields; getters such as GetCurrentValueMod are derived.
+        private static readonly string[] privateFeatureFields = {
+            "publicDisplay", "actualDisplay", "removedByTool", "valueModifier", "initiallyShown",
+            "isFeatureExposed", "isFeatureDiscovered", "usePreExposeValue", "preExposeValueModifier"
+        };
+
+        private static JObject RawFeature(ItemFeature feature)
+        {
+            var record = JObject.FromObject(feature);
+            foreach (string name in privateFeatureFields)
+            {
+                object value = ModReflect.Get(feature, name);
+                record[name] = value == null ? JValue.CreateNull() : JToken.FromObject(value);
+            }
+            return record;
+        }
+
+        private static void PreserveUnboundFeatures(int uid, IEnumerable<ItemFeature> features)
+        {
+            string json = new JArray(features.Select(RawFeature)).ToString(Formatting.None);
+            for (int revision = 0; ; revision++)
+            {
+                string key = "unattached_item_features_v1_" + uid + "_" + revision;
+                string existing = ModHelper.GetModData(Entry.Id, key);
+                if (existing == json) return;
+                if (existing != null) continue;
+                ModHelper.SetModData(Entry.Id, key, json);
+                if (ModHelper.GetModData(Entry.Id, key) != json)
+                    throw new InvalidOperationException("无法保留缺少唯一物主的词条 #" + uid);
+                Entry.Warn("已保留缺少唯一物主的原始词条 #" + uid);
+                return;
             }
         }
 
@@ -59,7 +124,7 @@ namespace MedicineCraftingbyKuon
                 unreadable.Add(item);
                 return;
             }
-            if (!ChemistryRegistry.CanUseDose(item)) return;
+            if (!ChemistryRegistry.CanUseDose(item) || Oxymo.HasOtherContents(item)) return;
             RefreshAppearance(item);
             if (item.identifier == MedicineCatalog.Black) SynaprestPurity.Bind(item);
             if (item.identifier == MedicineCatalog.Immunivax)
@@ -99,10 +164,10 @@ namespace MedicineCraftingbyKuon
             foreach (var item in StoreItems(store))
             {
                 if (unreadable.Contains(item) || !MedicineCatalog.TryGetItem(item.identifier, out var medicine) ||
-                    !ChemistryRegistry.CanUseDose(item)) continue;
+                    !ChemistryRegistry.CanUseDose(item) || Oxymo.HasOtherContents(item)) continue;
                 try
                 {
-                    var grade = savedPurity?[item.uniqueId].FirstOrDefault();
+                    var grade = savedFeatures?[item.uniqueId].FirstOrDefault(f => f.category == "CATEGORY_CHEMICAL_PURITY");
                     if (grade != null && !ReferenceEquals(item.FindItemFeatureByCategory(grade.category), grade))
                     {
                         item.RemoveFeatureByCategory(grade.category);
@@ -113,11 +178,13 @@ namespace MedicineCraftingbyKuon
                 }
                 catch (Exception error) { Entry.Warn("恢复药品等级 #" + item.uniqueId + "：" + error.Message); }
             }
-            savedPurity = null;
+            savedFeatures = null;
         }
 
         private static void RefreshAppearance(GameItem item)
         {
+            string name = item.name, atlas = item.spriteAtlasPath, sprite = item.spritePath;
+            bool customName = item.IsTag("CUSTOM_NAME_TAG"), modSprite = item.useSpriteFromMod;
             switch (item.identifier)
             {
                 case MedicineCatalog.Certifier: CertificateMachine.Appearance(item); break;
@@ -125,6 +192,14 @@ namespace MedicineCraftingbyKuon
                 case MedicineCatalog.Chip: CertificationSupplies.ChipAppearance(item); break;
                 case MedicineCatalog.CarmichealPlate: CompanyPlates.Appearance(item, MedicineCatalog.Carmicheal); break;
                 case MedicineCatalog.PastelPlate: CompanyPlates.Appearance(item, MedicineCatalog.Pastel); break;
+                default: return;
+            }
+            if (customName) item.name = name;
+            if (!string.IsNullOrEmpty(atlas) && !string.IsNullOrEmpty(sprite) &&
+                (atlas != item.spriteAtlasPath || sprite != item.spritePath))
+            {
+                item.SetSprite(atlas, sprite);
+                item.useSpriteFromMod = modSprite;
             }
         }
 
@@ -132,7 +207,7 @@ namespace MedicineCraftingbyKuon
         {
             foreach (var item in StoreItems(store))
             {
-                if (unreadable.Contains(item)) continue;
+                if (unreadable.Contains(item) || Oxymo.HasOtherContents(item)) continue;
                 RefreshAppearance(item);
                 BrandCertification.RefreshLabel(item);
                 MachineWindowLanguage.Refresh(item);

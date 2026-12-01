@@ -79,18 +79,5 @@ namespace MedicineCraftingbyKuon
                 _ => L.T("upgrade_chemist_4", "指南新增塞纳普斯配方。化学家开始出售帕斯泰尔母版，每次来访另售 {0} 支原厂塞纳普斯注射器，售价为当次正常报价的 {1}%。", SupplyRules.SynaprestPerVisit, ChemistOfferPrice.Percent),
             };
         }
-
-        internal static bool IsRecipeUnlocked(string id)
-        {
-            return id != MedicineCatalog.LicensedPill && (RecipeSpec.Find(id) == null || Active);
-        }
-
-        internal static string LockedReason(string id)
-        {
-            if (id == MedicineCatalog.LicensedPill)
-                return L.T("locked_licensed_pill", "请先制作无证噬菌霉素片，再用药品认证机办理认证。操作见《专利药制作及认证指南》。");
-            return IsRecipeUnlocked(id) ? null : L.T("locked_need_save", "载入存档并启用专利药制作与认证后可用。");
-        }
-
     }
 }

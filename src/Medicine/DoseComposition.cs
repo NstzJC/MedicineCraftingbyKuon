@@ -32,7 +32,8 @@ namespace MedicineCraftingbyKuon
 
         internal static void RestoreComposition(GameItem item, RecipeSpec r)
         {
-            if (!ChemistryRegistry.PrepareDoseIngredient(r) || !ChemistryRegistry.CanReadContents(item)) return;
+            if (!ChemistryRegistry.PrepareDoseIngredient(r) || !ChemistryRegistry.CanReadContents(item) ||
+                r.Id == MedicineCatalog.Pink && Oxymo.HasOtherContents(item.state, item.modifiedState)) return;
             if (!item.IsTag("CHEM_ITEM_TAG")) item.EnableTag("CHEM_ITEM_TAG");
             if (ChemicalHelper.GetTotalVolume(item) <= 0)
             {

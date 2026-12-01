@@ -18,7 +18,6 @@ namespace MedicineCraftingbyKuon
         internal ReactionTuning Reaction => Settings.Current.Reactions[Item.Drug];
         public string Id => Item.Id;
         public string Ingredient => Item.Ingredient;
-        public int Tier => Item.Tier;
         public int Volume => Numbers.DoseUL;
         internal int Value => Numbers.Value;
         internal string Name => Id switch {

@@ -8,10 +8,9 @@ namespace MedicineCraftingbyKuon
         {
             if (!directory.Has(MedicineCatalog.Chip)) directory.Add(MedicineCatalog.Chip, CertificationSupplies.CreateChip);
             if (!directory.Has(MedicineCatalog.Centrifuge)) directory.Add(MedicineCatalog.Centrifuge, Centrifuge.Create);
-            RegisterLegacyFactories(directory);
             if (!directory.Has(MedicineCatalog.CarmichealPlate))
             {
-                directory.Add(MedicineCatalog.CarmichealPlate, () => CompanyPlates.Create(MedicineCatalog.Carmicheal));
+                directory.Add(MedicineCatalog.CarmichealPlate, CreateCarmichealPlate);
             }
             if (!directory.Has(MedicineCatalog.PastelPlate))
                 directory.Add(MedicineCatalog.PastelPlate, () => CompanyPlates.Create(MedicineCatalog.Pastel));
@@ -19,6 +18,9 @@ namespace MedicineCraftingbyKuon
             {
                 directory.Add(MedicineCatalog.Certifier, CertificateMachine.Create);
             }
+            RegisterLegacyFactories(directory);
         }
+
+        internal static GameItem CreateCarmichealPlate() => CompanyPlates.Create(MedicineCatalog.Carmicheal);
     }
 }

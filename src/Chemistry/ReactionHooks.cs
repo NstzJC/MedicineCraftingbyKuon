@@ -31,7 +31,7 @@ namespace MedicineCraftingbyKuon
         }
     }
 
-    internal static class PhagimycinLiquidChanged
+    internal static class ReactionBatchContentsChanged
     {
         internal static void Postfix(GameItem __0)
         {

@@ -2,29 +2,28 @@ using System;
 
 namespace MedicineCraftingbyKuon
 {
-    // Grade names are also present in historical sale records.
     internal enum Certification { Outside, Pending, Poor, Flawed, WrongIsotope, Wrong, Correct }
 
     internal readonly struct DrugSnapshot
     {
         internal readonly string Id, Stamp, Isotope, Network;
         internal readonly bool HasState, HasOrigin;
-        internal readonly Certification? RecordedGrade;
+        internal readonly Certification? FeatureGrade;
 
         internal DrugSnapshot(string id, bool hasState, bool hasOrigin, string stamp, string isotope, string network)
         {
             Id = id; HasState = hasState; HasOrigin = hasOrigin; Stamp = stamp; Isotope = isotope; Network = network;
-            RecordedGrade = null;
+            FeatureGrade = null;
         }
 
-        private DrugSnapshot(Certification grade) : this() { RecordedGrade = grade; }
+        private DrugSnapshot(Certification grade) : this() { FeatureGrade = grade; }
         internal static DrugSnapshot FromFeature(string id) => FromFeature(CertificationRules.FeatureGrade(id));
         internal static DrugSnapshot FromFeature(Certification grade) => new DrugSnapshot(grade);
     }
 
     internal static class CertificationRules
     {
-        // Indexed by Certification. Names and identifiers are both part of the item save format.
+        // The index is internal. Only the feature identifiers are written to an item.
         private static readonly string[] featureIds = { null, SaveKeys.PendingFeature, SaveKeys.PoorFeature,
             SaveKeys.FlawedFeature, SaveKeys.WrongIsotopeFeature, SaveKeys.WrongFeature, SaveKeys.CertifiedFeature };
         internal static string FeatureId(Certification grade) => featureIds[(int)grade];
@@ -42,7 +41,7 @@ namespace MedicineCraftingbyKuon
 
         internal static Certification Status(in DrugSnapshot drug)
         {
-            if (drug.RecordedGrade.HasValue) return drug.RecordedGrade.Value;
+            if (drug.FeatureGrade.HasValue) return drug.FeatureGrade.Value;
             if (!drug.HasState || !MedicineCatalog.TryGetItem(drug.Id, out var item) || item.Company == null) return Certification.Outside;
             string stamp = Credential(drug.Id, drug.HasOrigin, drug.Stamp);
             if (string.IsNullOrEmpty(stamp)) return Certification.Pending;

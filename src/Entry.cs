@@ -41,7 +41,7 @@ namespace MedicineCraftingbyKuon
                 ModHook.OnModItemDirectoryInit += ItemFactories.Register;
                 ModHook.OnGameLoadedInit += ChemistUpgrades.RegisterUpgrades;
                 ModHook.OnDifficultyApplied += DifficultyApplied;
-                ModHook.OnGameLoadedNormal += SessionItems.RememberSavedPurity;
+                ModHook.OnGameLoadedNormal += SessionItems.RememberSavedFeatures;
                 ModHook.OnGameLoadedLate += OnSessionReady;
                 ModHook.OnNewGameStarted += NewGame;
                 ModHook.OnNetworkUpgradeUnlocked += Progress.Upgraded;
@@ -84,7 +84,7 @@ namespace MedicineCraftingbyKuon
             ModHook.OnModItemDirectoryInit -= ItemFactories.Register;
             ModHook.OnGameLoadedInit -= ChemistUpgrades.RegisterUpgrades;
             ModHook.OnDifficultyApplied -= DifficultyApplied;
-            ModHook.OnGameLoadedNormal -= SessionItems.RememberSavedPurity;
+            ModHook.OnGameLoadedNormal -= SessionItems.RememberSavedFeatures;
             ModHook.OnGameLoadedLate -= OnSessionReady;
             ModHook.OnNewGameStarted -= NewGame;
             ModHook.OnNetworkUpgradeUnlocked -= Progress.Upgraded;
@@ -212,14 +212,8 @@ namespace MedicineCraftingbyKuon
             if (firstAssets && sessionReady) Progress.Loaded(); // A previously unavailable guide can now be delivered.
         }
 
-        public static bool IsRecipeUnlocked(string itemId)
-        {
-            return ChemistUpgrades.IsRecipeUnlocked(PublicRecipeIds.Canonical(itemId));
-        }
-
-        public static string LockedReason(string itemId)
-        {
-            return ChemistUpgrades.LockedReason(PublicRecipeIds.Canonical(itemId));
-        }
+        // False means this mod has no jurisdiction over the caller's recipe.
+        public static bool TryGetCraftingBlockReason(string itemId, out string reason) =>
+            ProductionGuards.TryGetBlockReason(itemId, out reason);
     }
 }

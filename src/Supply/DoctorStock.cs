@@ -49,6 +49,7 @@ namespace MedicineCraftingbyKuon
             HashSet<string> owned = null;
             bool Stock(DoctorMachineOffer offer, string id, int width, int height, int seed)
             {
+                if (offer.DeferredDay == day) return false;
                 bool newDay = offer.Day != day;
                 if (newDay)
                 {
@@ -82,7 +83,7 @@ namespace MedicineCraftingbyKuon
         private static void StockChip(SupplyReceipt state)
         {
             var counter = EmporiumEntry.Instance.frontInvinvElement;
-            if (!SupplyRules.OfferChip(Day, state.ChipOfferedDay, PlayerStore.Instance.saveSlotId)) return;
+            if (state.ChipDeferredDay == Day || !SupplyRules.OfferChip(Day, state.ChipOfferedDay, PlayerStore.Instance.saveSlotId)) return;
             if (!HasCounterSpace(counter, CertificationSupplies.ChipCells, CertificationSupplies.ChipCells))
             {
                 RetryWhenSpaceOpens(ResumeDoctorStock);

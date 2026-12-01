@@ -107,7 +107,7 @@ namespace MedicineCraftingbyKuon
         internal int ExtractionGate(Issuer issuer) => tuning.ExtractionPerformance[issuer.Id];
         internal bool CanCertify(MedicineIdentity item) => Quality >= QualityGate(item);
         internal bool CanExtract(Issuer issuer) => Performance >= ExtractionGate(issuer);
-        internal MedicineIdentity NextMedicine => MedicineCatalog.Certified.OrderBy(QualityGate).FirstOrDefault(AboveQuality);
+        internal MedicineIdentity NextMedicine => MedicineCatalog.CertifiableMedicines.OrderBy(QualityGate).FirstOrDefault(AboveQuality);
         internal Issuer NextIssuer => MedicineCatalog.Issuers.OrderBy(ExtractionGate).FirstOrDefault(AbovePerformance);
         private bool AboveQuality(MedicineIdentity item) => !CanCertify(item);
         private bool AbovePerformance(Issuer issuer) => !CanExtract(issuer);

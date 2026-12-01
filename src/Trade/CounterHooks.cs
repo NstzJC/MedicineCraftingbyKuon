@@ -30,7 +30,7 @@ namespace MedicineCraftingbyKuon
         }
     }
 
-    internal static class UnlicensedQuote
+    internal static class PendingMedicineQuote
     {
         private static void Postfix(ItemFeature __instance, ref int __result)
         {
@@ -66,7 +66,7 @@ namespace MedicineCraftingbyKuon
         }
     }
 
-    internal static class UncertifiedPrice
+    internal static class PendingContrabandPremium
     {
         // Keep the legal status for inspections. Its black-market premium would offset the half-price sale.
         private static bool Prefix(GameItem gameItem) => !Entry.Enabled || BrandCertification.Status(gameItem) != Certification.Pending ||

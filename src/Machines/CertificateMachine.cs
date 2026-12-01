@@ -12,7 +12,7 @@ namespace MedicineCraftingbyKuon
     internal sealed class CertificateMachine
     {
         internal const int GridWidth = 3, GridHeight = 3;
-        internal const string SpriteKey = "pe_labeler_2026_11_08";
+        internal const string SpriteKey = "pe_pharma_certifier";
         private static string ModeName(CertificationMode mode) => mode switch
         {
             CertificationMode.Print => L.T("cert_btn_0", "仅图案认证"),
@@ -57,8 +57,8 @@ namespace MedicineCraftingbyKuon
                         MachineReadout.Change(basis.NightPower, effective.NightPower),
                         MachineReadout.Change(basis.IrradiationUL, effective.IrradiationUL));
                 case ModuleHelper.TOTAL_PERCENTAGE_QUALITY_BONUS_INT:
-                    int drugs = MedicineCatalog.Certified.Count(Ratings(quality: bonus).CanCertify);
-                    return L.T("certifier_mod_qual", "可认证 {0}/{1} 种药品", drugs, MedicineCatalog.Certified.Count);
+                    int drugs = MedicineCatalog.CertifiableMedicines.Count(Ratings(quality: bonus).CanCertify);
+                    return L.T("certifier_mod_qual", "可认证 {0}/{1} 种药品", drugs, MedicineCatalog.CertifiableMedicines.Count);
                 default: return null;
             }
         }
@@ -264,7 +264,7 @@ namespace MedicineCraftingbyKuon
         {
             int maxLine = L.IsChinese ? 25 : 36;
             var ratings = Ratings(performance, quality);
-            var available = MedicineCatalog.Certified.Where(ratings.CanCertify);
+            var available = MedicineCatalog.CertifiableMedicines.Where(ratings.CanCertify);
             var text = L.T("certifier_cap_drugs", "可认证的药品：{0}",
                 MachineReadout.Value(MachineReadout.Names(available.Select(DrugName), L.IsChinese ? 7 : 13, maxLine)));
             var next = ratings.NextMedicine;

@@ -123,7 +123,7 @@ namespace MedicineCraftingbyKuon
                 int pairs = Math.Min(available, Math.Max(tuning.MinimumStepUL, (int)Math.Round(available * rate)));
                 return pairs <= room ? new ReactionStep(pairs) : default;
             }
-            // Immunivax historically checks its second reagent before testing the temperature.
+            // An empty methylol supply invalidates an Immunivax batch even outside its reaction temperature.
             bool noMethylol = spec.Drug == Drug.Immunivax && input.B <= 0;
             if (available <= 0 && (spec.Drug == Drug.Salve || noMethylol || hot)) return LiquidChanged(spec, input, previous);
             if (!hot) return default;

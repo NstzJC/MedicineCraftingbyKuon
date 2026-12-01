@@ -110,7 +110,7 @@ namespace MedicineCraftingbyKuon
         private static void Stacking(PatchBatch batch) =>
             batch.Add(typeof(GameItem), "MayStack", typeof(CertificateStackProtection));
         private static void Splitting(PatchBatch batch) =>
-            batch.Add(typeof(GameItem), nameof(GameItem.GetSplitItem), typeof(SplitCertifiedBatch));
+            batch.Add(typeof(GameItem), nameof(GameItem.GetSplitItem), typeof(SplitMedicineBatch));
         private static void Transfer(PatchBatch batch) =>
             batch.Add(typeof(SlotMarker), nameof(SlotMarker.TryAcceptOnce), typeof(InventoryTransferGuard), hooks: Hooks.Transpiler);
         private static void FastStack(PatchBatch batch) =>
@@ -147,8 +147,8 @@ namespace MedicineCraftingbyKuon
 
         private static void Pricing(PatchBatch batch)
         {
-            batch.Add(typeof(ContrabandHelper), nameof(ContrabandHelper.ApplyContrabandFeature), typeof(UncertifiedPrice), hooks: Hooks.Prefix);
-            batch.Add(typeof(ItemFeature), nameof(ItemFeature.GetCurrentValueMod), typeof(UnlicensedQuote));
+            batch.Add(typeof(ContrabandHelper), nameof(ContrabandHelper.ApplyContrabandFeature), typeof(PendingContrabandPremium), hooks: Hooks.Prefix);
+            batch.Add(typeof(ItemFeature), nameof(ItemFeature.GetCurrentValueMod), typeof(PendingMedicineQuote));
         }
         private static void InspectionRules(PatchBatch batch)
         {
@@ -218,8 +218,8 @@ namespace MedicineCraftingbyKuon
         private static void LiquidChanges(PatchBatch batch)
         {
             // 原版倒液时通知来源瓶，反应后则走 OnLiquidChanged。漏掉任一路径都可能留下旧批次余量。
-            batch.Add(typeof(WaterFeatureHelper), nameof(WaterFeatureHelper.OnLiquidContainerPourOutOf), typeof(PhagimycinLiquidChanged));
-            batch.Add(typeof(WaterFeatureHelper), nameof(WaterFeatureHelper.OnLiquidChanged), typeof(PhagimycinLiquidChanged));
+            batch.Add(typeof(WaterFeatureHelper), nameof(WaterFeatureHelper.OnLiquidContainerPourOutOf), typeof(ReactionBatchContentsChanged));
+            batch.Add(typeof(WaterFeatureHelper), nameof(WaterFeatureHelper.OnLiquidChanged), typeof(ReactionBatchContentsChanged));
         }
         private static void Confrontation(PatchBatch batch) =>
             batch.Add(typeof(ItemFeature), nameof(ItemFeature.CreateCustomerConfrontDialog), typeof(BrandConfrontation), hooks: Hooks.Prefix);

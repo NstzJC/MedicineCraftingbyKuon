@@ -5,15 +5,13 @@ namespace MedicineCraftingbyKuon
     {
         internal const string CraftedInjector = "PE_immunivax";
 
-        internal static GameItem CreateInjector() => DirectoryMaster.Create<GameItem>(MedicineCatalog.Immunivax);
     }
 
     internal static partial class ItemFactories
     {
         static partial void RegisterLegacyFactories(ModItemDirectory directory)
         {
-            if (!directory.Has(November2026Save.CraftedInjector))
-                directory.Add(November2026Save.CraftedInjector, November2026Save.CreateInjector);
+            PublishedItems.Register(directory);
         }
     }
 
@@ -21,36 +19,46 @@ namespace MedicineCraftingbyKuon
     {
         static partial void MigrateLegacyItem(GameItem item, ref bool readable)
         {
+            NormalizePublishedItem(item, ref readable);
+            if (!readable) return;
+            if (item.spriteAtlasPath == Entry.Id)
+            {
+                string sprite = item.spritePath;
+                if (item.identifier == MedicineCatalog.Certifier && sprite == "pe_labeler_2026_11_08")
+                    item.SetSprite(Entry.Id, CertificateMachine.SpriteKey);
+                if (item.identifier == MedicineCatalog.CarmichealPlate && sprite == "pe_master_carmicheal_c")
+                    item.SetSprite(Entry.Id, "pe_carmicheal_master_plate");
+                if (item.identifier == MedicineCatalog.PastelPlate && sprite == "pe_master_pastel_d")
+                    item.SetSprite(Entry.Id, "pe_pastel_master_plate");
+            }
+            if (!MedicineCatalog.TryGetItem(item.identifier, out _)) return;
+            PublishedItems.MigrateFeature(item);
+            foreach (var key in NovemberSlot.RetiredMedicineTags) PublishedItems.ClearTag(item, key);
+        }
+
+        private static void NormalizePublishedItem(GameItem item, ref bool readable)
+        {
             const string retired = November2026Save.CraftedInjector;
             const string selection = "SELECTED_CHEM_ID_TAG";
-            if (item.identifier == "chem_finisher" && item.GetTagReadonly(selection).GetString() == retired)
+            if (item.identifier == "chem_finisher" && item.GetTagReadonly(selection).GetString() == retired &&
+                PublishedItems.Canonical(retired) == MedicineCatalog.Immunivax)
                 item.ModifyTag(selection, tag => tag.Enable().SetString(MedicineCatalog.Immunivax));
-            if (item.identifier == MedicineCatalog.Black &&
-                (item.IsTag("NARCOTIC") || item.IsGameItemType("NARCOTIC")))
-                item.RemoveGameItemType("NARCOTIC");
-            if (item.identifier == MedicineCatalog.Pink)
+            if (PublishedItems.IsAlias(item.identifier) && (!PublishedItems.IsOwned(item) ||
+                PublishedItems.Canonical(item.identifier) == item.identifier))
             {
-                var parts = item.state.dict;
-                string active = item.GetTagReadonly(DoseComposition.ActiveIngredientTag).GetString();
-                if ((string.IsNullOrEmpty(active) || active == Liquids.Dream) &&
-                    parts.TryGetValue(Liquids.DreamPart, out var dream) && dream.GetInt() > 0)
-                {
-                    long sum = (long)item.GetTagReadonly(Liquids.OxymoPart).GetInt() + dream.GetInt();
-                    if (sum > int.MaxValue || sum < 0)
-                    {
-                        readable = false;
-                        Entry.Warn("旧粉针成分无法换算，保留物品 #" + item.uniqueId);
-                        return;
-                    }
-                    item.state.GetTag(Liquids.OxymoPart).Enable().SetInt((int)sum);
-                    parts.Remove(Liquids.DreamPart);
-                    if (parts.TryGetValue("CHEMICAL_INTENT_TAG", out var intent) &&
-                        intent.GetInt() == (int)ChemicalFeedbackHelper.ChemicalIntent.NARCOTIC)
-                        parts.Remove("CHEMICAL_INTENT_TAG");
-                    item.ModifyTag(DoseComposition.ActiveIngredientTag, tag => tag.Enable().SetString(Liquids.Oxymo));
-                }
+                readable = false;
+                return;
             }
-            if (item.identifier != retired) return;
+            if (item.identifier != retired)
+            {
+                string target = PublishedItems.Canonical(item.identifier);
+                if (target != item.identifier && target != PublishedItems.Note)
+                {
+                    if (item.identifier == PublishedItems.OldMachine) PublishedItems.ClearTag(item, "PE_CERTIFIER_LAYOUT_V3");
+                    PublishedItems.Rename(item, target);
+                }
+                return;
+            }
 
             // Directory.Create stamps the lookup ID after the native factory returns. Decode
             // then restores the exact saved tags and values before this normalization runs.
@@ -70,12 +78,7 @@ namespace MedicineCraftingbyKuon
                 MedicineItemAdapter.Set(item, SaveKeys.Isotope, MedicineCatalog.Carmicheal);
                 MedicineItemAdapter.Set(item, SaveKeys.Network, MedicineCatalog.Carmicheal);
             }
-            item.identifierName = TagSystem.StringToDisplayString(MedicineCatalog.Immunivax);
-            item.identifier = MedicineCatalog.Immunivax;
-            if (PlayerStore.HasInstance && PlayerStore.Instance.soldItemsTracker != null)
-                foreach (var sale in PlayerStore.Instance.soldItemsTracker)
-                    if (sale != null && sale.itemUniqueId == item.uniqueId && sale.itemId == retired)
-                        sale.itemId = MedicineCatalog.Immunivax;
+            PublishedItems.Rename(item, MedicineCatalog.Immunivax);
         }
     }
 }

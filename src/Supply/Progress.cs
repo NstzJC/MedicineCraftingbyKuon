@@ -8,7 +8,7 @@ using static MedicineCraftingbyKuon.SupplyRetry;
 
 namespace MedicineCraftingbyKuon
 {
-    internal static class Progress
+    internal static partial class Progress
     {
         private sealed class Visit
         {
@@ -65,8 +65,10 @@ namespace MedicineCraftingbyKuon
             {
                 SupplyReceipt state = Read();
                 if (state == null) return;
+                bool exchanged = false;
+                ExchangePendingNotes(state, ref exchanged);
                 int tier = ChemistUpgrades.Tier;
-                DeliverGuide(state, tier);
+                if (!exchanged) DeliverGuide(state, tier);
                 if (PlayerStore.Instance.storeState == PlayerStore.StoreState.OPEN)
                 {
                     StoreClient current = Current;
@@ -82,27 +84,31 @@ namespace MedicineCraftingbyKuon
             }
         }
 
+        static partial void ExchangePendingNotes(SupplyReceipt receipt, ref bool handled);
+
         private static void DeliverGuide(SupplyReceipt state, int tier)
         {
             if (tier < SupplyRules.GuideTier || state.CertificationGuideDelivered) return;
             bool needsGift = !HasGuide(OwnedItems());
-            if (needsGift)
-            {
-                var guide = DirectoryMaster.Create<GameItem>(MedicineCatalog.GuideItem);
-                if (guide == null) return;
-                GeneralHelper.SetItemOwned(guide);
-                var store = EmporiumEntry.Instance;
-                bool blocked = false;
-                if (!TryPlaceGift(store.backInvinvElement, guide, ref blocked) && !TryPlaceGift(store.invElement, guide, ref blocked))
-                {
-                    if (guide.parentInventory == null) guide.Destroy();
-                    if (blocked) RetryWhenSpaceOpens(Opened);
-                    return;
-                }
-            }
+            if (needsGift && state.GuideDeliveryUnverified) return;
+            if (needsGift && !TryDeliverGuide(EmporiumEntry.Instance, Opened)) return;
             state.CertificationGuideDelivered = true;
+            state.GuideDeliveryUnverified = false;
             Save(state);
             if (needsGift) StoreUIManager.Instance?.Notify(L.T("notify_guide_delivered", "《专利药制作及认证指南》已送达，请查看后柜或随身库存。"), "sec");
+        }
+
+        internal static bool TryDeliverGuide(EmporiumEntry store, Action retry)
+        {
+            var guide = DirectoryMaster.Create<GameItem>(MedicineCatalog.GuideItem);
+            if (guide == null) return false;
+            GeneralHelper.SetItemOwned(guide);
+            bool blocked = false;
+            if (TryPlaceGift(store.backInvinvElement, guide, ref blocked) || TryPlaceGift(store.invElement, guide, ref blocked))
+                return true;
+            if (guide.parentInventory == null) guide.Destroy();
+            if (blocked && retry != null) RetryWhenSpaceOpens(retry);
+            return false;
         }
 
         internal static void ConfigureClient(StoreClient client)
@@ -167,24 +173,29 @@ namespace MedicineCraftingbyKuon
             SupplyReceipt state = Read();
             if (state == null) return null;
             visit.Session = sessionNumber;
+            if (state.DeferredStockDay == Day && state.DeferredStockVisit == VisitCount) return state;
             bool changed = state.StockDay != Day || state.StockVisit != VisitCount;
             if (changed)
             {
                 state.StockDay = Day;
                 state.StockVisit = VisitCount;
+                state.DeferredStockDay = state.DeferredStockVisit = -1;
                 state.StockTier = ChemistUpgrades.Tier;
-                state.StockItemIds = ChemistStock.Where(id => ShouldStockItem(id, state.StockTier)).ToList();
+                state.StockItemIds = NewVisitPlan(state.StockTier, ShouldStockItem);
                 state.StockOfferedIds = new List<string>();
+                state.StockCancelledIds = new List<string>();
                 state.StockDone = state.StockItemIds.Count == 0;
-            }
-            if (ShouldStockItem(SynaprestInjector, state.StockTier) && !state.StockItemIds.Contains(SynaprestInjector))
-            {
-                state.StockItemIds.AddRange(Enumerable.Repeat(SynaprestInjector, SupplyRules.SynaprestPerVisit));
-                state.StockDone = false;
-                changed = true;
             }
             if (changed) Save(state);
             return state;
+        }
+
+        private static List<string> NewVisitPlan(int tier, Func<string, int, bool> eligible)
+        {
+            var plan = ChemistStock.Where(id => eligible(id, tier)).ToList();
+            if (tier >= SupplyRules.SynaprestTier)
+                plan.AddRange(Enumerable.Repeat(SynaprestInjector, SupplyRules.SynaprestPerVisit));
+            return plan;
         }
 
         private static void OfferStock(StoreClient client, SupplyReceipt state, bool platesOnly = false)
@@ -193,27 +204,34 @@ namespace MedicineCraftingbyKuon
             {
                 return;
             }
-            if (state == null || state.StockDone || state.StockTier < 2 || state.StockDay != Day || state.StockVisit != VisitCount)
+            if (state == null || state.StockDone || state.StockTier < 2 || state.StockDay != Day || state.StockVisit != VisitCount ||
+                state.DeferredStockDay == Day && state.DeferredStockVisit == VisitCount)
             {
                 return;
             }
             FillChemistCounter(state, (id, tier) =>
             {
-                if (!ShouldStockItem(id, tier)) return true;
                 bool placed = TryOfferItem(id, out bool blocked);
                 if (blocked) RetryWhenSpaceOpens(Opened);
                 return placed;
-            }, platesOnly);
+            }, platesOnly, ShouldStockItem);
         }
 
-        private static void FillChemistCounter(SupplyReceipt state, Func<string, int, bool> offer, bool platesOnly)
+        private static void FillChemistCounter(SupplyReceipt state, Func<string, int, bool> offer, bool platesOnly,
+            Func<string, int, bool> eligible)
         {
-            var remaining = SupplyRules.Remaining(state.StockItemIds, state.StockOfferedIds);
+            var remaining = SupplyRules.Remaining(state.StockItemIds, state.StockOfferedIds.Concat(state.StockCancelledIds));
             var blocked = new HashSet<string>();
             foreach (string stockItemId in remaining)
             {
                 if (platesOnly && !SupplyRules.PlateUnlocked(stockItemId, state.StockTier)) continue;
                 if (blocked.Contains(stockItemId)) continue;
+                if (eligible != null && !eligible(stockItemId, state.StockTier))
+                {
+                    state.StockCancelledIds.Add(stockItemId);
+                    Save(state);
+                    continue;
+                }
                 if (!offer(stockItemId, state.StockTier))
                 {
                     blocked.Add(stockItemId);

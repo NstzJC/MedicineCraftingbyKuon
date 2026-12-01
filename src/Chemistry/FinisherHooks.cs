@@ -4,12 +4,34 @@ namespace MedicineCraftingbyKuon
 {
     internal static class ProductionGuards
     {
-        internal static bool CanSelect(string id)
+        private enum Block { None, Disabled, LicensedPill, MissingStore, Marking, Definition }
+
+        private static Block Check(RecipeSpec recipe)
+        {
+            if (!Entry.Enabled) return Block.Disabled;
+            if (recipe.Id == MedicineCatalog.LicensedPill) return Block.LicensedPill;
+            if (!PlayerStore.HasInstance) return Block.MissingStore;
+            if (recipe.Item.Company != null && StorePatches.MarkingFailed) return Block.Marking;
+            return ChemistryRegistry.HasProductionDefinition(recipe) ? Block.None : Block.Definition;
+        }
+
+        internal static bool TryGetBlockReason(string id, out string reason)
         {
             var recipe = RecipeSpec.Find(id);
-            return recipe == null || Entry.Enabled && ChemistUpgrades.IsRecipeUnlocked(id) &&
-                (recipe.Item.Company == null || !StorePatches.MarkingFailed) && ChemistryRegistry.HasProductionDefinition(recipe);
+            reason = null;
+            if (recipe == null) return false;
+            reason = Check(recipe) switch {
+                Block.Disabled => L.T("mod_disabled_restart", "专利药制作与认证已停用，请重启游戏。"),
+                Block.LicensedPill => L.T("locked_licensed_pill", "请先制作无证噬菌霉素片，再用药品认证机办理认证。操作见《专利药制作及认证指南》。"),
+                Block.MissingStore => L.T("locked_need_save", "载入存档并启用专利药制作与认证后可用。"),
+                Block.Marking => L.T("locked_marking_unavailable", "无法记录成品来源，专利药成型暂不可用。"),
+                Block.Definition => L.T("locked_definition_conflict", "药品或液体定义冲突，暂不可成型。"),
+                _ => null
+            };
+            return true;
         }
+
+        internal static bool CanSelect(string id) => RecipeSpec.Find(id) is not RecipeSpec recipe || Check(recipe) == Block.None;
 
         internal static bool CanProduce(string id, GameItem container) =>
             RecipeSpec.Find(id) == null || CanSelect(id) && ChemistryRegistry.CanReadContents(container);
@@ -19,21 +41,17 @@ namespace MedicineCraftingbyKuon
             if (manager == null || manager.LayoutGroup == null) return;
             foreach (var row in manager.LayoutGroup.GetComponentsInChildren<ChemFinishElement>(includeInactive: true))
             {
-                if (RecipeSpec.Find(row.identifier) == null) continue;
+                if (!TryGetBlockReason(row.identifier, out var reason)) continue;
                 if (row.identifier == MedicineCatalog.LicensedPill)
                 {
                     row.gameObject.SetActive(false);
                     continue;
                 }
 
-                bool unlocked = CanSelect(row.identifier);
+                bool unlocked = reason == null;
                 foreach (var button in row.GetComponentsInChildren<Button>(includeInactive: true)) button.interactable = unlocked;
                 if (!unlocked && row.dryTMP != null)
-                    row.dryTMP.text = !Entry.Enabled ? L.T("mod_disabled_restart", "专利药制作与认证已停用，请重启游戏。")
-                        : ChemistUpgrades.LockedReason(row.identifier) ??
-                            (StorePatches.MarkingFailed && RecipeSpec.Find(row.identifier).Item.Company != null
-                                ? L.T("locked_marking_unavailable", "无法记录成品来源，专利药成型暂不可用。")
-                                : L.T("locked_definition_conflict", "药品或液体定义冲突，暂不可成型。"));
+                    row.dryTMP.text = reason;
             }
         }
     }

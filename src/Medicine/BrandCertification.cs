@@ -110,11 +110,11 @@ namespace MedicineCraftingbyKuon
         {
             int baseValueMod = Settings.Current.Trade.PendingValueMod;
             string id = CertificationRules.FeatureId(status);
-            var feature = id == null ? null : item.FindItemFeatureByID(id);
-            item.itemFeatures.RemoveAll(f => f != null && f != feature &&
+            var feature = id == null ? null : item.itemFeatures.Find(f => f?.category == SaveKeys.FeatureCategory && f.identifier == id);
+            item.itemFeatures.RemoveAll(f => f?.category == SaveKeys.FeatureCategory && f != feature &&
                 (IsDefect(f) || f.identifier == SaveKeys.PendingFeature || f.identifier == SaveKeys.CertifiedFeature));
             if (id == null) return;
-            bool exposed = feature?.IsExposed() == true;
+            bool keepInspection = preserveExposure && feature != null;
             if (feature == null)
             {
                 feature = new ItemFeature(SaveKeys.FeatureCategory) { identifier = id };
@@ -122,7 +122,7 @@ namespace MedicineCraftingbyKuon
             }
             feature.category = SaveKeys.FeatureCategory;
             feature.valueStage = ItemFeature.ValueStage.Final;
-            feature.isDisabled = false;
+            if (!keepInspection) feature.isDisabled = false;
             string certYes = L.T("cert_public_yes", "已认证");
             string certNo = L.T("cert_public_no", "未认证");
             if (status == Certification.Correct)
@@ -146,10 +146,23 @@ namespace MedicineCraftingbyKuon
                 : status == Certification.WrongIsotope ? L.T("cert_defect_wrong_iso", "同位素与专利厂牌不符")
                 : status == Certification.Flawed ? L.T("cert_defect_flawed", "认证记录不全")
                 : L.T("cert_defect_wrong", "认证厂牌不匹配");
+            if (keepInspection && feature.useCondition && feature.fakeCondition != null && feature.realCondition != null)
+            {
+                // The printer or another mod may own a different label/action. Refresh only
+                // the text and balance values for conditions this projection recognizes.
+                if (feature.fakeCondition.category == SaveKeys.FeatureCategory && feature.fakeCondition.identifier == SaveKeys.RegularLabel)
+                    feature.fakeCondition.display = certYes;
+                if (feature.realCondition.category == SaveKeys.FeatureCategory && feature.realCondition.identifier == id)
+                {
+                    feature.realCondition.display = defectDisplay;
+                    feature.realCondition.modValue = baseValueMod;
+                }
+                return;
+            }
             feature.SetConditions(
                 new ItemCondition { category = SaveKeys.FeatureCategory, identifier = SaveKeys.RegularLabel, display = certYes },
                 new ItemCondition { category = SaveKeys.FeatureCategory, identifier = id, display = defectDisplay, modValue = baseValueMod });
-            feature.SetExposed(preserveExposure && exposed);
+            if (!keepInspection) feature.SetExposed(false);
         }
 
         private static void EnsureRecord(GameItem item)
@@ -197,8 +210,6 @@ namespace MedicineCraftingbyKuon
         {
             var status = Status(item);
             bool pending = status == Certification.Pending;
-            Set(item, SaveKeys.Uncertified, pending ? item.name : null);
-            Set(item, SaveKeys.Certified, pending ? null : item.name);
             if (pending)
             {
                 int level = CertificationRules.ContrabandLevel(item.identifier, status);
@@ -235,6 +246,7 @@ namespace MedicineCraftingbyKuon
             var real = certificate?.realCondition;
             var printed = certificate?.fakeCondition;
             bool exposed = certificate?.IsExposed() == true, disabled = certificate?.isDisabled == true;
+            bool usesConditions = certificate?.useCondition == true;
             string id = item.identifier, displayId = item.identifierName, name = item.name;
             string description = item.shortDescription, flavor = item.flavorText;
             string atlas = item.spriteAtlasPath, sprite = item.spritePath;
@@ -256,7 +268,9 @@ namespace MedicineCraftingbyKuon
                 if (certificate != null)
                 {
                     if (real != null && printed != null) certificate.SetConditions(printed, real);
+                    certificate.useCondition = false;
                     certificate.SetExposed(exposed);
+                    certificate.useCondition = usesConditions;
                     certificate.isDisabled = disabled;
                 }
                 item.ValidateShapeState();

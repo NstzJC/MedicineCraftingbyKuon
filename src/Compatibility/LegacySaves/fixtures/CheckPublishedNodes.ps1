@@ -1,6 +1,24 @@
 # Loaded by the game integration harness when the candidate includes the 2026 save adapter.
 # Tag slots excerpted from the November 28 pre-load ES3 backup, decoded by the native save node.
 $savedNodes = Get-Content (Join-Path $PSScriptRoot 'November28SaveNodes.json') -Raw | ConvertFrom-Json -AsHashtable
+$fixtureDirectories=[Collections.Generic.List[object]]::new()
+function Released-Injector {
+    $directory=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([ModItemDirectory])
+    $fixtureDirectories.Add($directory)
+    $factories=[Collections.Generic.Dictionary[string,Func[GameItem]]]::new()
+    [ModItemDirectory].GetProperty('factoryDictionary',$inst).SetValue($directory,$factories)
+    $null=$mod.GetType('MedicineCraftingbyKuon.ItemFactories').GetMethod('Register',$static).Invoke($null,@($directory))
+    $factories['large_purple_injector']=[Func[GameItem]]{ Item 'large_purple_injector' }
+    $all=[DirectoryMaster].GetProperty('directories',$static).GetValue($null)
+    $prior=$all[[GameItem]]
+    try {
+        $all[[GameItem]]=[Collections.Generic.List[object]]::new()
+        $all[[GameItem]].Add($directory)
+        return $directory.Create('PE_immunivax')
+    } finally {
+        if ($null -ne $prior) { $all[[GameItem]]=$prior } else { $null=$all.Remove([GameItem]) }
+    }
+}
 foreach ($saved in $savedNodes) {
     $node = [SaveItemNode]::new()
     $keys = [Collections.Generic.List[string]]::new()
@@ -17,7 +35,7 @@ foreach ($saved in $savedNodes) {
     [SaveItemNode].GetField('_keys',$inst).SetValue($node,$keys)
     [SaveItemNode].GetField('_values',$inst).SetValue($node,$values)
     $node.OnAfterDeserialize()
-    $restored = Item $saved.identifier
+    $restored = if($saved.identifier -ceq 'PE_immunivax'){Released-Injector}else{Item $saved.identifier}
     # DecodeNodesInternal restores each view from its own clone before any late projection.
     $restored.state = $node.itemState.Clone()
     $restored.modifiedState = $node.itemState.Clone()
@@ -40,9 +58,9 @@ foreach ($saved in $savedNodes) {
 $legacyBlack=Item 'black_injector'
 $legacyBlack.SetGameItemType('NARCOTIC')
 $lateMedicine.Invoke($null,@($legacyBlack))
-Check (!$legacyBlack.IsGameItemType('NARCOTIC') -and !$legacyBlack.IsTag('NARCOTIC')) 'RestoreMedicineAfterLoad strips legacy NARCOTIC from black_injector'
+Check ($legacyBlack.IsGameItemType('NARCOTIC') -and $legacyBlack.IsTag('NARCOTIC')) 'An isolated black injector retains its independent NARCOTIC classification'
 
-$oldDose = Item 'PE_immunivax'
+$oldDose = Released-Injector
 $null = $oldDose.EnableTag('CHEMICAL_PRODUCT_TAG')
 Set-Purity $oldDose 45
 $lateMedicine.Invoke($null,@($oldDose))
@@ -83,3 +101,4 @@ try {
     $shopInstance.SetValue($null,$previousShop)
     $logField.SetValue($null,$previousLog)
 }
+& (Join-Path $PSScriptRoot 'CheckSlotReceipts.ps1')
