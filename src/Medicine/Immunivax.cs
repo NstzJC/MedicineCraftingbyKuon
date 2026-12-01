@@ -16,7 +16,7 @@ namespace MedicineCraftingbyKuon
         {
             if (!Entry.Enabled) return;
             var recipe = RecipeSpec.Find(MedicineCatalog.Immunivax);
-            ChemistryRegistry.PrepareDoseIngredient(recipe);
+            if (!ChemistryRegistry.PrepareDoseIngredient(recipe) || !ChemistryRegistry.CanReadContents(item)) return;
             if (!item.IsTag("CHEM_ITEM_TAG")) item.EnableTag("CHEM_ITEM_TAG");
             if (ChemicalHelper.GetTotalVolume(item) <= 0)
                 DoseComposition.FillMissingDose(item, recipe);
@@ -41,12 +41,8 @@ namespace MedicineCraftingbyKuon
         }
 
         // Retail and recalled injectors retain the callbacks installed by the native factory.
-        internal static void BindCrafted(GameItem dose)
-        {
-            dose.canActivateSlotItemFunc = (item, _, __) => CanUse(item);
-            dose.mayActivateSlotItemFunc = (item, _, __) => CanUse(item);
-            dose.onActivateSlotItemFunc = (item, _, __) => Activate(item);
-        }
+        internal static void BindCrafted(GameItem dose) =>
+            DoseActivationBindings.Bind(dose, IsCrafted, CanUse, Activate, nameof(ConsumableHelper.InitImmunivax));
 
         private static bool IsEffective(GameItem item) =>
             DoseComposition.Matches(item, Liquids.Immunivax) && DoseComposition.Reaches(item, MinimumPurity);

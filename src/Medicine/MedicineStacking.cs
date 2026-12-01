@@ -16,7 +16,8 @@ namespace MedicineCraftingbyKuon
             if (a.identifier != b.identifier) return false;
             if (a.name != b.name || a.unitValue != b.unitValue) return false;
             if (GeneralHelper.IsItemOwned(a) != GeneralHelper.IsItemOwned(b)) return false;
-            if (ContrabandHelper.IsContraband(a) != ContrabandHelper.IsContraband(b) ||
+            if (!CertificationContraband.SameRecord(a, b) ||
+                ContrabandHelper.IsContraband(a) != ContrabandHelper.IsContraband(b) ||
                 ContrabandHelper.GetContrabandLevelInInt(a) != ContrabandHelper.GetContrabandLevelInInt(b))
                 return false;
             if (ChemicalFeedbackHelper.GetChemicalIntent(a) != ChemicalFeedbackHelper.GetChemicalIntent(b)) return false;
@@ -69,13 +70,20 @@ namespace MedicineCraftingbyKuon
 
         private static bool SameChemistry(GameItem a, GameItem b)
         {
+            // An unregistered saved component is invisible to the host liquid enumeration.
+            if (!ChemistryRegistry.CanReadContents(a) || !ChemistryRegistry.CanReadContents(b)) return false;
             if (a.IsTag("CHEM_ITEM_TAG") != b.IsTag("CHEM_ITEM_TAG")) return false;
             if (ChemicalProductHelper.HasChemicalPurity(a) != ChemicalProductHelper.HasChemicalPurity(b)) return false;
             if (!string.Equals(Field(a, "ACTIVATE_INGREDIENT_TAG"), Field(b, "ACTIVATE_INGREDIENT_TAG"), StringComparison.Ordinal))
                 return false;
             foreach (var liquid in Liquid.Liquids)
             {
-                if (a.GetTagReadonly(liquid.currentPart).GetInt() != b.GetTagReadonly(liquid.currentPart).GetInt())
+                if (string.IsNullOrEmpty(liquid?.currentPart)) continue;
+                string key = liquid.currentPart;
+                a.state.dict.TryGetValue(key, out var savedA);
+                b.state.dict.TryGetValue(key, out var savedB);
+                if ((savedA?.GetInt() ?? 0) != (savedB?.GetInt() ?? 0) ||
+                    a.GetTagReadonly(key).GetInt() != b.GetTagReadonly(key).GetInt())
                     return false;
             }
             var featureA = ChemicalProductHelper.GetChemicalFeature(a);
@@ -90,6 +98,7 @@ namespace MedicineCraftingbyKuon
 
         private static readonly HashSet<string> batchTags = new HashSet<string>(StringComparer.Ordinal) {
             SaveKeys.Origin, SaveKeys.Stamp, SaveKeys.Isotope, SaveKeys.Network, SaveKeys.Extracted,
+            SaveKeys.ContrabandProjection,
             SaveKeys.Certified, SaveKeys.Uncertified, "IS_OWNED_TAG", "CUSTOM_NAME_TAG", "manufacturer",
             DoseComposition.ActiveIngredientTag, "CHEM_ITEM_TAG", "CHEMICAL_PRODUCT_TAG", "CHEMICAL_PRODUCT_PURITY_TAG",
             "CHEMICAL_INTENT_TAG", "BLENDABLE_TAG", "SOLUBLE_TAG", "CONTRABAND", "CONTRABAND_ITEM_TAG", "CONTRABAND_LEVEL",
@@ -167,6 +176,7 @@ namespace MedicineCraftingbyKuon
 
     internal static class CertificateStackProtection
     {
+        // 原版对同一物品的多个 mayStackItemFunc 取 OR，另一个 true 就能盖过局部否决，所以在 MayStack 汇总后检查批次。
         private static void Postfix(GameItem __instance, GameItem otherItem, ref bool __result)
         {
             if (__result && Entry.Enabled) __result = MedicineStacking.CanStack(__instance, otherItem);

@@ -33,6 +33,7 @@ chemist_visit_discount,Retired Chemist offer · {0}% of the usual price
 notify_guide_delivered,Patent Medicine & Certification Guide delivered to your back counter or inventory.
 mod_disabled_restart,Patent Medicine Crafting & Certification is disabled. Please restart the game.
 locked_marking_unavailable,Patented output is paused because its source cannot be recorded.
+locked_definition_conflict,Conflicting medicine or liquid definitions prevent production.
 locked_licensed_pill,Craft Unlicensed Phagimycin Pills first, then certify them in the Medicine Certifier.
 locked_need_save,Load a save with Patent Medicine Crafting & Certification enabled.
 

@@ -70,19 +70,17 @@ namespace MedicineCraftingbyKuon
         {
             EnsureRecord(item);
             if (item.identifier == MedicineCatalog.LoosePill)
+            {
+                CertificationContraband.Project(item, CertificationRules.ContrabandLevel(item.identifier, Certification.Pending));
+                CertificationContraband.RemoveLoosePillPremium(item);
                 ConvertPill(item);
+            }
             if (Immunivax.IsCrafted(item) && !item.state.IsTag("INJECTOR_SERIAL"))
                 item.ModifyTag("INJECTOR_SERIAL", t => t.Enable().SetString(InsInjectorHelper.GenerateCorrectSerial()), true);
             Set(item, SaveKeys.Stamp, company);
             if (isotope) Set(item, SaveKeys.Isotope, company);
             if (network) Set(item, SaveKeys.Network, company);
             Sync(item);
-        }
-
-        private static void ApplyPendingContraband(GameItem item, int level)
-        {
-            ContrabandHelper.InitContrabandItem(item, level);
-            item.RemoveContrabandFeature();
         }
 
         private static void ConvertPill(GameItem item)
@@ -204,21 +202,20 @@ namespace MedicineCraftingbyKuon
             if (pending)
             {
                 int level = CertificationRules.ContrabandLevel(item.identifier, status);
+                CertificationContraband.Project(item, level);
                 if (item.identifier == MedicineCatalog.LoosePill && Source(item) == MedicineOrigin.Unlicensed)
                 {
-                    ContrabandHelper.InitContrabandItem(item, level);
                     item.EnableManufacturer("spacer");
                 }
                 else
                 {
-                    ApplyPendingContraband(item, level);
+                    if (item.identifier == MedicineCatalog.LoosePill) CertificationContraband.RemoveLoosePillPremium(item);
                     item.DisableTag("manufacturer", true);
                 }
             }
             else
             {
-                ContrabandHelper.RemoveContrabandStatus(item);
-                item.RemoveContrabandFeature();
+                CertificationContraband.Release(item);
                 ApplyBrand(item, Credential(item, SaveKeys.Stamp));
             }
             if (item.identifier == MedicineCatalog.LoosePill && Source(item) == MedicineOrigin.Self) item.unitValue = LicensedPillValue;

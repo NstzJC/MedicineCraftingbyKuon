@@ -12,7 +12,7 @@ namespace MedicineCraftingbyKuon
 
         internal static void RestoreGrade(GameItem item)
         {
-            if (!Entry.Enabled || item?.identifier != MedicineCatalog.Pink)
+            if (!Entry.Enabled || item?.identifier != MedicineCatalog.Pink || !ChemistryRegistry.CanUseDose(item))
             {
                 return;
             }

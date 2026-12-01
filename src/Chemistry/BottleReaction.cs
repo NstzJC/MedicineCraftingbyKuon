@@ -38,7 +38,8 @@ namespace MedicineCraftingbyKuon
         {
             var recipe = ReactionRules.For(drug);
             if (bottle?.state == null || !bottle.state.dict.ContainsKey(recipe.ProgressTag)) return;
-            ApplyProgress(bottle, recipe, ReactionRules.LiquidChanged(recipe, Read(bottle, recipe, false), SavedProgress(bottle, recipe.ProgressTag)));
+            var step = ReactionRules.LiquidChanged(recipe, Read(bottle, recipe, false), SavedProgress(bottle, recipe.ProgressTag));
+            if (step.UpdateProgress && ChemistryRegistry.CanRunReaction(recipe)) ApplyProgress(bottle, recipe, step);
         }
 
         internal static bool Tick(GameItem bottle, Drug drug)
@@ -48,6 +49,7 @@ namespace MedicineCraftingbyKuon
             if (drug == Drug.Synaprest && Amount(bottle, recipe.Reagents[0].Part) <= 0) return false;
             var input = Read(bottle, recipe, true);
             var step = ReactionRules.Step(recipe, Settings.Current.Reactions[drug], input, SavedProgress(bottle, recipe.ProgressTag));
+            if ((!step.UpdateProgress && step.Units <= 0) || !ChemistryRegistry.CanRunReaction(recipe)) return false;
             ApplyProgress(bottle, recipe, step);
             if (step.Units <= 0) return false;
             for (int i = 0; i < recipe.Reagents.Count; i++)

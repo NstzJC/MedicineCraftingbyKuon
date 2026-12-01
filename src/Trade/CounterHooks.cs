@@ -70,6 +70,6 @@ namespace MedicineCraftingbyKuon
     {
         // Keep the legal status for inspections. Its black-market premium would offset the half-price sale.
         private static bool Prefix(GameItem gameItem) => !Entry.Enabled || BrandCertification.Status(gameItem) != Certification.Pending ||
-            (gameItem.identifier == MedicineCatalog.LoosePill && gameItem.GetTagReadonly(SaveKeys.Origin).GetString() != MedicineOrigin.Self);
+            !CertificationContraband.SuppressPremium(gameItem);
     }
 }

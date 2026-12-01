@@ -10,8 +10,11 @@ namespace MedicineCraftingbyKuon
     // and the main-menu settings window use class-level HarmonyPatch attributes.
     internal static class StorePatches
     {
-        private static readonly HashSet<string> installed = new HashSet<string>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, PatchBatch> installed = new Dictionary<string, PatchBatch>(StringComparer.Ordinal);
         private static bool inGame;
+        internal static bool SplitFailed { get; private set; }
+        internal static bool StackFailed { get; private set; }
+        private static bool buyerFailed, inspectionFailed, priceFailed;
         internal static bool MarkingFailed { get; private set; }
         internal static bool WaitingForLocale { get; private set; }
         private static Harmony Owner => ModLoader.Mods?.Find(mod => mod.Manifest?.ID == Entry.Id && mod.IsEnabled)?.HarmonyInstance;
@@ -53,6 +56,7 @@ namespace MedicineCraftingbyKuon
                     !string.Equals(actual, LocHelper.ResolveStartupLocale(), StringComparison.OrdinalIgnoreCase))) return;
                 WaitingForLocale = false;
             }
+            // Rev13 安装水质补丁时就会缓存原版水质名称，提前安装会让中文或俄文开局沿用英文。
             Install(LiquidChanges);
             Install(Confrontation);
         }
@@ -61,21 +65,36 @@ namespace MedicineCraftingbyKuon
         {
             // The loader removes this owner's patches after OnDisable.
             installed.Clear();
+            SplitFailed = StackFailed = buyerFailed = inspectionFailed = priceFailed = false;
             MarkingFailed = inGame = WaitingForLocale = false;
         }
 
         private static void InstallEarlyGroups()
         {
             Install(ChemicalType);
-            Install(Stacking);
+            // 拆堆和合堆分开回滚。即使拆堆时无法复制批次，合堆检查仍要拦住不同批次。
+            StackFailed = !Install(Stacking);
+            SplitFailed = !Install(Splitting);
+            Fallback(StackFailed || SplitFailed, Transfer, "inventory transfer may change a medicine batch");
+            Fallback(StackFailed, FastStack, "fast stacking can merge different medicine batches");
             Install(OriginalFactories);
+            Install(CounterfeitOrigin);
             InstallIngredientFactories();
             Install(DrugEffects);
-            Install(Trade);
+            bool refusal = Install(Refusal);
+            bool purchase = Install(Purchase);
+            bool dialogue = Install(BuyerDialogue);
+            buyerFailed = !refusal || !purchase || !dialogue;
+            inspectionFailed = !Install(InspectionRules);
+            priceFailed = !Install(Pricing);
+            bool tradeFault = buyerFailed || inspectionFailed || priceFailed;
+            Fallback(tradeFault, SaleEligibility, "a medicine offer can reach the checkout");
+            Fallback(tradeFault, SaleCommit, "direct medicine sales can change cash and ownership");
             Install(Chemist);
             Install(ChemistPrice);
             Install(SmugglerStock);
-            Install(OutputEligibility);
+            bool recipePermit = Install(OutputEligibility);
+            Fallback(!recipePermit, MachinePermit, "saved finisher selections can bypass recipe permission");
             Install(FinisherSelection);
             bool marked = Install(OutputMarking);
             // A visible recipe must not emit an unmarked item that looks factory-made.
@@ -88,24 +107,24 @@ namespace MedicineCraftingbyKuon
         private static void ChemicalType(PatchBatch batch) =>
             batch.Add(typeof(TypeHelper), "GetTypeDisplayName", typeof(ChemicalTypeLabel), hooks: Hooks.Prefix);
 
-        private static void Stacking(PatchBatch batch)
-        {
+        private static void Stacking(PatchBatch batch) =>
             batch.Add(typeof(GameItem), "MayStack", typeof(CertificateStackProtection));
+        private static void Splitting(PatchBatch batch) =>
             batch.Add(typeof(GameItem), nameof(GameItem.GetSplitItem), typeof(SplitCertifiedBatch));
-        }
+        private static void Transfer(PatchBatch batch) =>
+            batch.Add(typeof(SlotMarker), nameof(SlotMarker.TryAcceptOnce), typeof(InventoryTransferGuard), hooks: Hooks.Transpiler);
+        private static void FastStack(PatchBatch batch) =>
+            batch.Add(typeof(GameGridScrollableInventory), "FastStackUnchecked", typeof(FastStackGuard), hooks: Hooks.Transpiler);
+        private static void MachinePermit(PatchBatch batch) =>
+            batch.Add(typeof(MachineChemFinisher), nameof(MachineChemFinisher.CanOutput), typeof(MachinePermitGuard), hooks: Hooks.Prefix);
 
-        private static void OriginalFactories(PatchBatch batch)
-        {
+        private static void OriginalFactories(PatchBatch batch) =>
             batch.Add(typeof(DirectoryMaster), nameof(DirectoryMaster.Item), typeof(OriginalMedicineFactory), new[] { typeof(string), typeof(bool) });
+        private static void CounterfeitOrigin(PatchBatch batch) =>
             batch.Add(typeof(InsInjectorHelper), nameof(InsInjectorHelper.SetCounterfeit), typeof(CounterfeitImmunivaxOrigin));
-        }
 
         private static void InstallIngredientFactories()
         {
-            Install("Factory.UnlicensedPhagimycinPill", b => b.Add(typeof(MedsItemDirectory), "UnlicensedPhagimycinPill", typeof(NativeDrugFactories)));
-            Install("Factory.PhagimycinPill", b => b.Add(typeof(MedsItemDirectory), "PhagimycinPill", typeof(NativeDrugFactories)));
-            Install("Factory.HealingSalve", b => b.Add(typeof(MedsItemDirectory), "HealingSalve", typeof(NativeDrugFactories)));
-            Install("Factory.SynaprestInjector", b => b.Add(typeof(MedsItemDirectory), "SynaprestInjector", typeof(NativeDrugFactories)));
             Install("Factory.ImmunivaxInjector", b => b.Add(typeof(MedsItemDirectory), "ImmunivaxInjector", typeof(Immunivax)));
             Install("Factory.Injector", b => b.Add(typeof(MedsItemDirectory), "Injector", typeof(Oxymo)));
         }
@@ -116,17 +135,37 @@ namespace MedicineCraftingbyKuon
             batch.Add(typeof(ChemicalFeedbackHelper), "IsSynaprest", typeof(SoldBlackInjectorEffect));
         }
 
-        private static void Trade(PatchBatch batch)
+        internal static bool TradeBlocked(GameItem item)
+        {
+            if ((!buyerFailed && !inspectionFailed && !priceFailed) || !TradeAdapter.IsOfferedMedicine(item)) return false;
+            if (buyerFailed) return true;
+            if (!BrandCertification.CanLoad(item)) return false;
+            var status = BrandCertification.Status(item);
+            return priceFailed && status == Certification.Pending ||
+                inspectionFailed && status != Certification.Pending && status != Certification.Correct;
+        }
+
+        private static void Pricing(PatchBatch batch)
         {
             batch.Add(typeof(ContrabandHelper), nameof(ContrabandHelper.ApplyContrabandFeature), typeof(UncertifiedPrice), hooks: Hooks.Prefix);
+            batch.Add(typeof(ItemFeature), nameof(ItemFeature.GetCurrentValueMod), typeof(UnlicensedQuote));
+        }
+        private static void InspectionRules(PatchBatch batch)
+        {
             batch.Add(typeof(StoreClient), nameof(StoreClient.CanClientExposeThisFeature), typeof(CertificationInspection));
             batch.Add(typeof(StoreClient), nameof(StoreClient.ClientExposeFeature), typeof(CustomerExposedMedicine));
-            batch.Add(typeof(ItemFeature), nameof(ItemFeature.GetCurrentValueMod), typeof(UnlicensedQuote));
-            var args = new[] { typeof(GameItem), typeof(bool) };
-            batch.Add(typeof(StoreClient), "IsClientRefusingItem", typeof(MedicineRefusal), args, Hooks.Prefix);
-            batch.Add(typeof(StoreClient), "IsClientBuyingThisItem", typeof(MedicineBuyer), args, Hooks.Prefix);
-            batch.Add(AccessTools.PropertyGetter(typeof(StoreClient), nameof(StoreClient.willAcceptItem)), typeof(MedicineBuyerDialogue));
         }
+        private static readonly Type[] offerArgs = { typeof(GameItem), typeof(bool) };
+        private static void Refusal(PatchBatch batch) =>
+            batch.Add(typeof(StoreClient), "IsClientRefusingItem", typeof(MedicineRefusal), offerArgs, Hooks.Prefix);
+        private static void Purchase(PatchBatch batch) =>
+            batch.Add(typeof(StoreClient), "IsClientBuyingThisItem", typeof(MedicineBuyer), offerArgs, Hooks.Prefix);
+        private static void BuyerDialogue(PatchBatch batch) =>
+            batch.Add(AccessTools.PropertyGetter(typeof(StoreClient), nameof(StoreClient.willAcceptItem)), typeof(MedicineBuyerDialogue));
+        private static void SaleEligibility(PatchBatch batch) =>
+            batch.Add(typeof(PlayerStore), nameof(PlayerStore.CanSellThisItem), typeof(SaleEligibilityGuard), hooks: Hooks.Prefix);
+        private static void SaleCommit(PatchBatch batch) =>
+            batch.Add(typeof(PlayerStore), nameof(PlayerStore.SellItem), typeof(SaleCommitGuard), hooks: Hooks.Prefix);
 
         private static void Chemist(PatchBatch batch) =>
             batch.Add(typeof(StoreClientListSpec), "CreateRetiredChemist", typeof(RetiredChemistExpansion));
@@ -152,6 +191,8 @@ namespace MedicineCraftingbyKuon
 
         private static void InstallReactions()
         {
+            // Rev13 的热处理会消耗塞纳普斯所需的微生物，中和反应会消耗奥西莫所需的酸。
+            // 把反应统一移到步进末尾会改变产量，还会晚于原版 OnLiquidChanged 通知。
             Install("Reaction.Oxymo", b => b.Add(typeof(ChemicalHelper), "HandleDreamCapExtractDegradation", typeof(OxymoReaction)));
             Install("Reaction.Phagimycin", b => b.Add(typeof(ChemicalHelper), "HandleNightmareCapExtractDegradation", typeof(PhagimycinReaction)));
             Install("Reaction.Immunivax", b => b.Add(typeof(ChemicalHelper), "HandleMethylolHeatReaction", typeof(ImmunivaxReaction)));
@@ -176,6 +217,7 @@ namespace MedicineCraftingbyKuon
 
         private static void LiquidChanges(PatchBatch batch)
         {
+            // 原版倒液时通知来源瓶，反应后则走 OnLiquidChanged。漏掉任一路径都可能留下旧批次余量。
             batch.Add(typeof(WaterFeatureHelper), nameof(WaterFeatureHelper.OnLiquidContainerPourOutOf), typeof(PhagimycinLiquidChanged));
             batch.Add(typeof(WaterFeatureHelper), nameof(WaterFeatureHelper.OnLiquidChanged), typeof(PhagimycinLiquidChanged));
         }
@@ -184,16 +226,34 @@ namespace MedicineCraftingbyKuon
 
         private static bool Install(Action<PatchBatch> register) => Install(register.Method.Name, register);
 
+        private static void Fallback(bool needed, Action<PatchBatch> register, string risk)
+        {
+            if (needed)
+            {
+                if (!Install(register)) Entry.Warn("Unavailable protection: " + risk);
+            }
+            else if (installed.TryGetValue(register.Method.Name, out var batch))
+            {
+                batch.RollBack();
+                installed.Remove(register.Method.Name);
+            }
+        }
+
         private static bool Install(string group, Action<PatchBatch> register)
         {
-            if (installed.Contains(group)) return true;
+            if (installed.TryGetValue(group, out var previous))
+            {
+                if (previous.StillInstalled()) return true;
+                previous.RollBack();
+                installed.Remove(group);
+            }
             var harmony = Owner;
             if (harmony == null) return false;
             var batch = new PatchBatch(harmony);
             try
             {
                 register(batch);
-                installed.Add(group);
+                installed.Add(group, batch);
                 return true;
             }
             catch (Exception error)
@@ -210,7 +270,8 @@ namespace MedicineCraftingbyKuon
         private sealed class PatchBatch
         {
             private readonly Harmony harmony;
-            private readonly List<MethodBase> targets = new List<MethodBase>();
+            private readonly List<(MethodBase target, HarmonyMethod prefix, HarmonyMethod postfix,
+                HarmonyMethod transpiler, HarmonyMethod finalizer)> bindings = new();
 
             internal PatchBatch(Harmony harmony) => this.harmony = harmony;
 
@@ -226,15 +287,39 @@ namespace MedicineCraftingbyKuon
                 if (original == null) throw new MissingMethodException("Missing target for " + patch.FullName);
                 HarmonyMethod Hook(Hooks kind) => (hooks & kind) == 0 ? null :
                     new HarmonyMethod((MethodInfo)ModReflect.Target(patch, kind.ToString()));
-                targets.Add(original);
-                harmony.Patch(original, Hook(Hooks.Prefix), Hook(Hooks.Postfix), Hook(Hooks.Transpiler), Hook(Hooks.Finalizer));
+                var prefix = Hook(Hooks.Prefix);
+                var postfix = Hook(Hooks.Postfix);
+                var transpiler = Hook(Hooks.Transpiler);
+                var finalizer = Hook(Hooks.Finalizer);
+                bindings.Add((original, prefix, postfix, transpiler, finalizer));
+                harmony.Patch(original, prefix, postfix, transpiler, finalizer);
+            }
+
+            internal bool StillInstalled()
+            {
+                foreach (var binding in bindings)
+                {
+                    var info = Harmony.GetPatchInfo(binding.target);
+                    if (info == null) return false;
+                    if (!Present(binding.prefix, info.Prefixes) || !Present(binding.postfix, info.Postfixes) ||
+                        !Present(binding.transpiler, info.Transpilers) || !Present(binding.finalizer, info.Finalizers)) return false;
+                }
+                return true;
+            }
+
+            private bool Present(HarmonyMethod expected, IEnumerable<Patch> patches)
+            {
+                if (expected == null) return true;
+                foreach (var patch in patches)
+                    if (patch.owner == harmony.Id && patch.PatchMethod == expected.method) return true;
+                return false;
             }
 
             internal void RollBack()
             {
                 // Groups have disjoint targets. Leave other owners intact.
-                foreach (var original in targets)
-                    harmony.Unpatch(original, HarmonyPatchType.All, harmony.Id);
+                foreach (var binding in bindings)
+                    harmony.Unpatch(binding.target, HarmonyPatchType.All, harmony.Id);
             }
         }
     }

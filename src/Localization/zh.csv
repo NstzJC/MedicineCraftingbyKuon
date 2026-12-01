@@ -33,6 +33,7 @@ chemist_visit_discount,退休化学家来访价 · 正常报价的 {0}%
 notify_guide_delivered,《专利药制作及认证指南》已送达，请查看后柜或随身库存。
 mod_disabled_restart,专利药制作与认证已停用，请重启游戏。
 locked_marking_unavailable,无法记录成品来源，专利药成型暂不可用。
+locked_definition_conflict,药品或液体定义冲突，暂不可成型。
 locked_licensed_pill,请先制作无证噬菌霉素片，再用药品认证机办理认证。操作见《专利药制作及认证指南》。
 locked_need_save,载入存档并启用专利药制作与认证后可用。
 

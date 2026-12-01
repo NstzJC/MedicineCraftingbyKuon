@@ -8,8 +8,11 @@ namespace MedicineCraftingbyKuon
         {
             var recipe = RecipeSpec.Find(id);
             return recipe == null || Entry.Enabled && ChemistUpgrades.IsRecipeUnlocked(id) &&
-                (recipe.Item.Company == null || !StorePatches.MarkingFailed);
+                (recipe.Item.Company == null || !StorePatches.MarkingFailed) && ChemistryRegistry.HasProductionDefinition(recipe);
         }
+
+        internal static bool CanProduce(string id, GameItem container) =>
+            RecipeSpec.Find(id) == null || CanSelect(id) && ChemistryRegistry.CanReadContents(container);
 
         internal static void RefreshChoices(ChemFinisherUIManager manager)
         {
@@ -28,7 +31,9 @@ namespace MedicineCraftingbyKuon
                 if (!unlocked && row.dryTMP != null)
                     row.dryTMP.text = !Entry.Enabled ? L.T("mod_disabled_restart", "专利药制作与认证已停用，请重启游戏。")
                         : ChemistUpgrades.LockedReason(row.identifier) ??
-                            L.T("locked_marking_unavailable", "无法记录成品来源，专利药成型暂不可用。");
+                            (StorePatches.MarkingFailed && RecipeSpec.Find(row.identifier).Item.Company != null
+                                ? L.T("locked_marking_unavailable", "无法记录成品来源，专利药成型暂不可用。")
+                                : L.T("locked_definition_conflict", "药品或液体定义冲突，暂不可成型。"));
             }
         }
     }
@@ -59,10 +64,15 @@ namespace MedicineCraftingbyKuon
 
     internal static class FinisherOutputMarking
     {
+        // Rev13 的成型按钮在转移成分后、首次投递前调用 IntroduceImpurity。若改挂投递处，
+        // 要复验其他 MOD 包装投递的情况。成品只标记一次，也可能尝试投递两次（AuditScopedFinisher）。
         private static void Postfix(GameItem chem)
         {
             if (!Entry.Enabled || RecipeSpec.Find(chem?.identifier) is not RecipeSpec recipe) return;
-            ChemicalProductHelper.InitChemicalProduct(chem, recipe.Ingredient);
+            // A foreign hook may replace registration after the button has already spent
+            // its inputs. The provenance of this output does not depend on the current registry.
+            if (ChemistryRegistry.HasProductionDefinition(recipe) && ChemistryRegistry.CanUseDose(chem))
+                ChemicalProductHelper.InitChemicalProduct(chem, recipe.Ingredient);
             BrandCertification.MarkOutput(chem);
         }
     }
@@ -71,7 +81,9 @@ namespace MedicineCraftingbyKuon
     {
         private static bool Prefix(ChemFinisherRecipe __instance, GameItem container, ref bool __result)
         {
-            if (!Entry.Enabled || ProductionGuards.CanSelect(__instance.identifier)) return true;
+            var spec = RecipeSpec.Find(__instance.identifier);
+            if (!Entry.Enabled || spec == null || ChemistryRegistry.MatchesRecipe(__instance, spec) &&
+                ProductionGuards.CanProduce(__instance.identifier, container)) return true;
             __result = false;
             return false;
         }

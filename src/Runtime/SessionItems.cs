@@ -56,6 +56,7 @@ namespace MedicineCraftingbyKuon
                 unreadable.Add(item);
                 return;
             }
+            if (!ChemistryRegistry.CanUseDose(item)) return;
             RefreshAppearance(item);
             if (item.identifier == MedicineCatalog.Black) SynaprestPurity.Bind(item);
             if (item.identifier == MedicineCatalog.Immunivax)
@@ -94,7 +95,8 @@ namespace MedicineCraftingbyKuon
             if (store == null || !ChemistryRegistry.CanProjectGrades) return;
             foreach (var item in StoreItems(store))
             {
-                if (unreadable.Contains(item) || !MedicineCatalog.TryGetItem(item.identifier, out var medicine)) continue;
+                if (unreadable.Contains(item) || !MedicineCatalog.TryGetItem(item.identifier, out var medicine) ||
+                    !ChemistryRegistry.CanUseDose(item)) continue;
                 try
                 {
                     var grade = savedPurity?[item.uniqueId].FirstOrDefault();

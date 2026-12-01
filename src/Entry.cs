@@ -64,6 +64,7 @@ namespace MedicineCraftingbyKuon
         public void OnDisable()
         {
             Enabled = false;
+            DoseActivationBindings.Reset();
             if (localizedManifest != null)
             {
                 localizedManifest.Name = defaultName;

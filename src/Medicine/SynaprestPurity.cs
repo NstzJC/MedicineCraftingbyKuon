@@ -1,43 +1,9 @@
 using System;
-using System.Runtime.CompilerServices;
-using DoseCheck = System.Func<GameItem, GameInventory, SlotMarker, bool>;
-using DoseAction = System.Action<GameItem, GameInventory, SlotMarker>;
 
 namespace MedicineCraftingbyKuon
 {
     internal static class SynaprestPurity
     {
-        private sealed class DoseControls
-        {
-            private DoseCheck can, may;
-            private DoseAction activate;
-
-            // Each replacement closes over the delegate it found. If another mod chains our
-            // older delegate, that chain still reaches its original end after a later rebind.
-            private static T Install<T>(T current, ref T installed, Func<T, T> wrap) where T : Delegate
-            {
-                if (installed == null || current != installed)
-                    installed = wrap(current);
-                return installed;
-            }
-
-            internal void Attach(GameItem item)
-            {
-                item.canActivateSlotItemFunc = Install(item.canActivateSlotItemFunc, ref can, GuardCheck);
-                item.mayActivateSlotItemFunc = Install(item.mayActivateSlotItemFunc, ref may, GuardCheck);
-                item.onActivateSlotItemFunc = Install(item.onActivateSlotItemFunc, ref activate, GuardAction);
-            }
-
-            private static DoseCheck GuardCheck(DoseCheck previous) =>
-                (item, inventory, slot) => IsBlackInjector(item) ? CanUse(item) : previous?.Invoke(item, inventory, slot) == true;
-
-            private static DoseAction GuardAction(DoseAction previous) => (item, inventory, slot) =>
-            {
-                if (IsBlackInjector(item)) UseDose(item);
-                else previous?.Invoke(item, inventory, slot);
-            };
-        }
-
         private static void UseDose(GameItem item)
         {
             var reason = DisabledReason(item);
@@ -54,8 +20,6 @@ namespace MedicineCraftingbyKuon
 
         private static double MinimumPurity => Settings.Current.Drugs[Drug.Synaprest].MinimumPurity;
 
-        private static readonly ConditionalWeakTable<GameItem, DoseControls> bindings = new ConditionalWeakTable<GameItem, DoseControls>();
-
         private static void Postfix(GameItem gameItem)
         {
             if (Entry.Enabled && gameItem != null)
@@ -69,7 +33,8 @@ namespace MedicineCraftingbyKuon
             return item?.identifier == MedicineCatalog.Black;
         }
 
-        internal static void Bind(GameItem item) => bindings.GetOrCreateValue(item).Attach(item);
+        internal static void Bind(GameItem item) =>
+            DoseActivationBindings.Bind(item, IsBlackInjector, CanUse, UseDose, nameof(ConsumableHelper.InitSynaprest));
 
         private static bool HasPlayer()
         {
@@ -120,7 +85,7 @@ namespace MedicineCraftingbyKuon
 
         internal static void Tooltip(RichTextBuilder builder, GameItem item)
         {
-            if (builder == null || !IsBlackInjector(item) || (!Entry.Enabled && !bindings.TryGetValue(item, out var _)))
+            if (builder == null || !IsBlackInjector(item) || (!Entry.Enabled && !DoseActivationBindings.IsBound(item)))
             {
                 return;
             }

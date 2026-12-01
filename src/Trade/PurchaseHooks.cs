@@ -7,6 +7,11 @@ namespace MedicineCraftingbyKuon
         private static bool Prefix(StoreClient __instance, GameItem gameItem, ref bool __result)
         {
             if (!TradeAdapter.IsOfferedMedicine(gameItem)) return true;
+            if (StorePatches.TradeBlocked(gameItem))
+            {
+                __result = true;
+                return false;
+            }
             var verdict = TradeAdapter.Verdict(MedicineItemAdapter.ReadCredentials(gameItem), TradeAdapter.Buyer(__instance),
                 ContrabandHelper.IsContraband(gameItem));
             // Vanilla dereferences the purity feature while checking the grade. A dose awaiting
@@ -23,7 +28,14 @@ namespace MedicineCraftingbyKuon
         private static bool Prefix(StoreClient __instance, GameItem gameItem, bool ignoreContents,
             Func<GameItem, bool> ___willAcceptItemPreference, ref bool __result)
         {
+            if (StorePatches.TradeBlocked(gameItem))
+            {
+                __result = false;
+                return false;
+            }
             if (___willAcceptItemPreference == null || !TradeAdapter.IsOfferedMedicine(gameItem)) return true;
+            // 原版命中列名订单会直接接受，兜底分支才询问偏好。外部偏好还可在回调中修改订单。
+            // 若在 Postfix 里根据修改后的订单补问，同一件药可能触发两次回调。
             __result = TradeAdapter.WithinOrder(__instance, gameItem, ___willAcceptItemPreference) && !__instance.IsClientRefusingItem(gameItem, ignoreContents) &&
                 ___willAcceptItemPreference(gameItem);
             return false;

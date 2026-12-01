@@ -23,8 +23,7 @@ namespace MedicineCraftingbyKuon
 
         internal static void InitializeComposition(GameItem item, RecipeSpec r)
         {
-            if (item == null || r == null) return;
-            ChemistryRegistry.PrepareDoseIngredient(r);
+            if (item == null || !ChemistryRegistry.PrepareDoseIngredient(r) || !ChemistryRegistry.CanReadContents(item)) return;
             // The decoder needs the targeting callbacks now and will replace the factory's tags next.
             if (SaveManager.IsDecoding)
                 ChemicalHelper.InitChemItem(item, isBlendable: true, isSoluble: true);
@@ -33,6 +32,7 @@ namespace MedicineCraftingbyKuon
 
         internal static void RestoreComposition(GameItem item, RecipeSpec r)
         {
+            if (!ChemistryRegistry.PrepareDoseIngredient(r) || !ChemistryRegistry.CanReadContents(item)) return;
             if (!item.IsTag("CHEM_ITEM_TAG")) item.EnableTag("CHEM_ITEM_TAG");
             if (ChemicalHelper.GetTotalVolume(item) <= 0)
             {

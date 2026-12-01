@@ -13,18 +13,67 @@ namespace MedicineCraftingbyKuon
 
         private static Liquid nativeSynaprest;
         private static string previousSynaprestName, appliedSynaprestName;
+        private static readonly Dictionary<string, string> conflicts = new Dictionary<string, string>();
+        private static readonly Dictionary<string, (string current, string part, string diagnostic)> liquidKeys =
+            new Dictionary<string, (string, string, string)>();
+        private static readonly Dictionary<Liquid, string> appliedLiquidNames = new Dictionary<Liquid, string>();
+        private static readonly Dictionary<ChemFinisherRecipe, string> appliedRecipeNames = new Dictionary<ChemFinisherRecipe, string>();
         private static string syncedLocale;
-        private static readonly List<Liquid> ownedLiquids = new List<Liquid>();
+        private static readonly Dictionary<Liquid, string> ownedLiquids = new Dictionary<Liquid, string>();
         private static List<ChemFinisherRecipe> syncedRecipes;
 
         internal static bool CanProjectGrades => syncedRecipes != null && !StorePatches.WaitingForLocale;
 
         // A starting dose may precede the asynchronous asset notification. Only its
         // numeric component is needed here. No recipe or translated label is requested.
-        internal static void PrepareDoseIngredient(RecipeSpec recipe)
+        internal static bool PrepareDoseIngredient(RecipeSpec recipe) =>
+            recipe != null && ResolveLiquid(recipe.Ingredient, true) != null;
+
+        internal static bool CanUseDose(GameItem item)
         {
-            if (Liquid.LiquidDict.ContainsKey(recipe.Ingredient)) return;
-            EnsureLiquid(recipe.Ingredient);
+            var spec = RecipeSpec.Find(item?.identifier);
+            return spec == null || PrepareDoseIngredient(spec) && CanReadContents(item);
+        }
+
+        // Native volume enumerates registered keys in modifiedState; save and fill
+        // write state. Never use a zero in the effective view to erase stored material.
+        internal static bool CanReadContents(GameItem item)
+        {
+            if (item?.state?.dict == null || item.modifiedState?.dict == null) return false;
+            if (!CheckPartKeys(item.state, out bool saved)) return false;
+            if (ReferenceEquals(item.state.dict, item.modifiedState.dict)) return true;
+            return CheckPartKeys(item.modifiedState, out bool effective) && (!saved || effective);
+        }
+
+        private static bool CheckPartKeys(TagSystem tags, out bool hasMaterial)
+        {
+            hasMaterial = false;
+            foreach (var pair in tags.dict)
+            {
+                if (!pair.Key.StartsWith("CURRENT_PART_", System.StringComparison.Ordinal) || pair.Value.GetInt() <= 0) continue;
+                hasMaterial = true;
+                Liquid match = null;
+                foreach (var liquid in Liquid.Liquids)
+                {
+                    if (liquid?.currentPart != pair.Key) continue;
+                    if (match != null)
+                        return Conflict("part/" + pair.Key, "multiple liquid rows would count the same stored microlitres");
+                    match = liquid;
+                }
+                if (match?.identifier == null || !Liquid.LiquidDict.TryGetValue(match.identifier, out var indexed) ||
+                    !ReferenceEquals(match, indexed))
+                    return Conflict("part/" + pair.Key, "stored microlitres have no unique matching dictionary and list entry");
+                if (conflicts.Count != 0) conflicts.Remove("part/" + pair.Key);
+            }
+            return true;
+        }
+
+        internal static bool CanRunReaction(ReactionSpec reaction)
+        {
+            if (ResolveLiquid(MedicineCatalog.For(reaction.Drug).Ingredient, false) == null) return false;
+            foreach (var reagent in reaction.Reagents)
+                if (ResolveLiquid(reagent.Id, false) == null) return false;
+            return true;
         }
 
         internal static void PrepareDoseIngredients()
@@ -39,32 +88,72 @@ namespace MedicineCraftingbyKuon
             var registry = ChemFinisherRecipe.chemFinisherRecipes;
             string locale = L.LocaleCode;
             bool refreshNames = syncedLocale != locale || syncedRecipes != registry;
-            ownedRecipes.RemoveAll(row => !registry.Contains(row));
             foreach (var spec in RecipeSpec.All)
             {
-                var liquid = EnsureLiquid(spec.Ingredient);
+                var liquid = ResolveLiquid(spec.Ingredient, true);
+                if (liquid == null) continue;
                 if (spec.Ingredient == Liquids.Synaprest)
                 {
                     if (!ReferenceEquals(nativeSynaprest, liquid))
                     {
                         nativeSynaprest = liquid;
                         previousSynaprestName = liquid.displayName;
+                        appliedSynaprestName = null;
                     }
-                    liquid.displayName = appliedSynaprestName = spec.IngredientName;
+                    if (liquid.displayName == appliedSynaprestName || appliedSynaprestName == null &&
+                        liquid.displayName == LocHelper.GetLocalizedMechanic("liquid_synaprest"))
+                        liquid.displayName = appliedSynaprestName = spec.IngredientName;
                 }
-                else liquid.displayName = spec.IngredientName;
+                else if (ownedLiquids.ContainsKey(liquid) && (appliedLiquidNames.TryGetValue(liquid, out var previous)
+                    ? liquid.displayName == previous : liquid.displayName == spec.Ingredient))
+                    appliedLiquidNames[liquid] = liquid.displayName = spec.IngredientName;
 
                 if (StorePatches.MarkingFailed && spec.Item.Company != null) continue;
-                if (registry.Any(row => row.identifier == spec.Id)) continue;
-                var recipe = new ChemFinisherRecipe { identifier = spec.Id, requiredVolume = spec.Volume,
-                    isRequireDry = true, activeIngredientId = spec.Ingredient };
+                if (!CheckRecipe(spec, out var existing) || existing != null) continue;
+                var recipe = ownedRecipes.Find(row => row.identifier == spec.Id && row.activeIngredientId == spec.Ingredient &&
+                    row.requiredVolume == spec.Volume && row.isRequireDry);
+                if (recipe == null)
+                {
+                    recipe = new ChemFinisherRecipe { identifier = spec.Id, requiredVolume = spec.Volume,
+                        isRequireDry = true, activeIngredientId = spec.Ingredient };
+                    ownedRecipes.Add(recipe);
+                }
                 registry.Add(recipe);
-                ownedRecipes.Add(recipe);
                 refreshNames = true;
             }
             if (refreshNames) RefreshFinisherNames();
             syncedRecipes = registry;
             syncedLocale = locale;
+        }
+
+        internal static bool HasProductionDefinition(RecipeSpec spec) =>
+            ResolveLiquid(spec.Ingredient, false) != null && CheckRecipe(spec, out var row) && row != null;
+
+        private static bool CheckRecipe(RecipeSpec spec, out ChemFinisherRecipe found)
+        {
+            found = null;
+            foreach (var row in ChemFinisherRecipe.chemFinisherRecipes)
+            {
+                if (row?.identifier != spec.Id) continue;
+                if (found != null || !MatchesRecipe(row, spec))
+                    return Conflict("recipe/" + spec.Id, "expected one dry " + spec.Ingredient + " x " + spec.Volume +
+                        " uL, found " + (found != null ? "duplicate " : "") + row.activeIngredientId + " x " +
+                        row.requiredVolume + " uL, dry=" + row.isRequireDry);
+                found = row;
+            }
+            conflicts.Remove("recipe/" + spec.Id);
+            return true;
+        }
+
+        internal static bool MatchesRecipe(ChemFinisherRecipe row, RecipeSpec spec) =>
+            row.activeIngredientId == spec.Ingredient && row.requiredVolume == spec.Volume && row.isRequireDry;
+
+        private static bool Conflict(string key, string reason)
+        {
+            if (!conflicts.TryGetValue(key, out var previous) || previous != reason)
+                Entry.Warn("Chemistry definition conflict [" + key + "] " + reason);
+            conflicts[key] = reason;
+            return false;
         }
 
         internal static void RemoveUnmarkedPatentRecipes()
@@ -130,7 +219,10 @@ namespace MedicineCraftingbyKuon
             foreach (var recipe in ownedRecipes)
             {
                 var spec = RecipeSpec.Find(recipe.identifier);
-                if (spec != null) SetName(recipe, spec.DisplayName);
+                if (spec == null || !ChemFinisherRecipe.chemFinisherRecipes.Contains(recipe)) continue;
+                if (appliedRecipeNames.TryGetValue(recipe, out var previous)
+                    ? recipe.displayName != previous : !string.IsNullOrEmpty(recipe.displayName)) continue;
+                SetName(recipe, appliedRecipeNames[recipe] = spec.DisplayName);
             }
 
             void SetName(ChemFinisherRecipe recipe, string name)
@@ -147,28 +239,62 @@ namespace MedicineCraftingbyKuon
         {
             foreach (var recipe in ownedRecipes) ChemFinisherRecipe.chemFinisherRecipes.Remove(recipe);
             ownedRecipes.Clear();
+            appliedRecipeNames.Clear();
             nativeNames.Clear();
             inspectedTranslations.Clear();
+            appliedLiquidNames.Clear();
+            conflicts.Clear();
             if (nativeSynaprest != null && nativeSynaprest.displayName == appliedSynaprestName)
                 nativeSynaprest.displayName = previousSynaprestName;
             nativeSynaprest = null;
             previousSynaprestName = appliedSynaprestName = null;
-            foreach (var liquid in ownedLiquids)
+            foreach (var created in ownedLiquids)
             {
+                var liquid = created.Key;
                 Liquid.Liquids.Remove(liquid);
-                if (Liquid.LiquidDict.TryGetValue(liquid.identifier, out var current) && ReferenceEquals(current, liquid))
-                    Liquid.LiquidDict.Remove(liquid.identifier);
+                if (Liquid.LiquidDict.TryGetValue(created.Value, out var current) && ReferenceEquals(current, liquid))
+                    Liquid.LiquidDict.Remove(created.Value);
             }
             ownedLiquids.Clear();
             syncedRecipes = null;
             syncedLocale = null;
         }
 
-        private static Liquid EnsureLiquid(string id)
+        private static Liquid ResolveLiquid(string id, bool prepare)
         {
-            // The save stores microlitres by currentPart. Keep the same key in both native registries.
-            Liquid liquid = Liquid.Liquids.FirstOrDefault(part => part.identifier == id);
-            if (liquid == null) Liquid.LiquidDict.TryGetValue(id, out liquid);
+            if (!liquidKeys.TryGetValue(id, out var keys))
+                liquidKeys[id] = keys = (Liquids.CurrentPart(id), "PART_" + id.ToUpperInvariant(), "liquid/" + id);
+            string current = keys.current, part = keys.part;
+            Liquid listed = null;
+            foreach (var entry in Liquid.Liquids)
+            {
+                if (entry == null) continue;
+                if (entry.identifier == id && listed == null) { listed = entry; continue; }
+                if (entry.identifier != id && entry.currentPart != current && entry.part != part) continue;
+                Conflict(keys.diagnostic, "duplicate ID or part key " + entry.identifier + " / " + entry.part + " / " + entry.currentPart);
+                return null;
+            }
+            bool hasIndex = Liquid.LiquidDict.TryGetValue(id, out var indexed);
+            var liquid = listed ?? indexed;
+            bool owned = liquid != null && ownedLiquids.ContainsKey(liquid);
+            if (hasIndex && (indexed == null || listed != null && !ReferenceEquals(listed, indexed)) ||
+                liquid != null && (liquid.identifier != id || liquid.part != part || liquid.currentPart != current ||
+                    (listed == null || !hasIndex) && !(prepare && owned)))
+            {
+                Conflict(keys.diagnostic, "expected " + part + " / " + current + ", list=" + Describe(listed) +
+                    ", dictionary=" + Describe(indexed) + ", same reference=" + ReferenceEquals(listed, indexed));
+                return null;
+            }
+            if (liquid == null)
+            {
+                if (!prepare || id == Liquids.Synaprest)
+                {
+                    Conflict(keys.diagnostic, "missing from native liquid registries");
+                    return null;
+                }
+                liquid = ownedLiquids.Keys.FirstOrDefault(previous => previous.identifier == id &&
+                    previous.part == part && previous.currentPart == current);
+            }
             if (liquid == null)
             {
                 liquid = new Liquid
@@ -188,11 +314,15 @@ namespace MedicineCraftingbyKuon
                         Liquids.Immunivax => "9b7bc1", _ => "a1ac8b"
                     }
                 };
-                ownedLiquids.Add(liquid);
+                ownedLiquids.Add(liquid, id);
             }
-            Liquid.LiquidDict[id] = liquid;
-            if (!Liquid.Liquids.Contains(liquid)) Liquid.Liquids.Add(liquid);
+            if (!hasIndex) Liquid.LiquidDict.Add(id, liquid);
+            if (listed == null) Liquid.Liquids.Add(liquid);
+            if (conflicts.Count != 0) conflicts.Remove(keys.diagnostic);
             return liquid;
         }
+
+        private static string Describe(Liquid liquid) => liquid == null ? "<missing>" :
+            liquid.identifier + " / " + liquid.part + " / " + liquid.currentPart;
     }
 }
