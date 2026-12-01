@@ -36,7 +36,9 @@ namespace MedicineCraftingbyKuon
         {
             var store = EmporiumEntry.Instance;
             if (store == null) return;
-            foreach (var item in StoreItems(store))
+            var items = StoreItems(store).ToArray();
+            MigrateLegacySlot(store, items);
+            foreach (var item in items)
             {
                 try { ReprojectItem(item); }
                 catch (Exception error) { Entry.Warn("恢复物品 " + item.identifier + " #" + item.uniqueId + "：" + error.Message); }
@@ -44,6 +46,7 @@ namespace MedicineCraftingbyKuon
         }
 
         // An absent migration module compiles to no call. Domain code sees only canonical IDs.
+        static partial void MigrateLegacySlot(EmporiumEntry store, GameItem[] items);
         static partial void MigrateLegacyItem(GameItem item, ref bool readable);
 
         internal static void ReprojectItem(GameItem item)
