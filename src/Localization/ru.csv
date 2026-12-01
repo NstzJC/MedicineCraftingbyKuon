@@ -20,9 +20,6 @@ drug_immunivax_short,Иммунивакс
 drug_synaprest_short,Синапрест
 immunivax_self_batch,Самодельная партия
 
-# Припасы и записки из старых сохранений
-
-
 # Связи и рецепты
 channel_chemist,Химик
 channel_chemist_tier,Химик {0}

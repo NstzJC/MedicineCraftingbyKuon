@@ -24,10 +24,10 @@ namespace MedicineCraftingbyKuon
             return config == null ? default : new VanillaMotionSettings(config);
         }
 
-        internal string ModeFor(GameItem machine)
+        internal PlaybackMode ModeFor(GameItem machine)
         {
-            if (!Active) return MachineMotion.Always;
-            if (machine.IsTag("BROKEN_MACHINE_TAG")) return MachineMotion.Still;
+            if (!Active) return PlaybackMode.Always;
+            if (machine.IsTag("BROKEN_MACHINE_TAG")) return PlaybackMode.Static;
 
             bool centrifuge = machine.identifier == MedicineCatalog.Centrifuge;
             if (checkPower)
@@ -36,7 +36,7 @@ namespace MedicineCraftingbyKuon
                 var battery = MachineHelper.GetBatterySlot(machine)?.childItem;
                 int required = centrifuge ? Centrifuge.Ratings(0, 0, efficiency).Cost : CertificateMachine.BatchPowerCost(efficiency);
                 if (!PowerHelper.CanDrawPowerSource(battery, required))
-                    return MachineMotion.Still;
+                    return PlaybackMode.Static;
             }
 
             var input = MachineHelper.GetBodyStorage(machine, 2);
@@ -44,8 +44,8 @@ namespace MedicineCraftingbyKuon
                                       : (input as GameGridInventory)?.childItems.Count > 0;
             bool modulesOnly = !hasWork && centrifuge && MachineHelper.GetModuleInv(machine)?.childItems.Count > 0;
             if (useCycles)
-                return ignoreModules && modulesOnly ? MachineMotion.Still : MachineMotion.OnUse;
-            return hasWork || (modulesOnly && !ignoreModules) ? MachineMotion.Always : MachineMotion.Still;
+                return ignoreModules && modulesOnly ? PlaybackMode.Static : PlaybackMode.OnUse;
+            return hasWork || (modulesOnly && !ignoreModules) ? PlaybackMode.Always : PlaybackMode.Static;
         }
     }
 }

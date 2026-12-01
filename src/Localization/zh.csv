@@ -20,9 +20,6 @@ drug_immunivax_short,免疫宁
 drug_synaprest_short,塞纳普斯
 immunivax_self_batch,自制批次
 
-# 历史补给瓶与旧笔记（旧存档兼容）
-
-
 # 人脉与进度
 channel_chemist,化学家
 channel_chemist_tier,化学家 {0}

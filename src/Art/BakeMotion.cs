@@ -314,8 +314,8 @@ internal static class BakeMotion
     {
         string art=args[0],items=args[1];
         using(var housing=Housing(Path.Combine(art,"housing.png")))
-            Sheet(Path.Combine(items,"pe_centrifuge_cycle_v2.png"),56,f=>Rotor(housing,f),Path.Combine(items,"pe_centrifuge.png"));
-        using(var cert=new Bitmap(Path.Combine(art,"pe_labeler_2026_11_08.png")))
-            Sheet(Path.Combine(items,"pe_labeler_2026_11_08_cycle_v2.png"),48,f=>Certificate(cert,f),Path.Combine(items,"pe_labeler_2026_11_08.png"));
+            Sheet(Path.Combine(items,"pe_centrifuge_cycle.png"),56,f=>Rotor(housing,f),Path.Combine(items,"pe_centrifuge.png"));
+        using(var cert=new Bitmap(Path.Combine(art,"pe_pharma_certifier.png")))
+            Sheet(Path.Combine(items,"pe_pharma_certifier_cycle.png"),48,f=>Certificate(cert,f),Path.Combine(items,"pe_pharma_certifier.png"));
     }
 }

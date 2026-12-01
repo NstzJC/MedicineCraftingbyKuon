@@ -7,7 +7,7 @@ using Newtonsoft.Json.Linq;
 namespace MedicineCraftingbyKuon
 {
     // The embedded and editable documents are compiled/copied from the same source file.
-    internal static class Settings
+    internal static partial class Settings
     {
         private static readonly JObject defaults = ReadDefaults();
         internal static BalanceTuning Current = Parse(defaults);
@@ -31,12 +31,31 @@ namespace MedicineCraftingbyKuon
         internal static BalanceTuning Read(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return Parse(defaults);
-            var input = Revision18Balance.Normalize(JObject.Parse(text));
+            var input = JObject.Parse(text, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+            RejectObsoleteFormat(input);
+            var overrides = KnownOverrides(input, defaults);
             var merged = (JObject)defaults.DeepClone();
-            merged.Merge(input, new Newtonsoft.Json.Linq.JsonMergeSettings {
+            merged.Merge(overrides, new Newtonsoft.Json.Linq.JsonMergeSettings {
                 MergeArrayHandling = MergeArrayHandling.Replace, MergeNullValueHandling = MergeNullValueHandling.Merge
             });
             return Parse(merged);
+        }
+
+        static partial void RejectObsoleteFormat(JObject input);
+
+        private static JObject KnownOverrides(JObject input, JObject schema)
+        {
+            var result = new JObject();
+            foreach (var property in input.Properties())
+            {
+                var expected = schema.Property(property.Name, StringComparison.Ordinal);
+                if (expected == null)
+                    Entry.Warn("未知 Balance.json 配置项，已忽略：" + property.Path);
+                else
+                    result.Add(property.Name, expected.Value is JObject section && property.Value is JObject supplied
+                        ? KnownOverrides(supplied, section) : property.Value.DeepClone());
+            }
+            return result;
         }
 
         private static int Number(JToken value, int min = 0, int max = int.MaxValue)
@@ -80,8 +99,10 @@ namespace MedicineCraftingbyKuon
             foreach (var item in MedicineCatalog.Recipes)
             {
                 var d = root["Drugs"][item.Drug.ToString()];
-                drugs.Add(item.Drug, new DrugTuning(Number(d["DoseUL"], 100, 50000), Number(d["Value"] ?? 0, item.Drug == Drug.Immunivax ? 1 : 0),
-                    Number(d["CertificationQuality"] ?? 0), Real(d["MinimumPurity"] ?? 0, 0, 100)));
+                drugs.Add(item.Drug, new DrugTuning(Number(d["DoseUL"], 100, 50000),
+                    item.Drug == Drug.Immunivax ? Number(d["Value"], 1) : 0,
+                    item.Company != null ? Number(d["CertificationQuality"]) : 0,
+                    item.Drug == Drug.Immunivax || item.Drug == Drug.Synaprest ? Real(d["MinimumPurity"], 0, 100) : 0));
                 if (item.Drug == Drug.Synaprest) { reactions.Add(item.Drug, default); continue; }
                 var r = root["Reactions"][item.Drug.ToString()];
                 double min = Real(r["MinTemperature"], 26, 200);

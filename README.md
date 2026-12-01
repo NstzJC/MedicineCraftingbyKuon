@@ -2,7 +2,7 @@
 
 [English](#english)
 
-**Patent Medicine Crafting & Certification** 是 Kuon 为《深空当铺》（Probably Stolen）制作的玩法扩展。Mod ID 为 `MedicineCraftingbyKuon`，当前版本为 `2026.11.30.1`，支持简体中文、英语和俄语。
+**Patent Medicine Crafting & Certification** 是 Kuon 为《深空当铺》（Probably Stolen）制作的玩法扩展。Mod ID 为 `MedicineCraftingbyKuon`，当前版本为 `2026.12.01.1`，支持简体中文、英语和俄语。
 
 五种药从开局即可反应和成型。退休化学家按等级为指南添页，并提供两家母版及来访货品。玩家可以用离心机分离混合液，在制剂成型机完成生产，再选择直接出售或送入药品认证机。认证会改变成品的交易身份，买家的检测能力仍会影响成交。自制免疫宁与市售大紫针使用同一原版物品 ID，来源、真实纯度和认证凭证随实物保存。柜台识破会影响本笔交易，MOD 专属售后索赔已停用。
 
@@ -12,7 +12,7 @@
 
 Steam 玩家可以订阅现版工坊条目，在游戏的模组菜单启用并重启。自行编译的玩家可将生成的 `MedicineCraftingbyKuon` 文件夹复制到游戏的 `Mods` 目录。同一存档使用一种安装方式，避免重复加载同一 Mod ID。[Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241)
 
-升级前备份存档。用本版逐个载入 2026 年 11 月 27 日公开首版及以后使用过本 MOD 的槽位，在游戏中正常保存一次。旧自制紫针转为原版大紫针，机器原先选中的配方也会转换。赠书和供货回执沿用原记录。
+升级前备份存档。用本版逐个载入 2026 年 11 月 27 日公开首版及以后使用过本 MOD 的槽位，在游戏中正常保存一次。旧自制紫针转为原版大紫针。认证机、卡迈克尔母版和供货回执使用新编号，机器里的物品与扩容随实物保留。手上有旧配方笔记且没有新版指南时，多份笔记合换一本；旧试剂瓶保留瓶内实物。已停用的专属索赔在能够确认来源时清理，不发生退款。已生成的化学家清单按原计划结束。
 
 停用前，取出离心机和认证机内的瓶子、电池、药品及通用模组，放回原版背包或柜台，再正常保存并保留一份启用本 MOD 的完整存档副本。停用后重启游戏，使用单独的槽位继续游玩。要恢复模组物品与进度，请重新启用并载入该备份。
 
@@ -26,7 +26,7 @@ Steam 玩家可以订阅现版工坊条目，在游戏的模组菜单启用并�
 
 ## English
 
-**Patent Medicine Crafting & Certification** is a gameplay mod for *Probably Stolen* by Kuon. The mod ID is `MedicineCraftingbyKuon`. Version `2026.11.30.1` supports Simplified Chinese, English, and Russian.
+**Patent Medicine Crafting & Certification** is a gameplay mod for *Probably Stolen* by Kuon. The mod ID is `MedicineCraftingbyKuon`. Version `2026.12.01.1` supports Simplified Chinese, English, and Russian.
 
 You can make all five medicines from day one. Use the Centrifuge to separate your mixture, then use the Chem Finisher to turn it into doses. You can sell them straight away or run them through the Medicine Certifier first. Higher Retired Chemist tiers add pages to your guide and unlock supplies he brings on visits, including Master Plates for two brands.
 
@@ -38,7 +38,7 @@ To expand the Medicine Certifier, drag metal ingots onto it one at a time. Every
 
 Subscribe on Steam Workshop, enable the mod in the game's mod menu, and restart. If you build it yourself, copy the generated `MedicineCraftingbyKuon` folder into the game's `Mods` directory. Use one installation method per save to avoid loading the same mod ID twice. [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241)
 
-Back up your saves before upgrading. For each slot you played with the first public release (November 27, 2026) or any later version, load the slot with this version and save normally once. This converts old crafted purple injectors to the base game's large purple injector and updates any old recipe selected on a machine. Existing records of guide deliveries and supplier stock carry over.
+Back up your saves before upgrading. For each slot you played with the first public release (November 27, 2026) or any later version, load the slot with this version and save normally once. Old crafted Immunivax converts to the base game's large purple injector. Certifiers, Carmicheal plates and supplier receipts adopt new identifiers. Machines retain their contents and expansion progress. Players holding old recipe notes receive one guide if they do not already own one. Old reagent bottles keep their contents. Recognizable retired claims are cleared without settling a refund. A visit already in progress keeps its existing stock plan.
 
 Before disabling the mod, empty both the Centrifuge and the Medicine Certifier. Move bottles, batteries, medicines, and standard modules back to the base game's backpack or shelves. Save normally and keep a full backup made while the mod is enabled. After disabling it, restart and continue in a separate slot. To recover mod items and progress later, re-enable the mod and load the backup.
 

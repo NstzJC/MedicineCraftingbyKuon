@@ -20,9 +20,6 @@ drug_immunivax_short,Immunivax
 drug_synaprest_short,Synaprest
 immunivax_self_batch,Self-Crafted
 
-# Legacy Supplies & Notes (Old Save Compatibility)
-
-
 # Network Upgrades & Progression
 channel_chemist,Chemist
 channel_chemist_tier,Chemist {0}

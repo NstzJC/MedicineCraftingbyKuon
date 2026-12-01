@@ -4,23 +4,23 @@
     "publishedfileid" "0"
     "contentfolder"   "@PACKAGE@/content"
     "previewfile"     "@PACKAGE@/preview.gif"
-    "changenote"      "2026.11.30.1
+    "changenote"      "@VERSION@
 
 简体中文
-• 五种药从开局即可反应和成型。化学家等级决定指南页、母版和供货。软膏和塞纳普斯每组原料各产 2 份。
-• 自制免疫宁现在直接使用原版大紫针。制作来源、纯度和认证随实物保存，买家检查你交出的这支药。旧自制紫针和机器已选配方在读档后转换，请用本版逐个载入并正常保存想保留的旧档。
-• 降低认证、提取和离心门槛。性能 +50% 时芯片过夜积满一次登记。博士周一必供芯片，其余日子有 10% 机会。四级化学家来访时另带五支八五折原厂黑针。
-• MOD 专属的成交后索赔停用，历史回执留档。改进拆堆、认证回滚、多模组买家、切换语言与旧档恢复。
+• 更新了旧存档中药品认证机和母版的标识。升级前备份，每个槽位载入后正常保存一次。
+• 旧配方笔记合换一本指南；停产试剂瓶保留瓶中实物。可核实的旧专属索赔会清理，不执行退款。五种配方从开局可做，换语言保留验货状态。
+• 开发接口改为 Entry.TryGetCraftingBlockReason，旧查询名称和旧紫针查询别名已移除。
+• 机器动画仍有四种模式，在设置面板应用时会保存为稳定标识。旧版 Balance.json 已停止支持，原文件会保留供对照。
 
 English
-• All five medicines can be made from day one. Chemist tiers add guide pages, plates and supplies. Each set of ingredients yields two parts of salve or Synaprest.
-• Crafted Immunivax uses the original large purple injector. Buyers inspect the actual dose and its purity, origin and certification. Load and save each older slot with this version to convert its injectors and selected machine recipes.
-• Certification, extraction and separation need fewer upgrades. At +50% Performance a chip earns one registration per night. Dr. Jackson has a chip every Monday and a 10% chance on other days. The Tier IV Chemist brings five original Synaprest injectors at 15% off.
-• Mod-specific post-sale claims are retired. Old receipts stay in the save. Improved stack splitting, unpaid batch rollback, buyer compatibility and language changes.
+• Updated the saved IDs of the Medicine Certifier and the Carmicheal Master Plate. Back up your saves, then load and save each slot once.
+• Old recipe notes exchange for one guide. Discontinued reagent bottles keep their contents. Identifiable retired claims are cleared without refunds. Inspection history survives language changes.
+• The public recipe API is now Entry.TryGetCraftingBlockReason. The previous methods and legacy injector query alias have been removed.
+• Machine animations retain four modes. Applying the settings stores a stable ID. Older Balance.json configurations are kept for reference and use the current defaults.
 
 Русский
-• Все пять лекарств можно изготовить с первого дня. Уровни химика открывают страницы справочника, матрицы и поставки. Одна порция сырья даёт две части мази или Синапреста.
-• Самодельный Иммунивакс использует обычный большой фиолетовый инъектор. Покупатели проверяют чистоту, происхождение и сертификацию конкретной дозы. Откройте и сохраните каждый старый слот с этой версией, чтобы обновить инъекторы и выбранные рецепты.
-• Снижены пороги сертификации, экстракции и центрифугирования. При +50% производительности чип накапливает одну регистрацию за ночь. У доктора есть чип каждый понедельник, в остальные дни шанс 10%. Химик IV уровня привозит пять заводских инъекторов Синапреста со скидкой 15%.
-• Претензии за сертификацию после продажи отключены. Старые записи сохраняются. Улучшены разделение стопок, откат при нехватке энергии, совместимость с покупателями и смена языка."
+• Обновлены идентификаторы сертификационной машины и матрицы Carmicheal. Создайте резервную копию, затем загрузите и сохраните каждый слот.
+• Старые записи обмениваются на один справочник. Содержимое старых флаконов сохраняется. Подтверждённые старые претензии удаляются без возврата денег.
+• Для проверки рецепта используется Entry.TryGetCraftingBlockReason. Старые методы и прежнее обозначение инъектора для запросов удалены.
+• Четыре режима анимации сохраняются под постоянными идентификаторами при применении настроек. Для старого Balance.json используются новые значения по умолчанию. Исходный файл сохраняется."
 }

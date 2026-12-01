@@ -15,32 +15,29 @@ namespace MedicineCraftingbyKuon
         }
     }
 
+    internal enum PlaybackMode { Always, OnUse, Static, FollowVanilla }
+
     internal static partial class MachineMotion
     {
         internal const int Columns = 8;
-        internal const int RotorFrames = 56, LabelFrames = 48;
+        internal const int RotorFrames = 56, CertifierFrames = 48;
         private const double PlaybackSpeed = 0.75 * 0.75;
-        internal const double RotorFrameMs = 35 / PlaybackSpeed, LabelFrameMs = 40 / PlaybackSpeed;
-        internal const string Always = "常态播放", OnUse = "成功操作时播放", Still = "静态贴图", Follow = "跟随原版机器运行动画";
+        internal const double RotorFrameMs = 35 / PlaybackSpeed, CertifierFrameMs = 40 / PlaybackSpeed;
         // The game stores the choice string and applies a dropdown by its index.
         private static readonly string[] ModeChoices = BuildChoices();
         private static string[] BuildChoices()
         {
-            var choices = new List<string> { "常态播放 / Always", "操作时播放 / On Use", "静态贴图 / Static", "跟随原版动画 / Follow Vanilla" };
+            var choices = new List<string> { "always", "on_use", "static", "follow_vanilla" };
             AppendLegacyChoices(choices);
             return choices.ToArray();
         }
         static partial void AppendLegacyChoices(List<string> choices);
         static partial void ReadLegacyMode(string raw, ref int index);
         private static ConfigEntry<string> setting;
-        private static string lastSetting;
+        private static PlaybackMode requestedMode;
+        private static PlaybackMode? lastSetting;
         private static double nextRuleCheck, nextFrameUpdate;
         private static VanillaMotionSettings followed;
-
-        private static string NormalizeMode(string raw)
-        {
-            return ModeIndex(raw) switch { 1 => OnUse, 2 => Still, 3 => Follow, _ => Always };
-        }
 
         private static int ModeIndex(string raw)
         {
@@ -58,7 +55,9 @@ namespace MedicineCraftingbyKuon
         }
         private sealed class View
         {
-            internal string Key, Mode, Requested;
+            internal string Key;
+            internal PlaybackMode Mode;
+            internal PlaybackMode? Requested;
             internal Clip Clip;
             internal double Start, RetryAfter;
             internal int Cycles;
@@ -80,14 +79,20 @@ namespace MedicineCraftingbyKuon
 
         internal static void WatchConfig()
         {
-            if (setting != null) setting.OnChanged += ModeChanged;
+            if (setting == null) return;
+            requestedMode = (PlaybackMode)ModeIndex(setting.Value);
+            setting.OnChanged += ModeChanged;
         }
 
-        private static void ModeChanged(string _) => ConfigApplied(Entry.Id);
+        private static void ModeChanged(string raw)
+        {
+            requestedMode = (PlaybackMode)ModeIndex(raw);
+            ConfigApplied(Entry.Id);
+        }
 
         internal static void MachineChanged(GameItem item)
         {
-            if (!NeedsUpdate && lastSetting == Follow && item is GameItemElement machine &&
+            if (!NeedsUpdate && lastSetting == PlaybackMode.FollowVanilla && item is GameItemElement machine &&
                 views.TryGetValue(machine, out var view) && view.Mode != followed.ModeFor(machine))
             {
                 nextRuleCheck = 0;
@@ -114,8 +119,8 @@ namespace MedicineCraftingbyKuon
             var dropdown = window.Get(setting.Key);
             if (dropdown == null) return;
             var labels = new[] {
-                L.T("motion_mode_always", Always), L.T("motion_mode_on_use", OnUse),
-                L.T("motion_mode_static", Still), L.T("motion_mode_follow", Follow)
+                L.T("motion_mode_always", "常态播放"), L.T("motion_mode_on_use", "操作时播放"),
+                L.T("motion_mode_static", "静态贴图"), L.T("motion_mode_follow", "跟随原版动画")
             };
             dropdown.SetOptions(labels).SetIndex(ModeIndex(setting.Value), false);
         }
@@ -135,10 +140,10 @@ namespace MedicineCraftingbyKuon
             NeedsUpdate = true;
         }
 
-        private static void SetMode(GameItemElement item, View view, string requested, string mode, double now)
+        private static void SetMode(GameItemElement item, View view, PlaybackMode requested, PlaybackMode mode, double now)
         {
             if (view.Requested == requested && view.Mode == mode) return;
-            if (requested != Follow) view.LastOperation = double.NegativeInfinity;
+            if (requested != PlaybackMode.FollowVanilla) view.LastOperation = double.NegativeInfinity;
             view.Requested = requested;
             if (view.Last != null) item.ApplyAnimationFrame(view.Clip.Idle);
             view.Last = null;
@@ -153,15 +158,15 @@ namespace MedicineCraftingbyKuon
             Track(item);
             if (!views.TryGetValue(machine, out var view)) return;
             double now = Time.unscaledTimeAsDouble;
-            string mode = NormalizeMode(setting?.Value);
-            if (mode == Follow)
+            var mode = requestedMode;
+            if (mode == PlaybackMode.FollowVanilla)
             {
                 NeedsUpdate = true;
                 view.LastOperation = now;
                 nextRuleCheck = 0;
                 return;
             }
-            if (mode != OnUse) return;
+            if (mode != PlaybackMode.OnUse) return;
             SetMode(machine, view, mode, mode, now);
             if (view.Cycles == 0) view.Start = now;
             view.Cycles++;
@@ -178,10 +183,10 @@ namespace MedicineCraftingbyKuon
         {
             if (clips.TryGetValue(key, out var existing)) return existing;
             var idle = ItemPresentation.Art(key);
-            var sheet = ItemPresentation.Art(key + "_cycle_v2");
+            var sheet = ItemPresentation.Art(key + "_cycle");
             if (idle == null || sheet == null) return null;
             bool rotor = key == Centrifuge.ArtKey;
-            int count = rotor ? RotorFrames : LabelFrames;
+            int count = rotor ? RotorFrames : CertifierFrames;
             int width = rotor ? 64 : 48;
             const int height = 48;
             if (idle.rect.width != width || idle.rect.height != height ||
@@ -194,7 +199,7 @@ namespace MedicineCraftingbyKuon
                 for (int i = 0; i < count; i++)
                     frames[i] = Sprite.Create(sheet.texture, FrameRect(i, width, height, sheet.rect), pivot,
                                               idle.pixelsPerUnit, 0, SpriteMeshType.FullRect);
-                return clips[key] = new Clip { Idle = idle, Frames = frames, FrameMs = rotor ? RotorFrameMs : LabelFrameMs };
+                return clips[key] = new Clip { Idle = idle, Frames = frames, FrameMs = rotor ? RotorFrameMs : CertifierFrameMs };
             }
             catch
             {
@@ -206,8 +211,8 @@ namespace MedicineCraftingbyKuon
         internal static void Tick()
         {
             double now = Time.unscaledTimeAsDouble;
-            string requested = NormalizeMode(setting?.Value);
-            bool following = requested == Follow;
+            var requested = requestedMode;
+            bool following = requested == PlaybackMode.FollowVanilla;
             bool settingChanged = requested != lastSetting;
             bool refresh = settingChanged || now >= nextRuleCheck;
             if (refresh)
@@ -232,9 +237,9 @@ namespace MedicineCraftingbyKuon
                     var view = pair.Value;
                     if (refresh || view.Requested != requested)
                         SetMode(item, view, requested, following ? followed.ModeFor(item) : requested, now);
-                    string mode = view.Mode;
-                    bool singleOperation = following && mode == OnUse;
-                    if (mode == Still || (mode == OnUse && (singleOperation
+                    var mode = view.Mode;
+                    bool singleOperation = following && mode == PlaybackMode.OnUse;
+                    if (mode == PlaybackMode.Static || (mode == PlaybackMode.OnUse && (singleOperation
                         ? double.IsNegativeInfinity(view.LastOperation) : view.Cycles == 0))) continue;
                     if (view.Clip == null)
                     {
@@ -246,7 +251,7 @@ namespace MedicineCraftingbyKuon
                     }
                     double elapsed = Math.Max(0, now - (singleOperation ? view.LastOperation : view.Start));
                     var clip = view.Clip;
-                    if (mode == OnUse && elapsed >= (singleOperation ? 1 : view.Cycles) * clip.Seconds)
+                    if (mode == PlaybackMode.OnUse && elapsed >= (singleOperation ? 1 : view.Cycles) * clip.Seconds)
                     {
                         item.ApplyAnimationFrame(clip.Idle);
                         view.Cycles = 0;
