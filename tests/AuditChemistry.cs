@@ -136,7 +136,7 @@ public static partial class WaterQualityChecks
         Check(!Ready && earlyGradeLookups == 0, "Early-install control begins without a grade lookup");
         var mod = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == ModId);
         var hooks = new Harmony("audit.medicine.early-water");
-        var postfix = new HarmonyMethod(AccessTools.Method(mod.GetType(ModId + ".PhagimycinLiquidChanged"), "Postfix"));
+        var postfix = new HarmonyMethod(AccessTools.Method(mod.GetType(ModId + ".ReactionBatchContentsChanged"), "Postfix"));
         try
         {
             foreach (string name in new[] { "OnLiquidContainerPourOutOf", "OnLiquidChanged" })
@@ -405,7 +405,7 @@ public static partial class WaterQualityChecks
             try
             {
                 var mod = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == ModId);
-                candidate.Patch(target, postfix: new HarmonyMethod(AccessTools.Method(mod.GetType(ModId + ".PhagimycinLiquidChanged"), "Postfix")));
+                candidate.Patch(target, postfix: new HarmonyMethod(AccessTools.Method(mod.GetType(ModId + ".ReactionBatchContentsChanged"), "Postfix")));
                 CheckReceiving(true);
                 ForeignChangesAndRepeats();
             }

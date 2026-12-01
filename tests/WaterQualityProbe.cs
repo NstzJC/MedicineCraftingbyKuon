@@ -173,6 +173,9 @@ public static partial class WaterQualityChecks
 #if AUDIT_CHEMISTRYCOLD
         if (Environment.GetEnvironmentVariable("MEDICINE_AUDIT_CHEMISTRY_MODE") == "Vanilla") return AuditColdComparison(harmony);
 #endif
+#if AUDIT_CONFIG
+        if (!string.IsNullOrEmpty(language)) return AuditConfig(mod, manifest);
+#endif
 #if AUDIT_CHEMISTRYEARLY
         if (!Ready) { AuditChemistryEarly(); return 0; }
 #endif
@@ -199,9 +202,10 @@ public static partial class WaterQualityChecks
         var register = (Action<ModItemDirectory>)AccessTools.Field(typeof(ModHook), "OnModItemDirectoryInit").GetValue(null);
         register(directory);
         register(directory);
+        bool hasSaveReader = mod.GetType(ModId + ".November2026Save") != null;
         Check(factories.ContainsKey("PE_centrifuge") && !factories.ContainsKey("large_purple_injector") &&
-            !factories.ContainsKey("PE_raw_pe_immunivax") && !factories.ContainsKey("PE_book_2"),
-            "Directory registers the machines and leaves the canonical injector factory with vanilla");
+            factories.ContainsKey("PE_raw_pe_immunivax") == hasSaveReader && factories.ContainsKey("PE_book_2") == hasSaveReader,
+            "Historical factories exist only in the transition package; vanilla owns the canonical injector");
         if (language == "en") { Ready = true; SelectLanguage(language); }
         Check(language == "ru" ? recipeLookups == 0 && liquidLookups == 0 : HasOxymo(),
             "Directory stays cold before assets; own assets synchronize both registries");
@@ -544,13 +548,18 @@ public static partial class WaterQualityChecks
             Check(Dose() == 4000, "Malformed JSON falls back");
             Reload("{\"RecipeRevision\":17,\"Recipes\":[{\"Id\":\"PE_immunivax\",\"Volume\":8000}]}");
             Check(Dose() == 4000, "Pre-18 configuration uses current defaults");
-            Reload(File.ReadAllText("Balance.Revision18.json"));
-            var legacy = AccessTools.Field(settings, "Current").GetValue(null);
-            var legacyRecipe = catalog.Invoke(null, new object[] { "large_purple_injector" });
-            var speed = AccessTools.Property(legacyRecipe.GetType(), "Reaction").GetValue(legacyRecipe, null);
-            Check(Dose() == 4200 && (int)AccessTools.Field(speed.GetType(), "PercentPerTick").GetValue(speed) == 8 &&
-                ((IReadOnlyList<int>)AccessTools.Field(legacy.GetType(), "UpgradeCosts").GetValue(legacy))[1] == 1750,
-                "Revision 18 preserves custom dose, reaction speed and upgrade cost");
+            var legacy = File.ReadAllText("Balance.Revision18.json");
+            Reload(legacy);
+            Check(Dose() == 4000 && File.ReadAllText(file) == legacy,
+                "Revision 18 uses current defaults and leaves the user's file intact");
+            var extra = "{\"Drugs\":{\"Immunivax\":{\"DoseUL\":4200,\"DsoeUL\":1480},\"Salve\":{\"MinimumPurity\":\"unused\"}}}";
+            Reload(extra);
+            Check(Dose() == 4200 && File.ReadAllText(file) == extra, "Unknown and inactive paths leave valid sparse settings effective and the file intact");
+            Reload("{\"Drugs\":{\"Immunivax\":{\"doseUL\":8800},\"Salve\":{\"Value\":-8}},\"Prices\":{\"centrifugePrice\":999}}");
+            var tuning = AccessTools.Field(settings, "Current").GetValue(null);
+            var prices = AccessTools.Field(tuning.GetType(), "Prices").GetValue(tuning);
+            Check(Dose() == 4000 && (int)AccessTools.Field(prices.GetType(), "CentrifugePrice").GetValue(prices) == 400,
+                "Wrong-case dose and price names cannot override canonical values");
             Reload("{\"Certifier\":{\"EfficiencyStep\":0},\"Drugs\":{\"Immunivax\":{\"DoseUL\":7000}}}");
             Check(Dose() == 4000, "Invalid division step rejects entire configuration");
             Reload("{\"Drugs\":{\"Immunivax\":{\"DoseUL\":7000}},\"Certifier\":{\"IrradiationUL\":29,\"ExtractionUL\":31},\"Trade\":{\"AnalyzerPricePercent\":83},\"Reactions\":{\"Oxymo\":{\"FastTemperature\":57,\"FastPercent\":17},\"Phagimycin\":{\"CatalystPermille\":135}}}");
@@ -615,15 +624,15 @@ public static partial class WaterQualityChecks
             bool Awake() => (bool)AccessTools.Property(motion, "NeedsUpdate").GetValue(null, null);
             Check(Awake(), "Creating a live machine registers its animation view");
             void Select(string mode) { changeMode.Invoke(setting, new object[] { mode }); frame(); }
-            Select("静态贴图");
+            Select("static");
             Check(!Awake(), "A tracked static machine puts the visual driver to sleep");
-            Select("常态播放");
+            Select("always");
             Check(Awake(), "Changing the stored mode wakes a continuously animated machine");
-            Select("成功操作时播放");
+            Select("on_use");
             Check(!Awake(), "On-use mode sleeps between operations");
             AccessTools.Method(motion, "Play").Invoke(null, new object[] { machine });
             Check(Awake(), "An operation wakes animation without validating inventory slots");
-            Select("跟随原版机器运行动画");
+            Select("follow_vanilla");
             Check(Awake(), "Follow mode without the companion mod keeps its continuous playback fallback");
         }
         finally
@@ -749,11 +758,24 @@ public static partial class WaterQualityChecks
     private static Action pendingDelivery;
     private static GameGridInventory freeGiftInventory;
     private static int guidesPlaced;
+    private static bool paperReady = true, placeholderGuide;
+    private static bool GuideBookIds(string __0, ref List<string> __result)
+    {
+        if (__0 != ModId) return true;
+        __result = paperReady ? new List<string> { "certification_guide" } : new List<string>();
+        return false;
+    }
     private static bool MakeGuide(string __0, ref GameItem __result)
     {
         if (__0 != ModId + "_certification_guide") return true;
         __result = NewItem(__0);
         AccessTools.Field(typeof(GameItemElement), "<handler>k__BackingField").SetValue(__result, StandIn<TreeNodeRender>());
+        if (!placeholderGuide)
+        {
+            __result.EnableTag("GUIDE_PAPER_TAG");
+            ModHelper.SetSource(__result, ModId, ModId);
+            __result.onActivateSlotItemFunc = (item, inventory, marker) => {};
+        }
         return false;
     }
     private static bool GiftSlot(GameGridInventory __instance, GameItem __0, ref SlotMarker __result)
@@ -770,7 +792,16 @@ public static partial class WaterQualityChecks
         __result = 1;
         return false;
     }
-    private static void ReadProgress(string __1) { if (__1 == "chemist_progress_2026_11_06") progressReads++; }
+    private static void ReadProgress(string __1) { if (__1 == "supplier_receipts_v1") progressReads++; }
+    private static string SupplierReceiptFor(int day = -1, bool delivered = false)
+    {
+        string placed = day >= 0 ? "true" : "false";
+        string doctor = "{\"Day\":" + day + ",\"Offer\":" + placed + ",\"Placed\":" + placed + "}";
+        return "{\"CertificationGuideDelivered\":" + (delivered ? "true" : "false") +
+            ",\"CentrifugeSale\":" + doctor + ",\"CertifierSale\":" + doctor +
+            ",\"ChipOfferedDay\":-1,\"StockDay\":-1,\"StockVisit\":-1,\"StockTier\":0," +
+            "\"StockItemIds\":[],\"StockOfferedIds\":[],\"StockDone\":false}";
+    }
     private static bool CaptureDelay(float __1, Action __2, ref UnityEngine.Coroutine __result)
     {
         if (__1 != 0.5f) throw new Exception("Unexpected stock retry interval");
@@ -812,6 +843,7 @@ public static partial class WaterQualityChecks
             void Before(MethodBase target, string handler) => hooks.Patch(target, prefix: new HarmonyMethod(typeof(WaterQualityChecks), handler));
             Before(AccessTools.Method(typeof(ModHelper), "GetModData"), "ReadProgress");
             Before(AccessTools.Method(typeof(ModHelper), "Delay"), "CaptureDelay");
+            Before(AccessTools.Method(typeof(ModHelper), "GetPaperBookIds"), "GuideBookIds");
             Before(typeof(DirectoryMaster).GetMethods().Single(m => m.Name == "Create" && m.GetGenericArguments().Length == 1)
                 .MakeGenericMethod(typeof(GameItem)), "MakeGuide");
             Before(AccessTools.Method(typeof(GameGridInventory), "TryFindOneValidInventorySlot", new[] { typeof(GameItem), typeof(bool) }), "GiftSlot");
@@ -838,11 +870,11 @@ public static partial class WaterQualityChecks
             Check(progressReads == readsBefore && scheduled == 0, "240 idle store frames make zero receipt reads and schedule no retries");
 
             var opened = (Action)AccessTools.Field(typeof(ModHook), "OnShutterOpenedLate").GetValue(null);
-            string key = ModId + ":chemist_progress_2026_11_06";
+            string key = ModId + ":supplier_receipts_v1";
             player.modData[key] = "{broken";
             opened();
-            Check(player.modData[key] == "{broken" && scheduled == 0, "Unreadable receipt survives the real shutter event without a delivery");
-            player.modData[key] = "{\"CentrifugeSale\":{\"Day\":1,\"Placed\":true},\"CertifierSale\":{\"Day\":1,\"Placed\":true}}";
+            Check(player.modData.ContainsValue("{broken") && scheduled == 0, "Unreadable receipt is retained without a duplicate delivery");
+            player.modData[key] = SupplierReceiptFor(1);
             player.playerLocation = PlayerStore.PlayerLocation.INVENTOR;
             var late = (Action<List<GameItem>>)AccessTools.Field(typeof(ModHook), "OnPlaceInventorInventoryItemLate").GetValue(null);
             var arrive = (Action<string>)AccessTools.Field(typeof(ModHook), "OnAfterhourArriveLate").GetValue(null);
@@ -878,6 +910,18 @@ public static partial class WaterQualityChecks
             AccessTools.Field(typeof(EmporiumEntry), "<backInvinvElement>k__BackingField").SetValue(shop, back);
             AccessTools.Field(typeof(EmporiumEntry), "<invElement>k__BackingField").SetValue(shop, grid);
             int beforeGift = scheduled;
+            freeGiftInventory = back;
+            paperReady = false;
+            opened();
+            Check(guidesPlaced == 0 && !player.modData[key].Contains("\"CertificationGuideDelivered\":true"),
+                "The first guide waits for its paper resource even when a shelf is free");
+            paperReady = true;
+            placeholderGuide = true;
+            opened();
+            Check(guidesPlaced == 0 && !player.modData[key].Contains("\"CertificationGuideDelivered\":true"),
+                "An identically named shell cannot consume a guide gift receipt");
+            placeholderGuide = false;
+            freeGiftInventory = null;
             opened();
             Check(scheduled == beforeGift + 1 && guidesPlaced == 0, "Full back counter and inventory keep the free guide pending");
             freeGiftInventory = back;
@@ -889,7 +933,7 @@ public static partial class WaterQualityChecks
             foreach (int slot in new[] { 1, 1, 2 })
             {
                 player.saveSlotId = slot;
-                player.modData[key] = "{}";
+                player.modData[key] = SupplierReceiptFor();
                 grid.SetShape(1, 1);
                 late(new List<GameItem>());
                 var previousCallback = pendingDelivery;
@@ -905,7 +949,7 @@ public static partial class WaterQualityChecks
             foreach (int weekday in new[] { 5, 6 })
             {
                 day.dayCounter = weekday;
-                player.modData[key] = "{\"CentrifugeSale\":{\"Day\":" + weekday + ",\"Placed\":true},\"CertifierSale\":{\"Day\":" + weekday + ",\"Placed\":true}}";
+                player.modData[key] = SupplierReceiptFor(weekday);
                 int beforeChip = chipsPlaced;
                 early(new List<GameItem>());
                 int expected = beforeChip + (weekday == 5 ? 1 : 0);
@@ -920,7 +964,7 @@ public static partial class WaterQualityChecks
             Before(AccessTools.Method(mod.GetType(ModId + ".SupplyCounterAdapter"), "TryOfferItem"), "PlaceChemistOffer");
             player.playerLocation = PlayerStore.PlayerLocation.IN_STORE;
             player.storeState = PlayerStore.StoreState.OPEN;
-            player.modData[key] = "{\"CertificationGuideDelivered\":true}";
+            player.modData[key] = SupplierReceiptFor(delivered: true);
             foreach (string upgradeId in new[] { "PE_RETIRED_CHEMIST_III", "PE_RETIRED_CHEMIST_IV" })
             {
                 var upgrade = StandIn<NetworkUpgrade>();
@@ -934,7 +978,7 @@ public static partial class WaterQualityChecks
             chemist.mainDialogue.endAction = () => chemistShelf.Add("vanilla");
             AccessTools.Method(mod.GetType(ModId + ".Progress"), "ConfigureClient").Invoke(null, new object[] { chemist });
             chemist.mainDialogue.endAction();
-            Check(chemistShelf.Take(3).SequenceEqual(new[] { "PE_pharma_certificate_2026_11_07", "PE_pastel_certificate_master", "vanilla" }) &&
+            Check(chemistShelf.Take(3).SequenceEqual(new[] { "PE_carmicheal_certificate_master", "PE_pastel_certificate_master", "vanilla" }) &&
                 chemistShelf.Count(id => id == "black_injector") == 5, "Both plates precede vanilla equipment; the completed visit supplies exactly five syringes");
             int delivered = chemistShelf.Count;
             opened();
@@ -966,7 +1010,7 @@ public static partial class WaterQualityChecks
 
         var type = mod.GetType(ModId + ".CertificateMachine", true);
         var logic = FormatterServices.GetUninitializedObject(type);
-        var machine = NewItem("PE_pharma_certifier_2026_11_07");
+        var machine = NewItem("PE_pharma_certifier");
         machine.EnableTag("IS_OWNED_TAG", false);
         var grid = StandIn<GameGridInventory>();
         var tray = new List<GameItem>();
@@ -1098,7 +1142,7 @@ public static partial class WaterQualityChecks
         var defects = new Dictionary<string, string> {
             { "PE_PHARMA_PARTIAL_CERT", "confront_flawed" },
             { "PE_PHARMA_WRONG_ISOTOPE", "confront_wrong_iso" },
-            { "PE_forged_pharma_certificate_2026_11_07", "confront_poor" },
+            { "PE_PHARMA_PRINT_ONLY", "confront_poor" },
             { "PE_PHARMA_BRAND_MISMATCH", "confront_wrong" }
         };
         foreach (var defect in defects)

@@ -46,6 +46,7 @@ $package.FolderPath = (Resolve-Path $ModFolder).Path
 $package.Assembly = $mod
 $package.IsEnabled = $true
 [ModLoader].GetField('mods',$static).GetValue($null).Add($package)
+$entry.GetType().GetField('log',$static).SetValue($null,[ModLog]::new($package.Manifest))
 $entry.OnEnable()
 $mod.GetType("MedicineCraftingbyKuon.ChemistryRegistry").GetMethod("EnsureChemistrySynced",$static).Invoke($null,@())
 CallBrand 'Restore' @($pill)
@@ -200,12 +201,21 @@ try {
     $soldLabel = [ChemicalProductHelper]::GetChemicalFeature($soldDoses[2])
     $savedFeatures = [Collections.Generic.List[ItemFeature]]::new()
     $savedFeatures.Add($soldLabel)
+    $orphan=[ItemFeature]::new('PE_PHARMA_BRAND_AUTHENTICITY')
+    $orphan.identifier='PE_PHARMA_PRINT_ONLY'
+    $orphan.parentItemUniqueId=998877
+    $orphan.isDisabled=$true
+    $orphan.SetExposed($true)
+    $savedFeatures.Add($orphan)
     [PlayerStore]::Instance.savedItemFeatureList = $savedFeatures
     $normalLoad.Invoke()
     $savedFeatures.Clear()
     $soldDoses[2].RemoveAllFeature()
     $restoreStore.Invoke($null,@())
     $restoreStore.Invoke($null,@())
+    $unattached=[ModHelper]::GetModData('MedicineCraftingbyKuon','unattached_item_features_v1_998877_0') | ConvertFrom-Json
+    Check ($unattached.isFeatureExposed -and $unattached.isDisabled -and $unattached.parentItemUniqueId -eq 998877 -and
+        ![ModHelper]::HasModData('MedicineCraftingbyKuon','unattached_item_features_v1_998877_1')) 'An orphan inspection retains its private serialized flags once without attaching to a neighbor'
     $mod.GetType('MedicineCraftingbyKuon.SessionItems').GetMethod('FinishGrades',$static).Invoke($null,@())
     $mod.GetType('MedicineCraftingbyKuon.SessionItems').GetMethod('RefreshLanguage',$static).Invoke($null,@($shop))
     Check ([ChemicalProductHelper]::GetPurity($inertDose) -eq 0 -and $inertDose.GetTagReadonly('CURRENT_PART_STARCH').GetInt() -eq 1000 -and
@@ -412,7 +422,7 @@ function ScreenReading($item) {
     $count=$supplies.GetMethod('Count',$static).Invoke($null,@($item))
     $readout.GetMethod('Reading',$static).Invoke($null,@($count))
 }
-foreach ($case in @(@('PE_pharma_certifier_2026_11_07',2,'MID'),@('PE_pharma_certificate_2026_11_07',3,'HIGH'),@('PE_pastel_certificate_master',3,'HIGH'))) {
+foreach ($case in @(@('PE_pharma_certifier',2,'MID'),@('PE_carmicheal_certificate_master',3,'HIGH'),@('PE_pastel_certificate_master',3,'HIGH'))) {
     $eq=Item $case[0]
     $supplies.GetMethod('SetContraband',$static).Invoke($null,@($eq,$case[1]))
     $expectedLevel='CONTRABAND_LEVEL_'+$case[2]
@@ -423,16 +433,22 @@ foreach ($case in @(@('PE_pharma_certifier_2026_11_07',2,'MID'),@('PE_pharma_cer
 }
 # LoadGame may put both a translated snapshot and the wrong brand feature back on an item.
 foreach ($case in @(
-    @('PE_centrifuge','离心机','pe_centrifuge'), @('PE_pharma_certifier_2026_11_07','药品认证机','pe_labeler_2026_11_08'),
-    @('PE_pharma_certificate_2026_11_07','卡迈克尔制药认证母版','pe_master_carmicheal_c'),
-    @('PE_pastel_certificate_master','帕斯泰尔公司认证母版','pe_master_pastel_d'),
+    @('PE_centrifuge','离心机','pe_centrifuge'), @('PE_pharma_certifier','药品认证机','pe_pharma_certifier'),
+    @('PE_carmicheal_certificate_master','卡迈克尔制药认证母版','pe_carmicheal_master_plate'),
+    @('PE_pastel_certificate_master','帕斯泰尔公司认证母版','pe_pastel_master_plate'),
     @('PE_network_registration_chip','网络入侵芯片','pe_network_chip'))) {
     $savedItem=Item $case[0]
     $savedItem.name='stale saved name'
     $savedItem.shortDescription='stale saved description'
-    $savedItem.SetSprite('obsolete','old_sprite')
+    $savedItem.SetSprite('','')
     $lateMedicine.Invoke($null,@($savedItem))
-    Check ($savedItem.name -ceq $case[1] -and $savedItem.shortDescription -cne 'stale saved description' -and $savedItem.spritePath -ceq $case[2]) "Late projection replaces the saved text and sprite on $($case[0])"
+    Check ($savedItem.name -ceq $case[1] -and $savedItem.shortDescription -cne 'stale saved description' -and $savedItem.spritePath -ceq $case[2]) "Late projection restores localized text and missing art on $($case[0])"
+    $savedItem.SetSprite('foreign_atlas','commissioned_skin')
+    $savedItem.name='kept name'
+    $null=$savedItem.EnableTag('CUSTOM_NAME_TAG')
+    $lateMedicine.Invoke($null,@($savedItem))
+    Check ($savedItem.name -ceq 'kept name' -and $savedItem.spriteAtlasPath -ceq 'foreign_atlas' -and
+        $savedItem.spritePath -ceq 'commissioned_skin') 'Custom equipment names and unrelated saved sprite keys survive projection'
 }
 $otherPlate=Item 'other_mod_plate'
 $null=$otherPlate.EnableTag('PE_PHARMA_CERTIFICATE_TEMPLATE')
@@ -646,7 +662,7 @@ function Slot($item) {
     [GameSlotInventory].GetField('currentItem',$inst).SetValue($slot,$item)
     return $slot
 }
-$unit = Item 'PE_pharma_certifier_2026_11_07'
+$unit = Item 'PE_pharma_certifier'
 $cell = Item 'battery'
 $null = $cell.EnableTag('power_source_item')
 PutInteger $cell 'power_source_item_max_energy' 200
@@ -869,7 +885,7 @@ $extractPlan = ExtractPlan
 Check ($null -eq (PlanFields $extractPlan 'Reason') -and (PlanFields $extractPlan 'Power') -eq 12) 'Exactly 12 kJ suffices for five mixed-company originals without a plate'
 $receipt = $machine.GetMethod('ExtractionAmounts',$static).Invoke($null,@($extractPlan))
 Check ($receipt.Contains('卡迈克尔制药 60 µL') -and $receipt.Contains('帕斯泰尔公司 40 µL')) 'Extraction quotes both companies independently of the plate'
-foreach ($plateId in 'PE_pharma_certificate_2026_11_07','PE_pastel_certificate_master') {
+foreach ($plateId in 'PE_carmicheal_certificate_master','PE_pastel_certificate_master') {
     $machine.GetField('plate',$inst).SetValue($logic,(Slot (Item $plateId)))
     $mixedIssuers = ExtractPlan
     $gains = PlanFields $mixedIssuers 'ExtractedUL'
@@ -921,7 +937,7 @@ PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_POWER_BONUS_INT) 150
 Check ((PlanFields (CertPlan) 'Reason') -match '不足 50') 'Other issuer stock cannot cover a shortfall'
 $insufficient=CertPlan
 Check (!(Commit $insufficient) -and (Stock $unit 'pastel') -eq 40 -and (PlanFields (CertPlan) 'IrradiatedUnits') -eq 10) 'Insufficient issuer stock leaves the entire batch pending'
-$master = Item 'PE_pharma_certificate_2026_11_07'
+$master = Item 'PE_carmicheal_certificate_master'
 $machine.GetField('plate',$inst).SetValue($logic,(Slot $master))
 $certPlan = CertPlan
 Check ($null -eq (PlanFields $certPlan 'Reason')) 'Plain plate selects its corporate machine balance'
@@ -1049,7 +1065,7 @@ $tray.Clear()
 $original = Item 'pink_injector' 3
 CallBrand 'Restore' @($original)
 $tray.Add($original)
-$master = Item 'PE_pharma_certificate_2026_11_07'
+$master = Item 'PE_carmicheal_certificate_master'
 $machine.GetField('plate',$inst).SetValue($logic,(Slot $master))
 $machine.GetField('chip',$inst).SetValue($logic,(Slot $null))
 SetQuality 200
@@ -1589,7 +1605,7 @@ $mod.GetType('MedicineCraftingbyKuon.CustomerExposedMedicine').GetMethod('Postfi
 Check ((CallBrand 'Status' @($pink)).ToString() -eq 'Pending' -and [ContrabandHelper]::IsContraband($pink)) 'Revealing the print restores uncertified contraband status'
 
 # Price and willingness are separate native queries. The second quote must see the stripped dose.
-$quoteHook = $mod.GetType('MedicineCraftingbyKuon.UnlicensedQuote').GetMethod('Postfix',$static)
+$quoteHook = $mod.GetType('MedicineCraftingbyKuon.PendingMedicineQuote').GetMethod('Postfix',$static)
 Patch-SaleMethod ([ItemFeature].GetMethod('GetCurrentValueMod',$inst)) @{Postfixes=$quoteHook}
 $quoteBuyer = [StoreClient]::new()
 $quoteBuyer.clientIntent = 'BUY'
@@ -1631,7 +1647,7 @@ foreach ($fld in @(@('Active',$true),@('ignoreModules',$true),@('checkPower',$tr
     $vmsType.GetField($fld[0],$inst).SetValue($vms,$fld[1])
 }
 $modeFor=$vmsType.GetMethod('ModeFor',$inst)
-$simCert=Item 'PE_pharma_certifier_2026_11_07'
+$simCert=Item 'PE_pharma_certifier'
 $simCertBat=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([GameSlotInventory])
 $simCertMods=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([GameGridInventory])
 [GameGridInventory].GetField('items',$inst).SetValue($simCertMods,[Collections.Generic.List[GameItem]]::new())
@@ -1650,20 +1666,19 @@ $row=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([Machiner
 $simWin=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([PixelWindow])
 [PixelWindow].GetField('<childElement>k__BackingField',$inst).SetValue($simWin,$row)
 [GameItem].GetField('<contentWindow>k__BackingField',$inst).SetValue($simCert,$simWin)
-Check ($modeFor.Invoke($vms,@($simCert)) -ceq '静态贴图') 'Unpowered certifier stays still when checkPower is enabled'
+Check ($modeFor.Invoke($vms,@($simCert)).ToString() -ceq 'Static') 'Unpowered certifier stays still when checkPower is enabled'
 $simBatItem=Item 'battery'
 $null=$simBatItem.EnableTag('power_source_item')
 PutInteger $simBatItem 'power_source_item_max_energy' 200
 PutInteger $simBatItem 'power_source_item_energy' 20
 [GameSlotInventory].GetField('currentItem',$inst).SetValue($simCertBat,$simBatItem)
-Check ($modeFor.Invoke($vms,@($simCert)) -ceq '常态播放') 'Powered certifier with tray work animates in continuous mode'
+Check ($modeFor.Invoke($vms,@($simCert)).ToString() -ceq 'Always') 'Powered certifier with tray work animates in continuous mode'
 $null=$simCert.EnableTag('BROKEN_MACHINE_TAG')
-Check ($modeFor.Invoke($vms,@($simCert)) -ceq '静态贴图') 'Broken certifier stays still in continuous mode'
+Check ($modeFor.Invoke($vms,@($simCert)).ToString() -ceq 'Static') 'Broken certifier stays still in continuous mode'
 $vmsType.GetField('useCycles',$inst).SetValue($vms,$true)
-Check ($modeFor.Invoke($vms,@($simCert)) -ceq '静态贴图') 'Broken certifier stays still in cycle mode'
+Check ($modeFor.Invoke($vms,@($simCert)).ToString() -ceq 'Static') 'Broken certifier stays still in cycle mode'
 
-# Current builds project these doses at the identified directory exit; older releases used the concrete factory.
-$factoryType=$mod.GetType('MedicineCraftingbyKuon.NativeDrugFactories') ?? $mod.GetType('MedicineCraftingbyKuon.OriginalMedicineFactory',$true)
+$factoryType=$mod.GetType('MedicineCraftingbyKuon.OriginalMedicineFactory',$true)
 $nativeFactoryClass=$factoryType.GetMethod('Postfix',$static)
 $freshBlack=Item 'black_injector'
 $freshBlack.uniqueId=16001
@@ -1725,6 +1740,35 @@ CallBrand 'MarkOutput' @($pillStampOnly)
 CallBrand 'Stamp' @($pillStampOnly,'carmicheal',$false,$false)
 Check (!(CallStacking 'CanStack' @($pillA,$pillStampOnly))) 'Full and stamp-only pills cannot stack'
 
+$publicGrade='PE_PHARMA_BRAND_AUTHENTICITY'
+$copyOfPill=Item 'phagimycin_pill'
+$stampOnly=$pillStampOnly.FindItemFeatureByCategory($publicGrade)
+$stampOnly.SetExposed($true)
+$stampOnly.isDisabled=$true
+$stampOnly.SetFeatureDiscovered($true)
+$stampOnly.fakeCondition.customValue=943
+$observedCondition=$stampOnly.fakeCondition
+CallBrand 'Restore' @($pillStampOnly)
+CallBrand 'RefreshLabel' @($pillStampOnly)
+Check ($stampOnly.IsExposed() -and $stampOnly.isDisabled -and $stampOnly.IsFeatureDiscovered() -and
+    [object]::ReferenceEquals($observedCondition,$stampOnly.fakeCondition)) 'Restoring credentials and retranslating keep the original inspection and condition'
+CallStacking 'Split' @($pillStampOnly,$copyOfPill)
+$copyStamp=$copyOfPill.FindItemFeatureByCategory($publicGrade)
+Check ($copyStamp.IsExposed() -and $copyStamp.isDisabled -and $copyStamp.IsFeatureDiscovered() -and
+    $copyStamp.fakeCondition.customValue -eq 943 -and ![object]::ReferenceEquals($copyStamp.fakeCondition,$observedCondition) -and
+    (CallStacking 'CanStack' @($pillStampOnly,$copyOfPill))) 'Split doses inherit their inspection and keep separately mutable conditions'
+$copyStamp.SetExposed($false)
+Check (!(CallStacking 'CanStack' @($pillStampOnly,$copyOfPill))) 'An exposed and a concealed defect cannot merge'
+$copyStamp.SetExposed($true)
+$copyStamp.isDisabled=$false
+Check (!(CallStacking 'CanStack' @($pillStampOnly,$copyOfPill))) 'Separately disabled defects cannot merge'
+$ambiguousPink=Item 'pink_injector'
+CallItemAdapter 'Set' @($ambiguousPink,'ACTIVATE_INGREDIENT_TAG','dream_cap_extract')
+$null=$ambiguousPink.ModifyTag('CURRENT_PART_DREAM_CAP_EXTRACT',[Action[TagState]]{param($tag) $null=$tag.Enable().SetInt(470)})
+$lateMedicine.Invoke($null,@($ambiguousPink))
+Check ($ambiguousPink.GetTagReadonly('CURRENT_PART_DREAM_CAP_EXTRACT').GetInt() -eq 470 -and
+    $ambiguousPink.GetTagReadonly('ACTIVATE_INGREDIENT_TAG').GetString() -ceq 'dream_cap_extract' -and
+    !$ambiguousPink.state.dict.ContainsKey('PE_PHARMA_ORIGIN_V2')) 'An unowned pink-injector formulation survives reprojection without credentials or regrading'
 $pillOrig=Item 'phagimycin_pill'; $null=$pillOrig.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($pillOrig,'pe_antibiotic',1000)
 [ChemicalProductHelper]::InitChemicalProduct($pillOrig,'pe_antibiotic')
@@ -1821,9 +1865,15 @@ $foreignRecipe=[ChemFinisherRecipe]::new()
 $foreignRecipe.identifier='phagimycin_pill'
 $foreignRecipe.activeIngredientId='pe_antibiotic'
 $foreignRecipe.requiredVolume=1000
+foreach ($upgrade in $upgrades.Values) { $upgrade.state = 0 }
+foreach ($product in 'unlicensed_phagimycin_pill','pink_injector','salve','large_purple_injector','black_injector') {
+    $result = [object[]]@($product, $null)
+    Check ($entry.GetType().GetMethod('TryGetCraftingBlockReason').Invoke($null,$result) -and $null -eq $result[1]) "Available finisher definition for $product without a chemist tier"
+}
 [ChemFinisherRecipe]::chemFinisherRecipes.Add($foreignRecipe)
 try {
-    Check (![MachineChemFinisher]::CanOutput($finisherStub,$finisherSlot) -and !$entry.GetType().GetMethod('IsRecipeUnlocked').Invoke($null,@('phagimycin_pill'))) 'An externally supplied licensed pill row remains locked in the UI and real machine'
+    $result = [object[]]@('phagimycin_pill', $null)
+    Check (![MachineChemFinisher]::CanOutput($finisherStub,$finisherSlot) -and $entry.GetType().GetMethod('TryGetCraftingBlockReason').Invoke($null,$result) -and $result[1]) 'An externally supplied licensed pill row remains locked in the UI and real machine'
 } finally { $null=[ChemFinisherRecipe]::chemFinisherRecipes.Remove($foreignRecipe) }
 $null=$finisherStub.ModifyTag('SELECTED_CHEM_ID_TAG',[Action[TagState]]{param($t) $null=$t.Enable().SetString('salve')})
 [ChemicalHelper]::SetChemContentUL($reagentBottle,'pe_salve',5000)
@@ -1881,7 +1931,7 @@ function Read-PureWaterAfterPour {
     return @($feature.GetBaseCurrentDisplay(), $feature.realCondition.identifier, $portion.unitValue, $feature.IsExposed())
 }
 $vanillaWaterResult = Read-PureWaterAfterPour
-$liquidCallback = $mod.GetType('MedicineCraftingbyKuon.PhagimycinLiquidChanged').GetMethod('Postfix', $static)
+$liquidCallback = $mod.GetType('MedicineCraftingbyKuon.ReactionBatchContentsChanged').GetMethod('Postfix', $static)
 foreach ($name in 'OnLiquidContainerPourOutOf','OnLiquidChanged') {
     Patch-SaleMethod ([WaterFeatureHelper].GetMethod($name, $static)) @{Postfixes = $liquidCallback}
 }

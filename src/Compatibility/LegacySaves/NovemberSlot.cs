@@ -102,7 +102,7 @@ namespace MedicineCraftingbyKuon
             if (notes.Count == 0) { pendingNotes.Remove(store); return false; }
             if (receipt == null) return true;
             bool needGuide = notes.Any(n => !n.state.IsTag(Exchanged)) &&
-                !inventory.Any(i => i.identifier == MedicineCatalog.GuideItem && !sold.Contains(i) && GeneralHelper.IsItemEffectivelyOwned(i));
+                !inventory.Any(i => SupplyCounterAdapter.IsReadableGuide(i) && !sold.Contains(i) && GeneralHelper.IsItemEffectivelyOwned(i));
             if (needGuide && !Progress.TryDeliverGuide(store, Progress.Opened)) return true;
             receipt.CertificationGuideDelivered = true;
             receipt.GuideDeliveryUnverified = false;

@@ -1,6 +1,6 @@
 #requires -Version 7.0
 param([string]$ModFolder, [string]$GameRoot = $env:PROBABLY_STOLEN_DIR,
-    [ValidateSet('Lifecycle','Chemistry','ChemistryEarly','ChemistryCold','Items','Supply','Faults','Coverage','Scan')][string]$Audit)
+    [ValidateSet('Lifecycle','Chemistry','ChemistryEarly','ChemistryCold','Items','Supply','Faults','Coverage','Scan','Config')][string]$Audit)
 $ErrorActionPreference = 'Stop'
 if (!$GameRoot) { throw 'Pass -GameRoot or set PROBABLY_STOLEN_DIR.' }
 if (!$ModFolder) { $ModFolder = Join-Path $PSScriptRoot '../src/bin/MedicineCraftingbyKuon' }
@@ -16,6 +16,7 @@ $probe = $null
 Push-Location -LiteralPath $dir
 try {
     $refs = 'mscorlib','netstandard','System','System.Core','System.Xml','System.Xml.Linq','0Harmony','Assembly-CSharp','UnityEngine.CoreModule','UnityEngine.AudioModule','UnityEngine.UI','Unity.Localization'
+    if ($Audit -eq 'Config') { $refs += 'Newtonsoft.Json' }
     $refs = $refs | ForEach-Object { '/reference:' + (Join-Path $managed "$_.dll") }
     $probeSources = @((Join-Path $PSScriptRoot 'WaterQualityProbe.cs'), (Join-Path $PSScriptRoot 'MachineWindowProbe.cs'))
     $defines = @()
@@ -73,8 +74,11 @@ try {
         'UnityEngine.UIModule' = @{ 'Canvas' = 'get_scaleFactor' }
         'UnityEngine.AudioModule' = @{ 'AudioSource' = 'PlayHelper' }
     }
-    if ($Audit -eq 'Lifecycle') {
+    if ($Audit -in 'Lifecycle','Config') {
         $nativeServices['UnityEngine.CoreModule']['Application'] += 'get_persistentDataPath'
+    }
+    if ($Audit -eq 'Config') {
+        $nativeServices['UnityEngine.JSONSerializeModule'] = @{ 'JsonUtility' = 'ToJsonInternal','FromJsonInternal' }
     }
     $sceneAssemblies = @('Assembly-CSharp','Unity.Localization','Unity.ResourceManager') + $nativeServices.Keys
     if ($Audit -eq 'Scan') { $sceneAssemblies = @('UnityEngine.CoreModule') }
@@ -165,6 +169,13 @@ try {
                             $method.ImplAttributes = [Mono.Cecil.MethodImplAttributes]::IL
                             $method.Body = [Mono.Cecil.Cil.MethodBody]::new($method)
                             $il = $method.Body.GetILProcessor()
+                            if ($method.Name -in 'ToJsonInternal','FromJsonInternal') {
+                                # Only the engine-native JSON codec is unavailable in scene-free Mono.
+                                foreach ($arg in $method.Parameters) { $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg, $arg) }
+                                $il.Emit([Mono.Cecil.Cil.OpCodes]::Call, $module.ImportReference(($checks.Methods | Where-Object Name -eq $method.Name)))
+                                $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
+                                continue
+                            }
                             if ($method.Name -eq 'get_scaleFactor') {
                                 $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldc_R4, [single]1)
                                 $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
@@ -219,6 +230,11 @@ try {
                 Run-Locale 'zh'
             }
         } finally { $env:MEDICINE_AUDIT_CHEMISTRY_MODE = $previousMode }
+    } elseif ($Audit -eq 'Config') {
+        foreach ($language in 'zh','en','ru') {
+            Run-Locale $language
+            Run-Locale $language
+        }
     } elseif ($Audit -eq 'Scan') {
         Run-Locale 'zh'
     } else {

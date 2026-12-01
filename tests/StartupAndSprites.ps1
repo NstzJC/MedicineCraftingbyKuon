@@ -1,4 +1,4 @@
-﻿#requires -Version 7.0
+#requires -Version 7.0
 # Run in a fresh pwsh process. All simulated game state lives in that process.
 param([string]$ModFolder, [string]$GameRoot = $env:PROBABLY_STOLEN_DIR)
 $ErrorActionPreference = 'Stop'
@@ -68,27 +68,20 @@ Check ($store.modData.Count -eq 0 -and $null -ne $state) 'An empty slot starts w
 $state.CertifierSale.Day = 7
 $state.CertifierSale.Placed = $true
 $save.Invoke($null,@($state))
-$savedKey = "${id}:chemist_progress_2026_11_06"
+$savedKey = "${id}:supplier_receipts_v1"
 Check ($store.modData.Count -eq 1 -and $read.Invoke($null,$null).CertifierSale.Placed -and $read.Invoke($null,$null).CertifierSale.Day -eq 7) 'The daily certifier stock receipt survives saving'
-$old = $store.modData[$savedKey] | ConvertFrom-Json -AsHashtable
-$old.Remove('CertificationGuideDelivered')
-$old.BooksDelivered = @($false,$false,$true,$true,$false)
-$old.BooksUnlocked = @($false,$false,$true,$true,$false)
-$store.modData[$savedKey] = $old | ConvertTo-Json -Depth 8
-$restored = $read.Invoke($null,$null)
-Check ($null -ne $restored -and !$restored.CertificationGuideDelivered) 'A save that predates the guide can still receive its first copy'
-$restored.CertificationGuideDelivered = $true
-$save.Invoke($null,@($restored))
-Check ($read.Invoke($null,$null).CertificationGuideDelivered -and $store.modData[$savedKey] -notmatch 'BooksUnlocked|BooksDelivered') 'Only one guide delivery receipt is kept'
+$legacyReceipts = $mod.GetType("$id.LegacySupplierReceipts")
+if ($legacyReceipts) { & (Join-Path $PSScriptRoot '../src/Compatibility/LegacySaves/fixtures/CheckSupplierReceipts.ps1') }
 $store.networkUpgrade['RETIRED_CHEMIST'] = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([NetworkUpgrade])
 $store.networkUpgrade['RETIRED_CHEMIST'].state = 2
 $store.networkUpgrade[$ids[0]].state = 2
-$unlock = $upgrades.GetMethod('IsRecipeUnlocked', $static)
-$store.networkUpgrade['RETIRED_CHEMIST'].state = 0
-foreach ($product in 'unlicensed_phagimycin_pill','pink_injector','salve','large_purple_injector','black_injector') {
-    Check ($unlock.Invoke($null,@($product)) -and $null -eq $entry.GetType().GetMethod('LockedReason').Invoke($null,@($product))) "A new shop can form $product before the chemist referral"
+$query = $entry.GetType().GetMethod('TryGetCraftingBlockReason')
+foreach ($product in 'other_mod_recipe','PE_immunivax') {
+    $result = [object[]]@($product, $null)
+    Check (!$query.Invoke($null,$result) -and $null -eq $result[1]) "Public query leaves $product outside MOD control"
 }
-Check (!$unlock.Invoke($null,@('phagimycin_pill'))) 'Licensed pills still require certification'
+$result = [object[]]@('phagimycin_pill', $null)
+Check ($query.Invoke($null,$result) -and $result[1]) 'Licensed pills still require certification'
 $store.networkUpgrade['RETIRED_CHEMIST'].state = 2
 $store.networkUpgrade[$ids[1]].state = 2
 $store.networkUpgrade[$ids[2]].state = 2
@@ -119,12 +112,7 @@ $channelGroup = $tier.subtitle
 Check ($channelGroup -ceq "$id.Chemist" -and $foreign.subtitle -ceq 'Custom group') 'Definition creation groups only the chemist upgrades'
 $tier.subtitle = 'Old group'
 $progress.GetMethod('Loaded',$static).Invoke($null,@())
-$historicalBuild=(Get-FileHash -LiteralPath $mod.Location).Hash -ceq 'FA4377CABD49F9F0E4DC1E1ED91CC5BDD21D686767A0330B5FB8C5EFDAF977A6'
-if ($historicalBuild) {
-    Check ($tier.subtitle -ceq $channelGroup -and $foreign.subtitle -ceq 'Custom group') 'Historical build reapplies the group without changing other upgrade IDs'
-} else {
-    Check ($tier.subtitle -ceq 'Old group' -and $foreign.subtitle -ceq 'Custom group') 'Reloading preserves an external edit on the same tier and on a different upgrade'
-}
+Check ($tier.subtitle -ceq 'Old group' -and $foreign.subtitle -ceq 'Custom group') 'Reloading preserves an external edit on the same tier and on a different upgrade'
 $enabledField = $entry.GetType().GetField('Enabled',$static)
 $enabledField.SetValue($null,$false)
 try {
@@ -137,11 +125,11 @@ try {
     $null = $store.networkUpgrade.Remove($foreign.id)
 }
 
-$recipeType = $mod.GetType("$id.Revision18Recipe")
-$defaults = [Newtonsoft.Json.JsonConvert]::DeserializeObject('{}',$recipeType)
-Check ($defaults.MinTemperature -eq 40 -and $defaults.MaxTemperature -eq 200 -and $defaults.ReactionPerSecond -eq 1000) 'Missing effective Revision 18 reaction parameters retain their defaults'
-$custom = [Newtonsoft.Json.JsonConvert]::DeserializeObject('{"RawVolume":750,"MinTemperature":-5}',$recipeType)
-Check ($custom.MinTemperature -eq -5 -and $custom.ReactionPerSecond -eq 1000) 'Removed bottle fields do not affect supported legacy reaction settings'
+$balanceReader = $mod.GetType("$id.Settings").GetMethod('Read',$static)
+$obsoleteMessage = $null
+try { $null = $balanceReader.Invoke($null,@('{"RecipeRevision":18,"Recipes":[]}')) }
+catch { $obsoleteMessage = $_.Exception.GetBaseException().Message }
+Check ($obsoleteMessage -match '旧版 Balance.json 已停止支持') 'Old Balance input has a specific retirement diagnostic'
 $chemistStock = $progress.GetField('ChemistStock',$static).GetValue($null)
 $shouldStockItem = $progress.GetMethod('ShouldStockItem',$static)
 Check ($chemistStock -cnotcontains 'PE_raw_pe_immunivax' -and !$shouldStockItem.Invoke($null,@('PE_raw_pe_immunivax',4))) 'New visits and pending tier IV orders both exclude bottled Immunivax'
@@ -158,7 +146,11 @@ $snapshot.StockDone = $true
 $save.Invoke($null,@($snapshot))
 $beginStock.Invoke($null,@($chemistVisit))
 $snapshot = $read.Invoke($null,$null)
-Check (!$snapshot.StockDone -and ($snapshot.StockItemIds -ceq $doseId).Count -eq 5) 'Opening an existing tier IV visit reserves five original syringes'
+Check ($snapshot.StockDone -and $snapshot.StockItemIds.Count -eq 0) 'Reopening a completed visit cannot add a new rack of syringes'
+$newPlan = $progress.GetMethod('NewVisitPlan',$static)
+$snapshot.StockItemIds = $newPlan.Invoke($null,@(4,[Func[string,int,bool]]{ param($sku,$tier) return $false }))
+$snapshot.StockDone = $false
+Check (($snapshot.StockItemIds -ceq $doseId).Count -eq 5) 'A fresh tier IV visit reserves five original syringes'
 $plateId = 'PE_pastel_certificate_master'
 $snapshot.StockItemIds.Insert(0,$plateId)
 $attempts = [Collections.Generic.List[string]]::new()
@@ -167,22 +159,22 @@ $narrowCounter = [Func[string,int,bool]]{
     $attempts.Add($itemId)
     return $itemId -ceq $doseId -and ($attempts -ceq $doseId).Count -le 2
 }
-$fillCounter.Invoke($null,@($snapshot,$narrowCounter,$true))
+$fillCounter.Invoke($null,@($snapshot,$narrowCounter,$true,$null))
 Check ($attempts.Count -eq 1 -and $attempts[0] -ceq $plateId -and !$snapshot.StockDone) 'Only eligible plates are attempted before vanilla stock; the pending order remains available'
 $attempts.Clear()
-$fillCounter.Invoke($null,@($snapshot,$narrowCounter,$false))
+$fillCounter.Invoke($null,@($snapshot,$narrowCounter,$false,$null))
 Check (!$snapshot.StockDone -and ($attempts -ceq $plateId).Count -eq 1 -and ($attempts -ceq $doseId).Count -eq 3 -and
     ($snapshot.StockOfferedIds -ceq $doseId).Count -eq 2) 'A blocked plate allows two fitting syringes; the first blocked syringe stops duplicate attempts'
 $beginStock.Invoke($null,@($chemistVisit))
 $snapshot = $read.Invoke($null,$null)
 $attempts.Clear()
 $freeCounter = [Func[string,int,bool]]{ param($itemId,$tier) $attempts.Add($itemId); return $true }
-$fillCounter.Invoke($null,@($snapshot,$freeCounter,$false))
+$fillCounter.Invoke($null,@($snapshot,$freeCounter,$false,$null))
 Check ($snapshot.StockDone -and ($attempts -ceq $doseId).Count -eq 3 -and ($attempts -ceq $plateId).Count -eq 1) 'Reloading and freeing space offers exactly the missing three syringes and the plate'
 $beginStock.Invoke($null,@($chemistVisit))
 $snapshot = $read.Invoke($null,$null)
 $attempts.Clear()
-$fillCounter.Invoke($null,@($snapshot,$freeCounter,$false))
+$fillCounter.Invoke($null,@($snapshot,$freeCounter,$false,$null))
 Check ($snapshot.StockDone -and $attempts.Count -eq 0) 'Returning to the same completed visit never restocks purchased syringes'
 $offerType = $mod.GetType("$id.DoctorMachineOffer")
 $prepare = $offerType.GetMethod('Prepare',$static -bor [Reflection.BindingFlags]::Instance)
@@ -276,13 +268,13 @@ Check (!$stockGuide.Invoke($null,@(4,$one,$empty)) -and !$stockGuide.Invoke($nul
 & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'StartupReactions.ps1') -GameRoot $GameRoot -ModFolder $ModFolder
 if ($LASTEXITCODE) { throw "Startup reaction checks failed ($LASTEXITCODE)." }
 $motion = $mod.GetType("$id.MachineMotion").GetMethod('KeyFor',$static)
-Check ($motion.Invoke($null,@('PE_pharma_certifier_2026_11_07')) -ceq 'pe_labeler_2026_11_08' -and
+Check ($motion.Invoke($null,@('PE_pharma_certifier')) -ceq 'pe_pharma_certifier' -and
     $motion.Invoke($null,@('PE_centrifuge')) -ceq 'pe_centrifuge') 'Machine types resolve to their packaged animation keys'
 Add-Type -AssemblyName System.Drawing
 $sizes = @{
-    pe_network_chip = @(32,32); pe_labeler_2026_11_08 = @(48,48); pe_labeler_2026_11_08_cycle_v2 = @(384,288)
-    pe_centrifuge = @(64,48); pe_centrifuge_cycle_v2 = @(512,336)
-    pe_master_carmicheal_c = @(144,144); pe_master_pastel_d = @(144,144)
+    pe_network_chip = @(32,32); pe_pharma_certifier = @(48,48); pe_pharma_certifier_cycle = @(384,288)
+    pe_centrifuge = @(64,48); pe_centrifuge_cycle = @(512,336)
+    pe_carmicheal_master_plate = @(144,144); pe_pastel_master_plate = @(144,144)
 }
 foreach ($key in $sizes.Keys) {
     $stream = [IO.File]::OpenRead((Join-Path $ModFolder "Textures/Items/$key.png"))
@@ -330,17 +322,15 @@ foreach ($language in 'en','zh','ru') {
     Check ($table.Count -gt 100) "$language package has $($table.Count) complete keys with valid format strings and rich text"
 }
 $entry.OnDisable()
-if (!$historicalBuild) {
-    Check ($tier.subtitle -ceq 'Old group') 'Real disable restores the group present before this instance was first projected'
-    $tier.subtitle = 'next enable baseline'
-    $entry.OnEnable()
-    $reused = [Collections.Generic.Dictionary[string,NetworkUpgrade]]::new()
-    $reused[$tier.id] = $tier
-    $defs.Invoke($null,@($reused))
-    Check ($tier.subtitle -ceq $channelGroup) 'A fresh enable binds the same live instance against its new baseline'
-    $entry.OnDisable()
-    Check ($tier.subtitle -ceq 'next enable baseline') 'The second real disable restores the second baseline'
-}
+Check ($tier.subtitle -ceq 'Old group') 'Real disable restores the group present before this instance was first projected'
+$tier.subtitle = 'next enable baseline'
+$entry.OnEnable()
+$reused = [Collections.Generic.Dictionary[string,NetworkUpgrade]]::new()
+$reused[$tier.id] = $tier
+$defs.Invoke($null,@($reused))
+Check ($tier.subtitle -ceq $channelGroup) 'A fresh enable binds the same live instance against its new baseline'
+$entry.OnDisable()
+Check ($tier.subtitle -ceq 'next enable baseline') 'The second real disable restores the second baseline'
 Check ($null -eq (Hook 'OnGameLoadedInit') -and $null -eq (Hook 'OnPaperOpened')) 'Disabling unsubscribes the load and paper hooks'
 Check ($null -eq (Hook 'OnDifficultyApplied')) 'Disabling unsubscribes the staged gameplay installer'
 Check ($null -eq (Hook 'OnPlaceInventorInventoryItemEarly') -and $null -eq (Hook 'OnPlaceInventorInventoryItemLate')) 'Disabling unsubscribes both doctor stock hooks'

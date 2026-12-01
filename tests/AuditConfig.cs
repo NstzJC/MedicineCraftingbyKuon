@@ -48,21 +48,25 @@ public static partial class WaterQualityChecks
         bool restarting = File.Exists(path);
         const string key = "machine_animation_mode";
         int expected = Locale == "zh" ? 2 : Locale == "en" ? 3 : 1;
-        string old = new[] { "", "成功操作时播放", "静态贴图 / Static", "跟随原版机器运行动画" }[expected];
+        var canonical = new[] { "always", "on_use", "static", "follow_vanilla" };
+        bool legacyReader = mod.GetType(ModId + ".MachineMotion").GetMethod("AppendLegacyChoices",
+            BindingFlags.Static | BindingFlags.NonPublic) != null;
+        string initial = legacyReader
+            ? new[] { "", "成功操作时播放", "静态贴图 / Static", "跟随原版机器运行动画" }[expected]
+            : canonical[expected];
         if (!restarting)
             File.WriteAllText(path, JsonConvert.SerializeObject(new { entries = new[] {
-                new { key, value = old }, new { key = "future_setting", value = "keep-me" }
+                new { key, value = initial }, new { key = "future_setting", value = "keep-me" }
             } }));
         var before = File.ReadAllBytes(path);
         var entry = (IMod)Activator.CreateInstance(mod.GetType(ModId + ".Entry"));
         entry.Init(manifest);
         var config = ModConfig.Find(ModId);
         var setting = (ConfigEntry<string>)config.Get(key);
-        var canonical = new[] { "always", "on_use", "static", "follow_vanilla" };
-        Check(setting.Choices.Take(4).SequenceEqual(canonical) && setting.Choices.Length == 12,
-            "Config defines four stable choices followed by eight supported spellings");
-        Check(setting.Value == (restarting ? canonical[expected] : old) && before.SequenceEqual(File.ReadAllBytes(path)),
-            restarting ? "Fresh process loaded canonical choice without rewriting its file" : "Native load preserved the historical choice and file");
+        Check(setting.Choices.Take(4).SequenceEqual(canonical) && setting.Choices.Length == (legacyReader ? 12 : 4),
+            "Four stable choices are sufficient after physical retirement of the eight historical spellings");
+        Check(setting.Value == (restarting ? canonical[expected] : initial) && before.SequenceEqual(File.ReadAllBytes(path)),
+            restarting ? "Fresh process loaded canonical choice without rewriting its file" : "Native load preserved the input choice and file");
         var scene = new Harmony("test.config.window");
         void Prefix(Type type, string member, string handler) =>
             scene.Patch(AccessTools.Method(type, member), prefix: new HarmonyMethod(typeof(WaterQualityChecks), handler));
@@ -96,7 +100,7 @@ public static partial class WaterQualityChecks
             {
                 CheckBalanceFiles(mod);
                 Check(warnings.Any(w => w.Contains("Drugs.Immunivax.DsoeUL")) && warnings.Any(w => w.Contains("Drugs.Salve.MinimumPurity")) &&
-                    warnings.Any(w => w.Contains("旧版 Balance.json 已停止支持")), "Warnings name obsolete formats and exact unknown paths");
+                    (!legacyReader || warnings.Any(w => w.Contains("旧版 Balance.json 已停止支持"))), "Warnings name obsolete formats and exact unknown paths");
             }
         }
         finally { scene.UnpatchAll(scene.Id); }

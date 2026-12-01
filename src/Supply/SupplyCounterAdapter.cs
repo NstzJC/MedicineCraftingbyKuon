@@ -32,6 +32,12 @@ namespace MedicineCraftingbyKuon
 
         internal static bool HasGuide(IEnumerable<GameItem> items) => items.Any(item => item?.identifier == MedicineCatalog.GuideItem);
 
+        internal static bool GuideAvailable() => ModHelper.GetPaperBookIds(Entry.Id).Contains(MedicineCatalog.GuideBook);
+        internal static bool IsReadableGuide(GameItem item) =>
+            item?.identifier == MedicineCatalog.GuideItem && item.unitCount > 0 && item.IsTag("GUIDE_PAPER_TAG") &&
+            item.IsTag("MOD_ID_TAG") && item.GetTagReadonly("MOD_ID_TAG").GetString() == Entry.Id &&
+            item.onActivateSlotItemFunc != null && GuideAvailable();
+
         internal static bool ShouldStockGuide(int tier, IEnumerable<GameItem> owned, IEnumerable<GameItem> counter) =>
             tier >= SupplyRules.GuideTier && !HasGuide(owned) && !HasGuide(counter);
 

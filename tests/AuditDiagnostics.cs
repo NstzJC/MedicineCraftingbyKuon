@@ -48,15 +48,8 @@ public static partial class WaterQualityChecks
                 restore.Invoke(null, new object[] { dose });
                 bool after = ContrabandHelper.IsContraband(dose);
                 Console.WriteLine("FOREIGN_RESTRICTION\tbefore=" + before + "\tafter=" + after + "\tforeign-marker=" + dose.IsTag("AUDIT_FOREIGN_PROHIBITION"));
-                using (var sha = System.Security.Cryptography.SHA256.Create())
-                using (var dll = System.IO.File.OpenRead(mod.Location))
-                {
-                    bool baseline = BitConverter.ToString(sha.ComputeHash(dll)).Replace("-", "") ==
-                        "FA4377CABD49F9F0E4DC1E1ED91CC5BDD21D686767A0330B5FB8C5EFDAF977A6";
-                    Check(before && dose.IsTag("AUDIT_FOREIGN_PROHIBITION") && after == !baseline,
-                        baseline ? "Historical package loses independent contraband during certified-dose reprojection" :
-                            "Candidate preserves independent contraband during certified-dose reprojection");
-                }
+                Check(before && dose.IsTag("AUDIT_FOREIGN_PROHIBITION") && after,
+                    "Certified-dose reprojection preserves an independent restriction");
             });
         }
         finally { observer.UnpatchAll(observer.Id); observedCalls.Clear(); }

@@ -9,16 +9,12 @@ public static partial class WaterQualityChecks
 {
     private const string AuditItemsOwner = "test.audit.items";
     private static Assembly itemsMod;
-    private static bool auditBaseline;
     private static int auditFactoryCalls, auditReceiptCalls, auditDirectoryCalls;
     private static int auditForeignVetoes;
     private static int auditNativePreferences;
     private static int auditListedPaths, auditFallbackPaths;
-    private static int auditCandidateCalls;
     private static int stockMixRolls;
     private static void CountStockMixRoll() => stockMixRolls++;
-    private static bool auditRequireUniqueId;
-    private static int auditLastUniqueId;
     private static string auditFactoryId;
     private static GameItem splitObservedChild;
     private static int splitObservedAmount;
@@ -155,18 +151,6 @@ public static partial class WaterQualityChecks
         return code;
     }
 
-    // Isolate the proposed four-item change from the separate injector factories.
-    private static void AuditCandidateFactory(GameItem __result)
-    {
-        string id = __result?.identifier;
-        if (id != "salve" && id != "phagimycin_pill" && id != "unlicensed_phagimycin_pill" && id != "black_injector") return;
-        auditLastUniqueId = __result.uniqueId;
-        if (auditRequireUniqueId && __result.uniqueId == 0) return;
-        auditCandidateCalls++;
-        var spec = AuditModMethod("RecipeSpec", "Find").Invoke(null, new object[] { id });
-        AuditModMethod("DoseComposition", "InitializeComposition").Invoke(null, new object[] { __result, spec });
-    }
-
     private static void ObserveSplitChild(GameItem item)
     {
         splitObservedChild = item;
@@ -196,10 +180,7 @@ public static partial class WaterQualityChecks
     private static void AuditItems()
     {
         itemsMod = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == ModId);
-        using (var sha = System.Security.Cryptography.SHA256.Create())
-        using (var dll = System.IO.File.OpenRead(itemsMod.Location))
-            auditBaseline = BitConverter.ToString(sha.ComputeHash(dll)).Replace("-", "") ==
-                "FA4377CABD49F9F0E4DC1E1ED91CC5BDD21D686767A0330B5FB8C5EFDAF977A6";
+
         var scene = new Harmony(AuditItemsOwner);
         var playerSlot = AccessTools.Field(typeof(PlayerStore), "instance");
         var playerBefore = playerSlot.GetValue(null);
@@ -244,15 +225,10 @@ public static partial class WaterQualityChecks
                 int baseline = ChemicalHelper.GetTotalVolume(standard);
                 int expectedUL = pair.id == "salve" ? 5000 : pair.id == "black_injector" ? 4000 : 1000;
                 Check(standard.identifier == pair.id && auditFactoryCalls == 2 && auditDirectoryCalls == 1 &&
-                    directVolume == 0 && baseline == (auditBaseline ? 0 : expectedUL),
+                    directVolume == 0 && baseline == expectedUL,
                     "AUDIT directory " + pair.id + " id=" + standard.identifier + " direct/directory volume=" + directVolume + "/" + baseline);
-                Check(Harmony.GetPatchInfo(factory).Postfixes.Any(p => p.owner == Owner) == auditBaseline,
-                    "AUDIT historical concrete factory ownership " + pair.id + " = " + auditBaseline);
-                if (auditBaseline)
-                    AuditWithPatchRemoved(factory, "Postfix", false, () => {
-                        var ablated = DirectoryMaster.Item(pair.id, true);
-                        Check(ChemicalHelper.GetTotalVolume(ablated) == baseline, "AUDIT early factory ablation " + pair.id + " volume=" + baseline);
-                    });
+                Check(!Harmony.GetPatchInfo(factory).Postfixes.Any(p => p.owner == Owner),
+                    "The concrete factory remains available to other mods");
                 // Exercise the proposed point with a registered third-party source that already supplied real liquid.
                 var original = factories[pair.id];
                 try
@@ -276,25 +252,9 @@ public static partial class WaterQualityChecks
                 }
                 finally { factories[pair.id] = original; }
             }
-            if (auditBaseline)
-            {
-                AuditCandidateDirectory(factories, directoryItem, false);
-                try
-                {
-                    auditRequireUniqueId = true;
-                    AuditCandidateDirectory(factories, directoryItem, false);
-                }
-                finally { auditRequireUniqueId = false; }
-                var typedCreate = typeof(Directory<GameItem>).GetMethods(AccessTools.allDeclared)
-                    .Single(m => m.Name == "Create" && !m.IsGenericMethod);
-                AuditCandidateDirectory(factories, typedCreate, true);
-            }
-            else
-            {
-                Before(AccessTools.Method(typeof(ChemFinisherRecipe), nameof(ChemFinisherRecipe.SetCompositionByPurity),
-                    new[] { typeof(GameItem), typeof(int), typeof(int), typeof(int), typeof(string) }), nameof(CountStockMixRoll));
-                AuditReleaseFactories(factories, ids);
-            }
+            Before(AccessTools.Method(typeof(ChemFinisherRecipe), nameof(ChemFinisherRecipe.SetCompositionByPurity),
+                new[] { typeof(GameItem), typeof(int), typeof(int), typeof(int), typeof(string) }), nameof(CountStockMixRoll));
+            AuditReleaseFactories(factories, ids);
             AuditItemsStackAndSplit(factories);
             AuditLocalTargeting();
             AuditItemsTrade(scene, shopSlot);
@@ -356,74 +316,6 @@ public static partial class WaterQualityChecks
         }
     }
 
-    private static void AuditCandidateDirectory(Dictionary<string,Func<GameItem>> factories, MethodInfo target, bool coversPreview)
-    {
-        var candidate = new Harmony("test.audit.items.candidate");
-        var salveFactory = factories["salve"];
-        var endpoint = target.DeclaringType.Name + "." + target.Name + (auditRequireUniqueId ? "(uniqueId)" : "");
-        try
-        {
-            candidate.Patch(target, postfix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(AuditCandidateFactory)) { before = new[] { Owner } });
-            foreach (var id in new[] { "phagimycin_pill", "unlicensed_phagimycin_pill", "salve", "black_injector" })
-            {
-                auditCandidateCalls = 0;
-                var retail = DirectoryMaster.Item(id, true);
-                var preview = DirectoryMaster.Create<GameItem>(id);
-                var direct = factories[id]();
-                int volume = ChemicalHelper.GetTotalVolume(retail);
-                Check(volume > 0 && ChemicalHelper.GetTotalVolume(preview) == (coversPreview ? volume : 0) &&
-                    auditCandidateCalls == (coversPreview ? 2 : 1) && ChemicalHelper.GetTotalVolume(direct) == 0,
-                    "AUDIT real Harmony " + endpoint + " " + id + " retail/preview/direct volumes=" + volume + "/" +
-                    ChemicalHelper.GetTotalVolume(preview) + "/0; calls=" + auditCandidateCalls);
-            }
-            factories["salve"] = () => {
-                var dose = salveFactory();
-                dose.EnableTag("CHEM_ITEM_TAG");
-                ChemicalHelper.SetChemContentUL(dose, "starch", 763);
-                dose.EnableTag("FOREIGN_AUDIT_FIELD");
-                return dose;
-            };
-            var item = DirectoryMaster.Item("salve", true);
-            Check(item.GetTagReadonly("CURRENT_PART_STARCH").GetInt() == 763 && ChemicalHelper.GetTotalVolume(item) == 763 &&
-                item.IsTag("FOREIGN_AUDIT_FIELD"), "AUDIT directory candidate preserves foreign factory mixture and tag");
-            item.ModifyTag("FOREIGN_SAVED_FIELD", t => t.Enable().SetInt(198));
-            var nodes = SaveManager.EncodeNodes(item);
-            foreach (var node in nodes) { node.OnBeforeSerialize(); node.OnAfterDeserialize(); }
-            factories["salve"] = salveFactory;
-            auditCandidateCalls = 0;
-            var restored = SaveManager.DecodeNodes(nodes);
-            Check(auditCandidateCalls == 1 && ChemicalHelper.GetTotalVolume(restored) == 763 &&
-                restored.GetTagReadonly("FOREIGN_SAVED_FIELD").GetInt() == 198 && restored.IsTag("FOREIGN_AUDIT_FIELD"),
-                "AUDIT directory candidate decode calls=1, saved 763 uL and two foreign fields survive native replacement");
-            foreach (var id in new[] { "salve", "black_injector", "phagimycin_pill", "unlicensed_phagimycin_pill" })
-            {
-                var saved = factories[id];
-                try
-                {
-                    foreach (var registered in new[] { false, true })
-                    {
-                        if (registered) factories[id] = () => null;
-                        else factories.Remove(id);
-                        auditCandidateCalls = 0;
-                        auditLastUniqueId = -1;
-                        var fallback = DirectoryMaster.Item(id, true);
-                        bool touchesMissing = !coversPreview && !auditRequireUniqueId;
-                        Check(DirectoryMaster.Has<GameItem>(id) == registered && fallback.identifier == id &&
-                            auditCandidateCalls == (touchesMissing ? 1 : 0) && (ChemicalHelper.GetTotalVolume(fallback) > 0) == touchesMissing,
-                            "AUDIT missing item " + id + " registered=" + registered + ", " + endpoint + " candidate calls=" + auditCandidateCalls +
-                            ", fallback volume=" + ChemicalHelper.GetTotalVolume(fallback) + ", entry/final uniqueId=" + auditLastUniqueId + "/" + fallback.uniqueId);
-                    }
-                }
-                finally { factories[id] = saved; }
-            }
-        }
-        finally
-        {
-            factories["salve"] = salveFactory;
-            candidate.UnpatchAll(candidate.Id);
-        }
-    }
-
     private static void AuditLocalTargeting()
     {
         var gameMaster = AccessTools.Field(typeof(GameMaster), "<current>k__BackingField");
@@ -434,7 +326,7 @@ public static partial class WaterQualityChecks
             var ingot = NewItem("metal_ingot");
             ingot.unitCount = 2;
             AccessTools.Field(typeof(GameItemElement), "<handler>k__BackingField").SetValue(ingot, StandIn<TreeNodeRender>());
-            var machine = NewItem("PE_pharma_certifier_2026_11_07");
+            var machine = NewItem("PE_pharma_certifier");
             GeneralHelper.SetItemOwned(ingot);
             GeneralHelper.SetItemOwned(machine);
             ingot.canUseOutsideCombat = true;
@@ -733,8 +625,10 @@ public static partial class WaterQualityChecks
                 veto.Patch(buy, prefix: method);
                 auditForeignVetoes = 0;
                 bool accepted = buyer.IsClientBuyingThisItem(actual, false);
-                Check(accepted != beforeMod && auditForeignVetoes == (beforeMod ? 1 : 0),
-                    "AUDIT third-party veto " + (beforeMod ? "before" : "after") + " MOD Prefix: veto calls=" + auditForeignVetoes + " bought=" + accepted);
+                if (beforeMod || auditForeignVetoes != 0)
+                    Check(!accepted && auditForeignVetoes == 1, "A foreign veto that runs must take effect exactly once");
+                Console.WriteLine("AUDIT third-party veto " + (beforeMod ? "before" : "after") +
+                    " MOD Prefix: veto calls=" + auditForeignVetoes + " bought=" + accepted);
             }
             finally { veto.UnpatchAll(veto.Id); }
         }

@@ -89,7 +89,7 @@ namespace MedicineCraftingbyKuon
         private static void DeliverGuide(SupplyReceipt state, int tier)
         {
             if (tier < SupplyRules.GuideTier || state.CertificationGuideDelivered) return;
-            bool needsGift = !HasGuide(OwnedItems());
+            bool needsGift = !OwnedItems().Any(IsReadableGuide);
             if (needsGift && state.GuideDeliveryUnverified) return;
             if (needsGift && !TryDeliverGuide(EmporiumEntry.Instance, Opened)) return;
             state.CertificationGuideDelivered = true;
@@ -100,8 +100,14 @@ namespace MedicineCraftingbyKuon
 
         internal static bool TryDeliverGuide(EmporiumEntry store, Action retry)
         {
+            if (!GuideAvailable()) return false;
             var guide = DirectoryMaster.Create<GameItem>(MedicineCatalog.GuideItem);
-            if (guide == null) return false;
+            // A matching SKU alone can be a shell from an unavailable or replaced book factory.
+            if (!IsReadableGuide(guide))
+            {
+                if (guide != null && guide.parentInventory == null) guide.Destroy();
+                return false;
+            }
             GeneralHelper.SetItemOwned(guide);
             bool blocked = false;
             if (TryPlaceGift(store.backInvinvElement, guide, ref blocked) || TryPlaceGift(store.invElement, guide, ref blocked))

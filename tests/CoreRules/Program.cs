@@ -119,7 +119,7 @@ internal static class Program
                 r.BatchPower == Math.Max(1, 12 - 12 * bonus / 100), "Power and night " + bonus);
             int discount = Math.Clamp(bonus, 0, 75) / 5;
             Check(r.IrradiationUL == 20 - discount && r.ExtractionUL == 20 && r.SmartExtractionUL == discount, "Irradiation " + bonus);
-            Check(MedicineCatalog.Certified.Count(r.CanCertify) == new[] {0, 25, 50, 100}.Count(n => bonus >= n), "Quality tiers " + bonus);
+            Check(MedicineCatalog.CertifiableMedicines.Count(r.CanCertify) == new[] {0, 25, 50, 100}.Count(n => bonus >= n), "Quality tiers " + bonus);
             Check(MedicineCatalog.Issuers.Count(r.CanExtract) == new[] {50, 120}.Count(n => bonus >= n), "Extraction tiers " + bonus);
         }
         var spin = new CentrifugeRatings(balance.Centrifuge, -101, -3, -10);

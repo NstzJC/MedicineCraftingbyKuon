@@ -78,7 +78,8 @@
   </Target>
 
   <Target Name="CleanWorkshopOutputs" BeforeTargets="CoreClean">
-    <!-- SteamCMD owns publishedfileid in workshop.vdf across clean builds. -->
-    <Delete Files="$(WorkshopDir)content/$(TargetFileName);@(Content->'$(WorkshopDir)content/%(Link)');$(WorkshopDir)preview.gif;@(BakedTexture);$(ArtBuildDir)/BakeMotion.exe" />
+    <!-- Rebuild runs Clean before compiling. Keep the last complete upload folder
+         available until the freshly staged content and descriptor have been accepted. -->
+    <Delete Files="@(BakedTexture);$(ArtBuildDir)/BakeMotion.exe" />
   </Target>
 </Project>

@@ -177,42 +177,28 @@ public static partial class WaterQualityChecks
         second.subtitleProvider = nextTitle;
         native.titleProvider = nextTitle;
         native.iconKey = "later icon";
-        bool historical;
-        using (var sha = System.Security.Cryptography.SHA256.Create())
-        using (var dll = System.IO.File.OpenRead(mod.Location))
-            historical = BitConverter.ToString(sha.ComputeHash(dll)).Replace("-", "") ==
-                "FA4377CABD49F9F0E4DC1E1ED91CC5BDD21D686767A0330B5FB8C5EFDAF977A6";
-        if (!historical)
-        {
-            var installedSubtitle = native.subtitleProvider;
-            apply.Invoke(null, new object[] { native });
-            Check(ReferenceEquals(native.subtitleProvider, installedSubtitle) && ReferenceEquals(native.titleProvider, nextTitle) &&
-                native.iconKey == "later icon", "Repeated refresh leaves the same delegate instance and later external writes intact");
-        }
+        var installedSubtitle = native.subtitleProvider;
+        apply.Invoke(null, new object[] { native });
+        Check(ReferenceEquals(native.subtitleProvider, installedSubtitle) && ReferenceEquals(native.titleProvider, nextTitle) &&
+            native.iconKey == "later icon", "Repeated refresh leaves the same delegate instance and later external writes intact");
         restore.Invoke(null, null);
         Console.WriteLine("AUDIT SUPPLY tier I restore | prior group=" + native.subtitle + " | later title retained=" +
             (native.titleProvider == nextTitle) + " | later icon retained=" + (native.iconKey == "later icon") +
             " | recommended restored=" + native.recommended);
-        if (historical)
-            Check(native.subtitle == "Referral" && native.titleProvider == null && native.iconKey == null && !native.recommended,
-                "Historical release overwrites later display fields during the shared upgrade rollback");
-        else
-        {
-            Check(native.subtitle == "pre-existing group" && native.tab == "pre-existing tab" && native.recommended &&
-                ReferenceEquals(native.subtitleProvider, previousSubtitle) && ReferenceEquals(native.titleProvider, nextTitle) &&
-                native.iconKey == "later icon", "Per-field rollback restores earlier values and keeps later title and icon updates");
-            Check(second.iconKey == "second icon" && second.subtitle == "later group" && second.titleProvider == null &&
-                second.tab == "later tab" && second.recommended && ReferenceEquals(second.subtitleProvider, nextTitle),
-                "A second live definition object with the same ID has its own prior values and later group");
-            // ES3 serializes subtitle; an older save may already contain our group without its prior value.
-            var oldSaveRow = StandIn<NetworkUpgrade>();
-            oldSaveRow.id = native.id;
-            oldSaveRow.subtitle = applied;
-            apply.Invoke(null, new object[] { oldSaveRow });
-            restore.Invoke(null, null);
-            Check(oldSaveRow.subtitle == applied && oldSaveRow.titleProvider == null,
-                "An older saved group with no original value is preserved, while transient providers are released");
-        }
+        Check(native.subtitle == "pre-existing group" && native.tab == "pre-existing tab" && native.recommended &&
+            ReferenceEquals(native.subtitleProvider, previousSubtitle) && ReferenceEquals(native.titleProvider, nextTitle) &&
+            native.iconKey == "later icon", "Per-field rollback restores earlier values and keeps later title and icon updates");
+        Check(second.iconKey == "second icon" && second.subtitle == "later group" && second.titleProvider == null &&
+            second.tab == "later tab" && second.recommended && ReferenceEquals(second.subtitleProvider, nextTitle),
+            "A second live definition object with the same ID has its own prior values and later group");
+        // ES3 serializes subtitle; an older save may already contain our group without its prior value.
+        var oldSaveRow = StandIn<NetworkUpgrade>();
+        oldSaveRow.id = native.id;
+        oldSaveRow.subtitle = applied;
+        apply.Invoke(null, new object[] { oldSaveRow });
+        restore.Invoke(null, null);
+        Check(oldSaveRow.subtitle == applied && oldSaveRow.titleProvider == null,
+            "An older saved group with no original value is preserved, while transient providers are released");
         native.subtitle = "third-party later group";
         native.titleProvider = nextTitle;
         restore.Invoke(null, null);
@@ -391,8 +377,8 @@ public static partial class WaterQualityChecks
                     throw new Exception("Config choice/alias was mapped or persisted incorrectly: " + values[i]);
             }
             Console.WriteLine("AUDIT SUPPLY option values=" + values.Length + " rendered=" + string.Join(" | ", supplyVisibleOptions));
-            Check(values.Length == 8 && supplyVisibleOptions.Distinct().Count() == 4,
-                "Four current choices and four legacy aliases map to four localized options without rewriting the stored value");
+            Check(values.Length == 12 && supplyVisibleOptions.Distinct().Count() == 4,
+                "Four stable choices and eight legacy aliases map to four localized options without rewriting the stored value");
         }
         finally { settingField.SetValue(null, previous); }
     }
