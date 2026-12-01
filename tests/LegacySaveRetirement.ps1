@@ -1,69 +1,109 @@
 #requires -Version 7.0
 param(
     [Parameter(Mandatory)][string]$LegacySave,
-    [string]$GameRoot = $env:PROBABLY_STOLEN_DIR,
-    [string]$ModFolder = (Join-Path $PSScriptRoot '../src/bin/Release/MedicineCraftingbyKuon-Workshop/content')
+    [string]$GameRoot=$env:PROBABLY_STOLEN_DIR,
+    [string]$ModFolder=(Join-Path $PSScriptRoot '../src/bin/Release/MedicineCraftingbyKuon-Workshop/content'),
+    [string]$PublishedModFolder
 )
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference='Stop'
 $slot=(Resolve-Path -LiteralPath $LegacySave).Path
-$before=(Get-FileHash -LiteralPath $slot).Hash
-$project=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$originalHash=(Get-FileHash -LiteralPath $slot).Hash
 $game=(Resolve-Path -LiteralPath $GameRoot).Path
-$candidate=(Resolve-Path -LiteralPath $ModFolder).Path
+$project=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+if (!$PublishedModFolder) {
+    $apps=[IO.Directory]::GetParent([IO.Directory]::GetParent($game).FullName).FullName
+    $PublishedModFolder=Join-Path $apps 'workshop/content/4348910/3847108241'
+}
+$published=(Resolve-Path -LiteralPath $PublishedModFolder).Path
 $work=[IO.Directory]::CreateTempSubdirectory('medicine-retirement-').FullName
-try {
-    # The two partial migration hooks are erased by C# when their implementation
-    # is omitted. Build the same shipping project after removing the one directory.
-    $checkout=Join-Path $work 'retired'
+function Build-Retired([string]$name,[string[]]$removed) {
+    $checkout=Join-Path $work $name
     $src=Join-Path $checkout 'src'
     [void][IO.Directory]::CreateDirectory($src)
-    foreach ($file in 'LICENSE','LICENSING.md') {
+    foreach($file in 'LICENSE','LICENSING.md','README.md') {
         Copy-Item -LiteralPath (Join-Path $project $file) -Destination $checkout
     }
-    foreach ($entry in Get-ChildItem -LiteralPath (Join-Path $project 'src')) {
-        if ($entry.Name -in 'bin','obj','Compatibility') {continue}
-        Copy-Item -LiteralPath $entry.FullName -Destination $src -Recurse
+    foreach($entry in Get-ChildItem -LiteralPath (Join-Path $project 'src')) {
+        if($entry.Name -notin 'bin','obj','Compatibility'){Copy-Item -LiteralPath $entry.FullName -Destination $src -Recurse}
     }
-    $compat=Join-Path $src 'Compatibility'
-    [void][IO.Directory]::CreateDirectory($compat)
-    foreach ($entry in Get-ChildItem -LiteralPath (Join-Path $project 'src/Compatibility')) {
-        if($entry.Name -ne 'LegacySaves') {Copy-Item -LiteralPath $entry.FullName -Destination $compat -Recurse}
+    $compat=[IO.Directory]::CreateDirectory((Join-Path $src 'Compatibility')).FullName
+    foreach($entry in Get-ChildItem -LiteralPath (Join-Path $project 'src/Compatibility')) {
+        if($entry.Name -notin $removed){Copy-Item -LiteralPath $entry.FullName -Destination $compat -Recurse}
     }
-    & dotnet build (Join-Path $src 'MedicineCraftingbyKuon.csproj') -c Release "-p:GameRoot=$game" --nologo
-    if ($LASTEXITCODE) { throw 'Release without the legacy-save reader failed to compile' }
-    # The game's Mono scanner uses the Windows path length limit. A package
-    # directly below the temporary directory keeps even the sprite atlas paths readable.
-    $retired=Join-Path $work 'pkg'
-    Copy-Item -LiteralPath (Join-Path $src 'bin/Release/MedicineCraftingbyKuon-Workshop/content') -Destination $retired -Recurse
-    Write-Output ('Release sent to the drill: '+(Get-FileHash -LiteralPath (Join-Path $candidate 'MedicineCraftingbyKuon.dll')).Hash)
-    $privateSlot=Join-Path $work 'old.es3'
-    Copy-Item -LiteralPath $slot -Destination $privateSlot
-    function Run-Slot([string]$mode,[string]$file,[string]$package,[switch]$legacy) {
-        $kind = if ($legacy) { 'Workshop candidate' } else { 'retired test package' }
-        Write-Output "Round-trip: $mode on $kind"
-        & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'SlotRoundTrip.ps1') -GameRoot $game -ModFolder $package -SlotCopy $file -Scenario $mode -WithMigration:$legacy
-        if ($LASTEXITCODE) { throw "Slot round-trip failed for $mode" }
+    $result=@(& dotnet build (Join-Path $src 'MedicineCraftingbyKuon.csproj') -c Release "-p:GameRoot=$game" --nologo 2>&1)
+    if($LASTEXITCODE){throw ($result -join [Environment]::NewLine)}
+    $pkg=Join-Path $work ('pkg-'+$name)
+    Copy-Item -LiteralPath (Join-Path $src 'bin/Release/MedicineCraftingbyKuon-Workshop/content') -Destination $pkg -Recurse
+    Write-Host "OK  Built $name with no $($removed -join ', '): $((Get-FileHash -LiteralPath (Join-Path $pkg 'MedicineCraftingbyKuon.dll')).Hash)"
+    return $pkg
+}
+function Run-Native([string]$package,[string]$scenario) {
+    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'ManagedSlotProbe.ps1') -GameRoot $game -ModFolder $package -PrivateRoot $work -Scenario $scenario
+    if($LASTEXITCODE){throw "Managed host $scenario failed on $package"}
+}
+function Run-Nodes([string]$mode,[string]$file,[string]$package,[bool]$withSaves) {
+    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'SlotRoundTrip.ps1') -GameRoot $game -ModFolder $package -SlotCopy $file -Scenario $mode -WithMigration:$withSaves
+    if($LASTEXITCODE){throw "Inventory mechanic and cross-reference assertions failed for $mode"}
+}
+try {
+    $candidate=Join-Path $work 'candidate'
+    Copy-Item -LiteralPath (Resolve-Path $ModFolder).Path -Destination $candidate -Recurse
+    $dll=Join-Path $candidate 'MedicineCraftingbyKuon.dll'
+    Write-Output "Candidate $((Get-FileHash -LiteralPath $dll).Hash); original slot $originalHash"
+    $variants=[ordered]@{
+        noSaves=(Build-Retired 's' @('LegacySaves'))
+        noConfig=(Build-Retired 'c' @('LegacyConfig'))
+        neither=(Build-Retired 'sc' @('LegacySaves','LegacyConfig'))
     }
-    Run-Slot Historical $privateSlot $candidate -legacy
-    Run-Slot Migrated $privateSlot $retired
-    Run-Slot Current (Join-Path $work 'workshop-current.es3') $candidate -legacy
-    Run-Slot Vanilla (Join-Path $work 'workshop-vanilla.es3') $candidate -legacy
-    Run-Slot Current (Join-Path $work 'current.es3') $retired
-    Run-Slot Vanilla (Join-Path $work 'vanilla.es3') $retired
-    foreach ($suite in 'StartupAndSprites','CertificationDisplayAndDose','WaterQuality') {
-        $result=@(& pwsh -NoProfile -File (Join-Path $PSScriptRoot "$suite.ps1") -GameRoot $game -ModFolder $retired 2>&1)
-        if ($LASTEXITCODE) {
-            $result | Write-Output
-            throw "$suite failed on the retired package, exit $LASTEXITCODE"
-        }
-        Write-Output "OK  $suite passed on the physically retired release"
+    $private=Join-Path $work 'save_1.es3'
+    Copy-Item -LiteralPath $slot -Destination $private
+    Run-Native $candidate Historical
+    $canonical=Join-Path $work 'historical-canonical.es3'
+    Copy-Item -LiteralPath $private -Destination $canonical
+    foreach($package in $variants.Values) {
+        Copy-Item -LiteralPath $canonical -Destination $private -Force
+        Run-Native $package Historical
     }
-    if ((Get-FileHash -LiteralPath $slot).Hash -ne $before) { throw 'Original slot changed during the drill' }
-    Write-Output 'OK  Retirement drill completed on private slot copies'
+    Copy-Item -LiteralPath $slot -Destination $private -Force
+    Run-Native $candidate WithoutGuideSeed
+    Run-Native $candidate Historical
+    Run-Native $candidate Historical
+    Run-Native $variants.neither Historical
+    Run-Native $published ClaimSeed
+    Run-Native $published PublishedCold
+    Run-Native $candidate MigratedCold
+    foreach($package in $variants.Values) { Run-Native $package MigratedCold }
+    foreach($package in @($candidate)+@($variants.Values)) {
+        Run-Native $package NormalWrite
+        Run-Native $package NormalRead
+        Run-Native $package CurrentWrite
+        Run-Native $package CurrentRead
+    }
+    $nodes=Join-Path $work 'old-nodes.es3'
+    Copy-Item -LiteralPath $slot -Destination $nodes
+    Run-Nodes Historical $nodes $candidate $true
+    Run-Nodes Migrated $nodes $variants.neither $false
+    foreach($mode in 'Current','Vanilla') {
+        Run-Nodes $mode (Join-Path $work ("candidate-"+$mode+".es3")) $candidate $true
+        Run-Nodes $mode (Join-Path $work ("retired-"+$mode+".es3")) $variants.neither $false
+    }
+    foreach($suite in 'StartupAndSprites','CertificationDisplayAndDose','WaterQuality') {
+        $result=@(& pwsh -NoProfile -File (Join-Path $PSScriptRoot "$suite.ps1") -GameRoot $game -ModFolder $variants.neither 2>&1)
+        if($LASTEXITCODE){throw ($result -join [Environment]::NewLine)}
+        Write-Output "OK  $suite passed on the package without either compatibility module"
+    }
+    foreach($package in $variants.noConfig,$variants.neither) {
+        & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'WaterQuality.ps1') -GameRoot $game -ModFolder $package -Audit Config
+        if($LASTEXITCODE){throw 'Canonical animation config failed a cold restart after physical legacy-config retirement'}
+    }
+    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'BottleSlotRoundTrip.ps1') -GameRoot $game -ModFolder $candidate -RetiredFolder $variants.neither
+    if($LASTEXITCODE){throw 'The converted historical bottle did not pour after physical retirement'}
 } finally {
-    $actual=[IO.Path]::GetFullPath($work)
-    if([IO.Path]::GetDirectoryName($actual) -eq [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -and
-        [IO.Path]::GetFileName($actual).StartsWith('medicine-retirement-')) {
-        Remove-Item -LiteralPath $actual -Recurse -Force
+    $after=(Get-FileHash -LiteralPath $slot).Hash
+    Write-Output "Original slot before=$originalHash after=$after"
+    $actual=[IO.DirectoryInfo]::new([IO.Path]::GetFullPath($work))
+    if($actual.Parent.FullName -eq [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -and $actual.Name.StartsWith('medicine-retirement-')){
+        Remove-Item -LiteralPath $actual.FullName -Recurse -Force
     }
+    if ($originalHash -ne $after){throw 'Original historical slot changed'}
 }

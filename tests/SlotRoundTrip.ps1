@@ -324,6 +324,7 @@ $counts=@{}
 $legacyCount=0
 $managedIds='PE_immunivax','large_purple_injector','black_injector','pink_injector','phagimycin_pill','unlicensed_phagimycin_pill','salve','chem_finisher'
 $lastDose=$null
+$liveItems=[Collections.Generic.List[GameItem]]::new()
 foreach($field in $inventories.Keys) {
     $inventory=$inventories[$field]
     $changed=0
@@ -334,6 +335,7 @@ foreach($field in $inventories.Keys) {
             $legacyCount++
         }
         $dose=Test-RoundTrip $data
+        $liveItems.Add($dose)
         if ($Scenario -eq 'Migrated' -and $data.uniqueId -eq 2100000307) {
             Check ($dose.IsTag('PE_PHARMA_CONTRABAND_PROJECTION_V1') -and
                 [ContrabandHelper]::GetContrabandLevelInInt($dose) -eq 3) 'Second process restores pending ownership from the private ES3 slot'
@@ -349,6 +351,11 @@ foreach($field in $inventories.Keys) {
     $counts[$field]=$changed
 }
 if($Scenario -in 'Historical','Migrated') {
+    # This focused worker adds synthetic sold and nested nodes to the copied slot.
+    # The shipping cross-reference mapper runs at slot scope, after materialization.
+    if($WithMigration) {
+        $session.GetMethod('MigrateLegacySlot',$static).Invoke($null,[object[]]@($null,$liveItems.ToArray()))
+    }
     $sale=[PlayerStore]::Instance.soldItemsTracker | Where-Object itemUniqueId -eq 2100000103
     Check ($sale.itemId -ceq 'large_purple_injector' -and $sale.soldPrice -eq 137) 'The historical sale still points to the same physical dose and price'
     $visible=$allFeatures | Where-Object { $_.parentItemUniqueId -eq 2100000103 -and $_.category -ceq 'CATEGORY_CHEMICAL_PURITY' }
@@ -436,7 +443,7 @@ $chip=Item 'PE_network_registration_chip';$chip.uniqueId=$testId+1
 $cell=Item 'battery';$cell.uniqueId=$testId+2
 $null=$cell.EnableTag('power_source_item')
 $null=$cell.ModifyTag('power_source_item_energy',[Action[TagState]]{param($t) $null=$t.Enable().SetInt(15)})
-$machine=Item 'PE_pharma_certifier_2026_11_07'
+$machine=Item 'PE_pharma_certifier'
 $null=$machine.ModifyTag([ModuleHelper]::TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT,[Action[TagState]]{param($t) $null=$t.Enable().SetInt(50)})
 $type=$mod.GetType('MedicineCraftingbyKuon.CertificateMachine')
 $controller=[Runtime.Serialization.FormatterServices]::GetUninitializedObject($type)
@@ -456,14 +463,6 @@ Check ($chip.GetTagReadonly('PE_REGISTRATION_CHARGES').GetLong() -eq 1 -and
 Add-Node $inventories['mainInvJSON'] $inventories['mainInvJSON'].saveItems[0] (Fresh-Node $chip)
 Add-Node $inventories['mainInvJSON'] $inventories['mainInvJSON'].saveItems[0] (Fresh-Node $cell)
 $updated['soldInvJSON']=$true;$updated['mainInvJSON']=$true
-$revision=Get-Content -Raw -Encoding utf8 -LiteralPath (Join-Path $PSScriptRoot 'fixtures/Balance.Revision18.json') | ConvertFrom-Json -AsHashtable
-$legacyDose=$revision.Recipes | Where-Object Id -ceq 'PE_immunivax'
-$legacyDose.Volume=4200
-$settings=$mod.GetType('MedicineCraftingbyKuon.Settings')
-$tuning=$settings.GetMethod('Read',$static).Invoke($null,@([string](ConvertTo-Json $revision -Depth 20 -Compress)))
-$drugs=$tuning.GetType().GetField('Drugs',$inst).GetValue($tuning)
-$numbers=$drugs[[Enum]::Parse($mod.GetType('MedicineCraftingbyKuon.Drug'),'Immunivax')]
-Check ($numbers.GetType().GetField('DoseUL',$inst).GetValue($numbers) -eq 4200) 'Revision 18 hand tuning is independent of the legacy save reader'
 $plate=Item 'external_retirement_plate'
 $null=$plate.EnableTag('PE_PHARMA_CERTIFICATE_TEMPLATE')
 CallItemAdapter 'Set' @($plate,'manufacturer','independent_company')

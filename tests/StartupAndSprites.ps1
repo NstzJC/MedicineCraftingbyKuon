@@ -126,10 +126,14 @@ try {
 }
 
 $balanceReader = $mod.GetType("$id.Settings").GetMethod('Read',$static)
-$obsoleteMessage = $null
-try { $null = $balanceReader.Invoke($null,@('{"RecipeRevision":18,"Recipes":[]}')) }
-catch { $obsoleteMessage = $_.Exception.GetBaseException().Message }
-Check ($obsoleteMessage -match '旧版 Balance.json 已停止支持') 'Old Balance input has a specific retirement diagnostic'
+if ($balanceReader.DeclaringType.GetMethod('RejectObsoleteFormat',$static)) {
+    $obsoleteMessage = $null
+    try { $null = $balanceReader.Invoke($null,@('{"RecipeRevision":18,"Recipes":[]}')) }
+    catch { $obsoleteMessage = $_.Exception.GetBaseException().Message }
+    Check ($obsoleteMessage -match '旧版 Balance.json 已停止支持') 'Old Balance input has a specific retirement diagnostic'
+} else {
+    Check ($null -ne $balanceReader.Invoke($null,@('{"Drugs":{"Immunivax":{"DoseUL":4200}}}'))) 'Sparse current settings remain readable after removing configuration compatibility'
+}
 $chemistStock = $progress.GetField('ChemistStock',$static).GetValue($null)
 $shouldStockItem = $progress.GetMethod('ShouldStockItem',$static)
 Check ($chemistStock -cnotcontains 'PE_raw_pe_immunivax' -and !$shouldStockItem.Invoke($null,@('PE_raw_pe_immunivax',4))) 'New visits and pending tier IV orders both exclude bottled Immunivax'

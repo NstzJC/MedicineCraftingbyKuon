@@ -1,5 +1,5 @@
 #requires -Version 7.0
-param([string]$GameRoot,[string]$ModFolder,[switch]$SaveRoundTrip)
+param([string]$GameRoot,[string]$ModFolder,[switch]$SaveRoundTrip,[scriptblock]$PrepareSaveModule)
 $m = (Resolve-Path -LiteralPath (Join-Path $GameRoot 'Probably Stolen_Data/Managed')).Path
 # Substitute native Unity services in a private in-memory copy and record machine sound requests.
 # The native rich-text layout and the inventory, certification and transaction code run as shipped.
@@ -136,6 +136,7 @@ try {
         $il.Emit([Mono.Cecil.Cil.OpCodes]::Call,($itemType.Methods | Where-Object Name -eq 'SetSprite'))
         $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
     }
+    if ($PrepareSaveModule) { & $PrepareSaveModule $module $context $m }
     $module.Write($bytes)
     $bytes.Position=0
     $game=$context.LoadFromStream($bytes)
@@ -158,5 +159,5 @@ $itemAdapter = $mod.GetType('MedicineCraftingbyKuon.MedicineItemAdapter')
 function CallItemAdapter([string]$method,[object[]]$values) { $itemAdapter.GetMethod($method,$static).Invoke($null,$values) }
 $stacking = $mod.GetType('MedicineCraftingbyKuon.MedicineStacking')
 function CallStacking([string]$method,[object[]]$values) { $stacking.GetMethod($method,$static).Invoke($null,$values) }
-$medicineTooltip = $mod.GetType('MedicineCraftingbyKuon.MedicineTooltip').GetMethod('Tooltip',$static)
+$medicineTooltip = $mod.GetType('MedicineCraftingbyKuon.MedicineTooltip')?.GetMethod('Tooltip',$static)
 function Check([bool]$pass,[string]$msg) { if (!$pass) {throw $msg}; "OK $msg" }

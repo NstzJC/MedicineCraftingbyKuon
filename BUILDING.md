@@ -30,7 +30,7 @@ dotnet build ./src/MedicineCraftingbyKuon.csproj -c Release
 | `src/bin/Release/MedicineCraftingbyKuon-Workshop/` | 工坊包，含 `content/`、预览 GIF 和本机生成的 `workshop.vdf`。 |
 | `src/obj/` | 临时编译文件及生成的动画图集。 |
 
-构建只生成本地文件。首次构建的工坊模板将条目 ID 设为 `0`。SteamCMD 写入条目 ID 后，在同一输出目录重新构建会保留它。
+开发产物可以增量构建。工坊内容每次从空暂存目录组装，`dotnet clean` 保留上一次生成的工坊包，下一次成功构建再整体替换。可用 `pwsh -NoProfile -File tests/CheckWorkshopContent.ps1` 核对每个包内文件与输入的 SHA-256。构建只生成本地文件。首次构建的工坊模板将条目 ID 设为 `0`。SteamCMD 写入条目 ID 后，在同一输出目录重新构建会保留它。
 
 ## 3. 运行回归测试
 
@@ -61,7 +61,7 @@ pwsh -NoProfile -File ./tests/WaterQuality.ps1 -GameRoot $env:PROBABLY_STOLEN_DI
 dotnet run --project ./tests/CoreRules/CoreRules.csproj -c Release
 ```
 
-`WaterQuality.ps1` 还会在游戏自带的 Mono 中运行官方控制台命令 `mod-scan MedicineCraftingbyKuon` 的处理方法，扫描传入的 Release 包。测试使用游戏加载器从实际安装目录收集程序集，检查清单和扫描结果中的能力均为空、没有拒绝项；随后用临时配置验证三语手册和 Revision 18 兼容。实机打开 F8 控制台运行同一命令，核对输出指纹与待发包一致。验收要求 `declared: none`、`detected: none`，没有 `DEPRECATED`、未声明能力、拒绝标记或扫描错误。在 100-Rev14 上还要核对 `from December 10, 2026` 没有发现，且 `game versions` 中的 `1.0.0` 匹配当前修订版，模组详情显示绿色。只输出旧版本号 `0.46D` 的安装可用于当前规则扫描，Rev14 项目需在相应游戏版本上另验。
+`WaterQuality.ps1` 还会在游戏自带的 Mono 中运行官方控制台命令 `mod-scan MedicineCraftingbyKuon` 的处理方法，扫描传入的 Release 包。测试使用游戏加载器从实际安装目录收集程序集，检查清单和扫描结果中的能力均为空、没有拒绝项；随后用临时配置验证三语手册、现行平衡配置及旧格式拒绝行为。实机打开 F8 控制台运行同一命令，核对输出指纹与待发包一致。验收要求 `declared: none`、`detected: none`，没有 `DEPRECATED`、未声明能力、拒绝标记或扫描错误。在 100-Rev14 上还要核对 `from December 10, 2026` 没有发现，且 `game versions` 中的 `1.0.0` 匹配当前修订版，模组详情显示绿色。只输出旧版本号 `0.46D` 的安装可用于当前规则扫描，Rev14 项目需在相应游戏版本上另验。
 
 `CertificationDisplayAndDose.ps1` 通过原版 `SaveItemNode.OnAfterDeserialize` 读取 2026 年 11 月 28 日旧档中的药品、认证机和芯片 Tag 样例，并用一组自定义数值比对按钮、模组悬停及实际扣费。
 
@@ -84,16 +84,13 @@ dotnet run --project ./tests/CoreRules/CoreRules.csproj -c Release
 
 ### 旧档迁移与退役演练
 
-现行版本通过两个可擦除的 C# partial 方法接入迁移模块。
+[LegacySaves](src/Compatibility/LegacySaves/) 负责旧工厂、旧字段和整局引用。目录初始化时注册旧编号，Normal 事件保存宿主随后会清空的词条，Late 在赠书、供货、评级和重投影前完成转换。规范档仍依赖 UID 关联恢复、成分保护和第三方状态所有权，这些能力保留在现行适配器。详见开发工作区的《历史协议治理》。
 
-1. [ItemFactories.Register](src/Runtime/ItemFactories.cs) 在物品目录初始化时注册旧货号的读取工厂。
-2. [SessionItems.ReprojectItem](src/Runtime/SessionItems.cs) 在游戏回填物品后，先执行旧字段转换，再恢复药品、机器与供货。正常库存遍历覆盖售出区、雇员库存及嵌套物品。
+[LegacyConfig](src/Compatibility/LegacyConfig/) 单独提供旧机器动画选项和废弃配置格式提示。退役时在临时工程分别去掉旧档、旧配置和两者，重新构建并用正常保存过的文件回读。仍有未转换旧槽的玩家须能取得最后一个过渡版本。
 
-旧格式定义放在 `src/Compatibility/LegacySaves/`；删除该目录后，两处无实现的 partial 调用由编译器擦除。旧数据样例及专属断言在该目录的 `fixtures/`，常规游戏回归仅在待测包包含该读档器时运行它们。Revision 18 配置读取与公开货号查询分别在同级的 `LegacyConfig/`、`PublicRecipeIds.cs`。新版启动时也需要的原版库存初始化、纯度标签恢复和机器面板顺序属于长期接口。
+公开接口 `Entry.TryGetCraftingBlockReason(string itemId, out string reason)` 返回是否为本 MOD 管理的制作项目。已管理且可制作时原因是 null；被阻断时给出当前语言的原因。未知货号和退役货号均返回 false。原来的 `IsRecipeUnlocked`、`LockedReason` 已移除。五种药的手册页开放等级不参与制作判定。
 
-发布前先在临时工程移去旧档模块，构建第二个测试包。用带迁移器的候选包读取真实旧档副本并重存，再用退役包重新读取；现行新档和首次启用的原版库存也走同一套检查。确认柜台、雇员、售出与嵌套库存、机器选中配方、第三方字段和售出引用。两个包分别检查旧配置和第三方母版。真正结束支持时，把最后一个过渡版本的源码标签和原样安装包提供给仍有未打开旧槽的玩家。
-
-运行下面的命令并传入一份保留原状的旧版槽位文件。脚本在临时目录复制存档、构建移去迁移器的工程，并核对源存档哈希。每种包使用单独的测试进程。
+运行下面的命令并传入保留原状的历史槽位。本机使用 11 月 28 日的旧槽；索赔阳性由 2026.11.29.2 工坊包的旧索赔写入器生成。更新工坊订阅前可保留该包的独立副本，用 `-PublishedModFolder` 指定。脚本只在临时目录操作存档副本，分别构建三个退役变体，并核对源存档哈希。托管进程直接执行 Rev13 保存方法，Unity 图形、库存内层 JSON 原生服务和其他未参与验收的场景服务使用替身。
 
 ```powershell
 $legacySlot = Read-Host '旧版 save_1.es3 的完整路径'
@@ -103,4 +100,4 @@ pwsh -NoProfile -File ./tests/LegacySaveRetirement.ps1 -GameRoot $env:PROBABLY_S
 
 ### 调平衡数值
 
-`src/Balance.json` 是出厂数值，也是安装包中可编辑的配置。药品按药品族命名，两种药片共用一组数值；药品身份、母版、液体和存档键由 `src/Core/MedicineCatalog.cs` 定义。反应产量在 `Core/ReactionRules.cs` 显式定义。芯片基础进度及每点性能增量分别由 `Certifier.BaseNightGain`、`Certifier.NightGainPerPerformance` 调整。温度单位为摄氏度，体积单位为 µL，功耗单位为 kJ。省略的数值继承出厂值，配置损坏或参数互相冲突时整份回退。Revision 18 配置按旧字段读入，更早版本会提示使用当前默认值。加载配置不会写回文件或改写存档。
+`src/Balance.json` 是出厂数值，也是安装包中可编辑的配置。药品按药品族命名，两种药片共用一组数值；药品身份、母版、液体和存档键由 `src/Core/MedicineCatalog.cs` 定义。反应产量在 `Core/ReactionRules.cs` 显式定义。芯片基础进度及每点性能增量分别由 `Certifier.BaseNightGain`、`Certifier.NightGainPerPerformance` 调整。温度单位为摄氏度，体积单位为 µL，功耗单位为 kJ。省略的数值继承出厂值，配置损坏或参数互相冲突时整份回退。未知字段在日志中按完整路径提示，其他合法覆盖仍然生效。Revision 18 已停止支持，游戏提示并使用出厂值，原文件保留。加载配置不会写回文件。
