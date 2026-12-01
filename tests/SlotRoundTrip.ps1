@@ -147,7 +147,7 @@ function Test-RoundTrip($data) {
     Add-Features $item
     $null=Write-Node $data $item
     if ($Scenario -eq 'Vanilla' -and $data.uniqueId -eq 2100000001) {
-        Check ([ChemicalProductHelper]::GetPurity($item) -eq 70 -and $item.GetTagReadonly('CURRENT_PART_PE_OXYMO').GetInt() -eq 2800) 'The clean retail pink injector gains stock Oxymo without a legacy reader' | Out-Host
+        Check ([ChemicalProductHelper]::GetPurity($item) -eq 70 -and $item.GetTagReadonly('CURRENT_PART_PE_OXYMO').GetInt() -eq 2800) 'The clean retail pink injector gains 2800 uL Oxymo at 70% purity' | Out-Host
     }
     return $item
 }
@@ -311,6 +311,13 @@ if($Scenario -eq 'Historical') {
     $machine.uniqueId=2100000110
     $null=$machine.ModifyTag('SELECTED_CHEM_ID_TAG',[Action[TagState]]{param($t) $null=$t.Enable().SetString('PE_immunivax')})
     Add-Node $inventories['mainInvJSON'] $inventories['mainInvJSON'].saveItems[0] (Fresh-Node $machine)
+    $witness = [DirectoryMaster]::Item('black_injector',$true)
+    $witness.uniqueId = 2100000307
+    [ContrabandHelper]::InitContrabandItem($witness,1)
+    CallBrand 'MarkOutput' @($witness)
+    Check ($witness.IsTag('PE_PHARMA_CONTRABAND_PROJECTION_V1') -and
+        [ContrabandHelper]::GetContrabandLevelInInt($witness) -eq 3) 'Historical copy contains a pending dose over an independent low restriction'
+    Add-Node $inventories['mainInvJSON'] $inventories['mainInvJSON'].saveItems[0] (Fresh-Node $witness)
 }
 $updated=@{}
 $counts=@{}
@@ -327,6 +334,13 @@ foreach($field in $inventories.Keys) {
             $legacyCount++
         }
         $dose=Test-RoundTrip $data
+        if ($Scenario -eq 'Migrated' -and $data.uniqueId -eq 2100000307) {
+            Check ($dose.IsTag('PE_PHARMA_CONTRABAND_PROJECTION_V1') -and
+                [ContrabandHelper]::GetContrabandLevelInInt($dose) -eq 3) 'Second process restores pending ownership from the private ES3 slot'
+            CallBrand 'Stamp' @($dose,'pastel',$true,$true)
+            Check (!$dose.IsTag('PE_PHARMA_CONTRABAND_PROJECTION_V1') -and
+                [ContrabandHelper]::GetContrabandLevelInInt($dose) -eq 1) 'Certification after ES3 reload restores the independent low restriction'
+        }
         if($dose.identifier -ceq 'large_purple_injector') {$lastDose=$dose}
         if($data.uniqueId -eq 2100000110 -and $dose.GetTagReadonly('SELECTED_CHEM_ID_TAG').GetString() -cne 'large_purple_injector') {throw 'Finisher retained its retired selection'}
         $changed++
@@ -374,6 +388,7 @@ $null=$bottle.EnableTag('LIQUID_CONTAINER_TAG')
 $null=$bottle.ModifyTag('LIQUID_CONTAINER_CAPACITY',[Action[TagState]]{param($t) $null=$t.Enable().SetInt(4000)})
 [ChemicalHelper]::SetChemContentUL($bottle,'pe_immunivax',3800)
 [ChemicalHelper]::SetChemContentUL($bottle,'starch',200)
+Check ([WaterHelper]::GetTotalVolume($bottle) -eq 4000) 'Finisher source bottle starts with the complete 4000 uL dose'
 $inputSlot=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([GameSlotInventory])
 [GameSlotInventory].GetField('currentItem',$inst).SetValue($inputSlot,$bottle)
 [UISettings]::current=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([UISettings])
@@ -391,7 +406,7 @@ $achievements=[Runtime.Serialization.FormatterServices]::GetUninitializedObject(
 [AchievementTracker].GetField('<Instance>k__BackingField',$static).SetValue($null,$achievements)
 try {[void]$actionContext.GetMethod('<ChemFinisher>b__4',$inst).Invoke($button,@())}
 catch {throw "Native finisher action: $($_.Exception.InnerException)"}
-if ($resultItems.Count -ne 1 -or [ChemicalHelper]::GetTotalVolume($bottle) -ne 0) {throw 'Finisher did not transfer one full dose to the output tray'}
+if ($resultItems.Count -ne 1 -or [WaterHelper]::GetTotalVolume($bottle) -ne 0) {throw 'Finisher did not transfer one full dose to the output tray'}
 $made=$resultItems[0]
 $made.uniqueId=$testId
 Check ((CallBrand 'Status' @($made)).ToString() -ceq 'Pending' -and !(CallBrand 'CanExtract' @($made))) 'A formed dose is self-made on the native SKU'

@@ -39,11 +39,15 @@ try {
     $privateSlot=Join-Path $work 'old.es3'
     Copy-Item -LiteralPath $slot -Destination $privateSlot
     function Run-Slot([string]$mode,[string]$file,[string]$package,[switch]$legacy) {
+        $kind = if ($legacy) { 'Workshop candidate' } else { 'retired test package' }
+        Write-Output "Round-trip: $mode on $kind"
         & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'SlotRoundTrip.ps1') -GameRoot $game -ModFolder $package -SlotCopy $file -Scenario $mode -WithMigration:$legacy
         if ($LASTEXITCODE) { throw "Slot round-trip failed for $mode" }
     }
     Run-Slot Historical $privateSlot $candidate -legacy
     Run-Slot Migrated $privateSlot $retired
+    Run-Slot Current (Join-Path $work 'workshop-current.es3') $candidate -legacy
+    Run-Slot Vanilla (Join-Path $work 'workshop-vanilla.es3') $candidate -legacy
     Run-Slot Current (Join-Path $work 'current.es3') $retired
     Run-Slot Vanilla (Join-Path $work 'vanilla.es3') $retired
     foreach ($suite in 'StartupAndSprites','CertificationDisplayAndDose','WaterQuality') {

@@ -119,7 +119,12 @@ $channelGroup = $tier.subtitle
 Check ($channelGroup -ceq "$id.Chemist" -and $foreign.subtitle -ceq 'Custom group') 'Definition creation groups only the chemist upgrades'
 $tier.subtitle = 'Old group'
 $progress.GetMethod('Loaded',$static).Invoke($null,@())
-Check ($tier.subtitle -ceq $channelGroup -and $foreign.subtitle -ceq 'Custom group') 'Loading applies the same group without changing other upgrades'
+$historicalBuild=(Get-FileHash -LiteralPath $mod.Location).Hash -ceq 'FA4377CABD49F9F0E4DC1E1ED91CC5BDD21D686767A0330B5FB8C5EFDAF977A6'
+if ($historicalBuild) {
+    Check ($tier.subtitle -ceq $channelGroup -and $foreign.subtitle -ceq 'Custom group') 'Historical build reapplies the group without changing other upgrade IDs'
+} else {
+    Check ($tier.subtitle -ceq 'Old group' -and $foreign.subtitle -ceq 'Custom group') 'Reloading preserves an external edit on the same tier and on a different upgrade'
+}
 $enabledField = $entry.GetType().GetField('Enabled',$static)
 $enabledField.SetValue($null,$false)
 try {
@@ -268,27 +273,8 @@ $one = [Collections.Generic.List[GameItem]]::new()
 $one.Add((New-TestItem $guide.item.id))
 Check (!$stockGuide.Invoke($null,@(1,$empty,$empty)) -and $stockGuide.Invoke($null,@(2,$empty,$empty))) 'Replacement stock begins at tier II when the guide is missing'
 Check (!$stockGuide.Invoke($null,@(4,$one,$empty)) -and !$stockGuide.Invoke($null,@(4,$empty,$one))) 'Owned or already displayed guides suppress duplicate offers'
-$parts = 'CURRENT_PART_FANTA','CURRENT_PART_PE_IMMUNIVAX','CURRENT_PART_MICROBE','CURRENT_PART_NIGHTMARE_EXTRACT','CURRENT_PART_SYNAPREST'
-$bottle = New-TestItem 'mini_bottle'
-$null = $bottle.EnableTag('LIQUID_CONTAINER_TAG')
-$prefix = $mod.GetType("$id.SynaprestReaction").GetMethod('Prefix',$static)
-function Check-Reaction([int[]]$start, [int[]]$expected, [bool]$reacted, [string]$message) {
-    for ($i=0; $i -lt $parts.Count; $i++) {
-        $null = $bottle.state.GetTag($parts[$i]).Enable().SetInt($start[$i])
-    }
-    $null = $bottle.state.GetTag('CURRENT_PART_WATER').Enable().SetInt(250)
-    $bottle.ValidateShapeState()
-    $reactionArgs = [object[]]@($bottle,$false)
-    $prefix.Invoke($null,$reactionArgs)
-    $actual = foreach ($part in $parts) { $bottle.state.GetTag($part).GetInt() }
-    Check ($reactionArgs[1] -eq $reacted -and ($actual -join ',') -ceq ($expected -join ',') -and
-        $bottle.state.GetTag('CURRENT_PART_WATER').GetInt() -eq 250) $message
-}
-Check-Reaction @(1000,1000,1000,1000,0) @(0,0,0,0,2000) $true 'One millilitre of each reagent makes two millilitres of Synaprest'
-Check-Reaction @(3000,2500,4000,2000,250) @(1000,500,2000,0,4250) $true 'Multiple doses preserve surplus reagents, existing product and unrelated liquid'
-Check-Reaction @(1000,1000,0,1000,4000) @(1000,1000,0,1000,4000) $false 'A missing reagent leaves the bottle untouched'
-$store.networkUpgrade[$ids[2]].state = 0
-Check-Reaction @(1000,1000,1000,1000,0) @(0,0,0,0,2000) $true 'Synaprest reacts before the tier IV handbook page'
+& pwsh -NoProfile -File (Join-Path $PSScriptRoot 'StartupReactions.ps1') -GameRoot $GameRoot -ModFolder $ModFolder
+if ($LASTEXITCODE) { throw "Startup reaction checks failed ($LASTEXITCODE)." }
 $motion = $mod.GetType("$id.MachineMotion").GetMethod('KeyFor',$static)
 Check ($motion.Invoke($null,@('PE_pharma_certifier_2026_11_07')) -ceq 'pe_labeler_2026_11_08' -and
     $motion.Invoke($null,@('PE_centrifuge')) -ceq 'pe_centrifuge') 'Machine types resolve to their packaged animation keys'
@@ -344,6 +330,17 @@ foreach ($language in 'en','zh','ru') {
     Check ($table.Count -gt 100) "$language package has $($table.Count) complete keys with valid format strings and rich text"
 }
 $entry.OnDisable()
+if (!$historicalBuild) {
+    Check ($tier.subtitle -ceq 'Old group') 'Real disable restores the group present before this instance was first projected'
+    $tier.subtitle = 'next enable baseline'
+    $entry.OnEnable()
+    $reused = [Collections.Generic.Dictionary[string,NetworkUpgrade]]::new()
+    $reused[$tier.id] = $tier
+    $defs.Invoke($null,@($reused))
+    Check ($tier.subtitle -ceq $channelGroup) 'A fresh enable binds the same live instance against its new baseline'
+    $entry.OnDisable()
+    Check ($tier.subtitle -ceq 'next enable baseline') 'The second real disable restores the second baseline'
+}
 Check ($null -eq (Hook 'OnGameLoadedInit') -and $null -eq (Hook 'OnPaperOpened')) 'Disabling unsubscribes the load and paper hooks'
 Check ($null -eq (Hook 'OnDifficultyApplied')) 'Disabling unsubscribes the staged gameplay installer'
 Check ($null -eq (Hook 'OnPlaceInventorInventoryItemEarly') -and $null -eq (Hook 'OnPlaceInventorInventoryItemLate')) 'Disabling unsubscribes both doctor stock hooks'

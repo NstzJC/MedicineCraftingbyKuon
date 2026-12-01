@@ -1,0 +1,65 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using HarmonyLib;
+
+public static partial class WaterQualityChecks
+{
+    public static string AuditProfileRoot;
+    private static void Snapshot(string stage, Harmony harmony, Assembly mod)
+    {
+        var targets = harmony.GetPatchedMethods().OrderBy(m => m.FullDescription()).ToArray();
+        var fields = typeof(ModHook).GetFields(AccessTools.all)
+            .Where(f => f.IsStatic && typeof(Delegate).IsAssignableFrom(f.FieldType));
+        var subscriptions = fields.SelectMany(f => ((Delegate)f.GetValue(null))?.GetInvocationList()
+            .Where(d => d.Method.DeclaringType.Assembly == mod).Select(d => f.Name + "=" + d.Method.Name)
+            ?? Enumerable.Empty<string>()).OrderBy(s => s).ToArray();
+        Console.WriteLine("STAGE\t" + WantedLocale + "\t" + stage + "\t" + targets.Length + "\t" + subscriptions.Length);
+        Console.WriteLine("EVENTS\t" + stage + "\t" + string.Join(",", subscriptions));
+        int expected = stage == "disabled" ? 0 : stage == "menu" || stage == "reenabled-menu" ? 2 :
+            stage == "difficulty" ? 31 : stage == "inventory" ? 38 : 41;
+        Check(targets.Length == expected && subscriptions.Length == (stage == "disabled" ? 0 : 20),
+            stage + " reached its expected owner and event counts");
+        foreach (var target in targets)
+        {
+            var p = Harmony.GetPatchInfo(target);
+            var hooks = p.Prefixes.Concat(p.Postfixes).Concat(p.Transpilers).Concat(p.Finalizers)
+                .Where(h => h.owner == Owner).Select(h => h.PatchMethod.DeclaringType.Name + "." + h.PatchMethod.Name);
+            Console.WriteLine(string.Join("\t", "TARGET", stage, target.DeclaringType.FullName, target.Name,
+                string.Join(",", target.GetParameters().Select(a => a.ParameterType.ToString())),
+                string.Join(",", hooks)));
+        }
+    }
+
+    private static int AuditLifecycle(string language, Harmony harmony, Assembly mod, IMod entry, Action loadAssets)
+    {
+        Snapshot("menu", harmony, mod);
+        Ready = false;
+        var difficulty = AccessTools.Method(typeof(ModHook), "FireOnDifficultyApplied");
+        Action enter = () => difficulty.Invoke(null, new object[] { "normal" });
+        Action inventory = () => ((Action)AccessTools.Field(typeof(ModHook), "OnGameLoadedLate").GetValue(null))();
+        enter();
+        Snapshot("difficulty", harmony, mod);
+        inventory();
+        Snapshot("inventory", harmony, mod);
+        Ready = true;
+        SelectLanguage(language);
+        if (InitializationCompleted != null) InitializationCompleted.DynamicInvoke(new object[] { null });
+        loadAssets();
+        Snapshot("localized", harmony, mod);
+        var complete = new HashSet<MethodBase>(harmony.GetPatchedMethods());
+        entry.OnDisable();
+        harmony.UnpatchAll(Owner);
+        Snapshot("disabled", harmony, mod);
+        harmony.PatchAll(mod);
+        entry.OnEnable();
+        Snapshot("reenabled-menu", harmony, mod);
+        enter();
+        inventory();
+        loadAssets();
+        Snapshot("reenabled-session", harmony, mod);
+        Check(complete.SetEquals(harmony.GetPatchedMethods()), "Restored the same target signatures after re-enable");
+        return 0;
+    }
+}

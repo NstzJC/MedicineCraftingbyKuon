@@ -18,7 +18,9 @@ foreach ($saved in $savedNodes) {
     [SaveItemNode].GetField('_values',$inst).SetValue($node,$values)
     $node.OnAfterDeserialize()
     $restored = Item $saved.identifier
-    $restored.state = $node.itemState
+    # DecodeNodesInternal restores each view from its own clone before any late projection.
+    $restored.state = $node.itemState.Clone()
+    $restored.modifiedState = $node.itemState.Clone()
     $data = $restored.state
     if ($saved.identifier -eq 'PE_network_registration_chip') {
         Check ($data.GetTag('PE_REGISTRATION_CHARGES').GetLong() -eq 8 -and $data.GetTag('PE_REGISTRATION_PROGRESS').GetInt() -eq 50) 'November 28 chip retains eight charges and fifty points'

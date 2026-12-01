@@ -1662,16 +1662,19 @@ Check ($modeFor.Invoke($vms,@($simCert)) -ceq '静态贴图') 'Broken certifier 
 $vmsType.GetField('useCycles',$inst).SetValue($vms,$true)
 Check ($modeFor.Invoke($vms,@($simCert)) -ceq '静态贴图') 'Broken certifier stays still in cycle mode'
 
-# #6 & #7 NativeDrugFactories skips Init during decoding & black_injector drops NARCOTIC
-$nativeFactoryClass=$mod.GetType('MedicineCraftingbyKuon.NativeDrugFactories').GetMethod('Postfix',$static)
+# Current builds project these doses at the identified directory exit; older releases used the concrete factory.
+$factoryType=$mod.GetType('MedicineCraftingbyKuon.NativeDrugFactories') ?? $mod.GetType('MedicineCraftingbyKuon.OriginalMedicineFactory',$true)
+$nativeFactoryClass=$factoryType.GetMethod('Postfix',$static)
 $freshBlack=Item 'black_injector'
+$freshBlack.uniqueId=16001
 $nativeFactoryClass.Invoke($null,@($freshBlack))
-Check (!$freshBlack.IsGameItemType('NARCOTIC') -and !$freshBlack.IsTag('NARCOTIC')) 'Native black injector factory no longer adds NARCOTIC'
+Check ([ChemicalHelper]::GetTotalVolume($freshBlack) -eq 4000 -and !$freshBlack.IsGameItemType('NARCOTIC') -and !$freshBlack.IsTag('NARCOTIC')) 'Fresh black injector has a complete dose without NARCOTIC'
 $decoding.SetValue($null,$true)
 try {
     $decodingPill=Item 'phagimycin_pill'
+    $decodingPill.uniqueId=16002
     $nativeFactoryClass.Invoke($null,@($decodingPill))
-    Check ($decodingPill.IsTag('CHEM_ITEM_TAG') -and ![ChemicalProductHelper]::HasChemicalPurity($decodingPill)) 'NativeDrugFactories skips composition fill while SaveManager.IsDecoding is true'
+    Check ($decodingPill.IsTag('CHEM_ITEM_TAG') -and ![ChemicalProductHelper]::HasChemicalPurity($decodingPill)) 'The factory binds chemistry and defers the dose fill during save decoding'
 } finally { $decoding.SetValue($null,$false) }
 
 # Equal managed doses can stack when vanilla permits it. For Immunivax, inspection marks and serials must match.

@@ -1,5 +1,6 @@
 #requires -Version 7.0
-param([string]$ModFolder, [string]$GameRoot = $env:PROBABLY_STOLEN_DIR)
+param([string]$ModFolder, [string]$GameRoot = $env:PROBABLY_STOLEN_DIR,
+    [ValidateSet('Lifecycle','Chemistry','ChemistryEarly','ChemistryCold','Items','Supply','Faults','Coverage','Scan')][string]$Audit)
 $ErrorActionPreference = 'Stop'
 if (!$GameRoot) { throw 'Pass -GameRoot or set PROBABLY_STOLEN_DIR.' }
 if (!$ModFolder) { $ModFolder = Join-Path $PSScriptRoot '../src/bin/MedicineCraftingbyKuon' }
@@ -16,7 +17,18 @@ Push-Location -LiteralPath $dir
 try {
     $refs = 'mscorlib','netstandard','System','System.Core','System.Xml','System.Xml.Linq','0Harmony','Assembly-CSharp','UnityEngine.CoreModule','UnityEngine.AudioModule','UnityEngine.UI','Unity.Localization'
     $refs = $refs | ForEach-Object { '/reference:' + (Join-Path $managed "$_.dll") }
-    & dotnet $csc /nologo /noconfig /nostdlib+ /platform:x64 /out:WaterQualityProbe.exe @refs (Join-Path $PSScriptRoot 'WaterQualityProbe.cs') (Join-Path $PSScriptRoot 'MachineWindowProbe.cs')
+    $probeSources = @((Join-Path $PSScriptRoot 'WaterQualityProbe.cs'), (Join-Path $PSScriptRoot 'MachineWindowProbe.cs'))
+    $defines = @()
+    if ($Audit) {
+        $sourceName = switch ($Audit) {
+            { $_ -in 'ChemistryEarly','ChemistryCold' } { 'Chemistry' }
+            { $_ -in 'Faults','Coverage' } { 'Diagnostics' }
+            default { $Audit }
+        }
+        $probeSources += Join-Path $PSScriptRoot ("Audit{0}.cs" -f $sourceName)
+        $defines += "/define:AUDIT_$($Audit.ToUpperInvariant())"
+    }
+    & dotnet $csc /nologo /noconfig /nostdlib+ /platform:x64 /out:WaterQualityProbe.exe @defines @refs @probeSources
     if ($LASTEXITCODE) { throw "Could not compile the water quality probe ($LASTEXITCODE)." }
     Copy-Item -LiteralPath $mod -Destination $dir
     $package = Split-Path -LiteralPath $mod
@@ -61,7 +73,12 @@ try {
         'UnityEngine.UIModule' = @{ 'Canvas' = 'get_scaleFactor' }
         'UnityEngine.AudioModule' = @{ 'AudioSource' = 'PlayHelper' }
     }
-    foreach ($dll in @('Assembly-CSharp','Unity.Localization','Unity.ResourceManager') + $nativeServices.Keys) {
+    if ($Audit -eq 'Lifecycle') {
+        $nativeServices['UnityEngine.CoreModule']['Application'] += 'get_persistentDataPath'
+    }
+    $sceneAssemblies = @('Assembly-CSharp','Unity.Localization','Unity.ResourceManager') + $nativeServices.Keys
+    if ($Audit -eq 'Scan') { $sceneAssemblies = @('UnityEngine.CoreModule') }
+    foreach ($dll in $sceneAssemblies) {
         $module = [Mono.Cecil.ModuleDefinition]::ReadModule((Join-Path $managed "$dll.dll"), $options)
         try {
             switch ($dll) {
@@ -164,6 +181,11 @@ try {
                                 $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
                                 continue
                             }
+                            if ($method.Name -eq 'get_persistentDataPath') {
+                                $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldsfld, $module.ImportReference(($checks.Fields | Where-Object Name -eq 'AuditProfileRoot')))
+                                $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
+                                continue
+                            }
                             if ($method.Name -eq 'PlayHelper') {
                                 $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
                                 $il.Emit([Mono.Cecil.Cil.OpCodes]::Call, $module.ImportReference(($checks.Methods | Where-Object Name -eq 'RecordAudio')))
@@ -185,9 +207,22 @@ try {
             $module.Write((Join-Path $dir "$dll.dll"))
         } finally { $module.Dispose() }
     }
-    foreach ($language in 'zh','en','ru') {
+    function Run-Locale([string]$language) {
         & (Join-Path $dir 'WaterQualityProbe.exe') $root $language $package
         if ($LASTEXITCODE) { throw "Water quality regression failed for $language ($LASTEXITCODE)." }
+    }
+    if ($Audit -eq 'ChemistryCold') {
+        $previousMode = $env:MEDICINE_AUDIT_CHEMISTRY_MODE
+        try {
+            foreach ($mode in 'Vanilla','Release','Ablated','Candidate') {
+                $env:MEDICINE_AUDIT_CHEMISTRY_MODE = $mode
+                Run-Locale 'zh'
+            }
+        } finally { $env:MEDICINE_AUDIT_CHEMISTRY_MODE = $previousMode }
+    } elseif ($Audit -eq 'Scan') {
+        Run-Locale 'zh'
+    } else {
+        foreach ($language in 'zh','en','ru') { Run-Locale $language }
     }
 } finally {
     if ($probe) { $probe.Dispose() }

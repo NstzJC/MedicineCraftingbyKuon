@@ -58,7 +58,7 @@ internal static class WaterQualityProbe
     }
 }
 
-public static class WaterQualityChecks
+public static partial class WaterQualityChecks
 {
     public static string Locale = "en";
     public static UnityEngine.Localization.Locale SelectedLocale;
@@ -158,6 +158,9 @@ public static class WaterQualityChecks
                 "Official mod-scan accepts the Release package");
             package.FolderPath = Environment.CurrentDirectory;
         }
+#if AUDIT_SCAN
+        if (language == "zh") return VerifyScannerHost();
+#endif
         AccessTools.Method(typeof(ModLoader), "LoadLocalization").Invoke(FormatterServices.GetUninitializedObject(typeof(ModLoader)),
             new object[] { package });
         SelectedLocale = (UnityEngine.Localization.Locale)FormatterServices.GetUninitializedObject(typeof(UnityEngine.Localization.Locale));
@@ -167,8 +170,18 @@ public static class WaterQualityChecks
         var settings = (LocalizationSettings)FormatterServices.GetUninitializedObject(typeof(LocalizationSettings));
         AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(settings, new IntPtr(2));
         LocalizationSettings.Instance = settings;
+#if AUDIT_CHEMISTRYCOLD
+        if (Environment.GetEnvironmentVariable("MEDICINE_AUDIT_CHEMISTRY_MODE") == "Vanilla") return AuditColdComparison(harmony);
+#endif
+#if AUDIT_CHEMISTRYEARLY
+        if (!Ready) { AuditChemistryEarly(); return 0; }
+#endif
         harmony.PatchAll(mod);
         var entry = (IMod)Activator.CreateInstance(mod.GetType(ModId + ".Entry", true));
+#if AUDIT_LIFECYCLE
+        AuditProfileRoot = Environment.CurrentDirectory;
+        entry.Init(manifest);
+#endif
         entry.OnEnable();
         Check(earlyGradeLookups == 0, "Quality translations requested during main-menu patching: " + earlyGradeLookups);
         // Stop at unrelated scene and configuration work so the actual loader hooks
@@ -195,7 +208,13 @@ public static class WaterQualityChecks
         Check(harmony.GetPatchedMethods().Select(m => m.DeclaringType).OrderBy(t => t.Name)
             .SequenceEqual(new[] { typeof(ModConfigWindow), typeof(NetworkUpgrade) }), "Only settings and network definitions are installed in the main menu");
 
+#if AUDIT_LIFECYCLE
+        return AuditLifecycle(language, harmony, mod, entry, loadAssets);
+#elif AUDIT_FAULTS
+        return AuditFaults(language, harmony, mod, entry, loadAssets);
+#else
         return CheckGame(language, harmony, mod, entry, package, settings, headless, loadAssets, otherMod);
+#endif
     }
 
     private static string unavailableTarget;
@@ -310,6 +329,20 @@ public static class WaterQualityChecks
                 Check(expected.All(method => applied.Contains(method)), "All declared hook kinds installed for " + type.Name);
             }
         }
+#if AUDIT_CHEMISTRY
+        AuditChemistry();
+        return 0;
+#elif AUDIT_ITEMS
+        AuditItems();
+        return 0;
+#elif AUDIT_SUPPLY
+        AuditSupply();
+        return 0;
+#elif AUDIT_COVERAGE
+        return AuditCoverage(harmony, mod, package.Localization[language], headless, tick);
+#elif AUDIT_CHEMISTRYCOLD
+        return AuditColdComparison(harmony);
+#else
         var translations = package.Localization[language];
         CheckAfterLoad(mod, translations);
         CheckGuideAndReadout(mod, translations);
@@ -405,6 +438,7 @@ public static class WaterQualityChecks
             entry.OnDisable();
         }
         return 0;
+#endif
     }
 
     // Get is backed by Translate. Allow item-name lookups through the game's GetLocalizedOrDefault as well.
@@ -661,12 +695,13 @@ public static class WaterQualityChecks
                 bottle.EnableTag("LIQUID_CONTAINER_TAG");
                 bottle.ModifyTag("LIQUID_CONTAINER_CAPACITY", tag => tag.Enable().SetInt(50000));
                 ChemicalHelper.SetChemContentUL(bottle, recipe.activeIngredientId, recipe.requiredVolume);
+                Check(WaterHelper.GetTotalVolume(bottle) == recipe.requiredVolume, "Finisher input holds the requested dose for " + id);
                 AccessTools.Field(typeof(GameSlotInventory), "currentItem").SetValue(slot, bottle);
                 machine.ModifyTag("SELECTED_CHEM_ID_TAG", tag => tag.Enable().SetString(id));
                 finishedDose = gradedForAchievement = null;
                 callback.Invoke(action, null);
                 Check(finishedDose?.identifier == id && ReferenceEquals(finishedDose, gradedForAchievement) &&
-                    ChemicalHelper.GetTotalVolume(bottle) == 0 && ChemicalHelper.GetTotalVolume(finishedDose) == recipe.requiredVolume &&
+                    WaterHelper.GetTotalVolume(bottle) == 0 && ChemicalHelper.GetTotalVolume(finishedDose) == recipe.requiredVolume &&
                     Math.Abs(ChemicalProductHelper.GetPurity(finishedDose) - 88) < 0.001 &&
                     (id == "salve" || finishedDose.GetTagReadonly("PE_PHARMA_ORIGIN_V2").GetString() == "self"),
                     "Tier zero native finisher packs one actual 88% dose and grades " + id);
