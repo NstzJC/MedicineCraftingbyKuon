@@ -15,7 +15,7 @@ namespace MedicineCraftingbyKuon
         }
     }
 
-    internal static class MachineMotion
+    internal static partial class MachineMotion
     {
         internal const int Columns = 8;
         internal const int RotorFrames = 56, LabelFrames = 48;
@@ -23,14 +23,15 @@ namespace MedicineCraftingbyKuon
         internal const double RotorFrameMs = 35 / PlaybackSpeed, LabelFrameMs = 40 / PlaybackSpeed;
         internal const string Always = "常态播放", OnUse = "成功操作时播放", Still = "静态贴图", Follow = "跟随原版机器运行动画";
         // The game stores the choice string and applies a dropdown by its index.
-        // Keep the four existing IDs first. The aliases accept older Chinese-only settings.
-        private static readonly string[] ModeChoices = {
-            "常态播放 / Always",
-            "操作时播放 / On Use",
-            "静态贴图 / Static",
-            "跟随原版动画 / Follow Vanilla",
-            Always, OnUse, Still, Follow
-        };
+        private static readonly string[] ModeChoices = BuildChoices();
+        private static string[] BuildChoices()
+        {
+            var choices = new List<string> { "常态播放 / Always", "操作时播放 / On Use", "静态贴图 / Static", "跟随原版动画 / Follow Vanilla" };
+            AppendLegacyChoices(choices);
+            return choices.ToArray();
+        }
+        static partial void AppendLegacyChoices(List<string> choices);
+        static partial void ReadLegacyMode(string raw, ref int index);
         private static ConfigEntry<string> setting;
         private static string lastSetting;
         private static double nextRuleCheck, nextFrameUpdate;
@@ -38,11 +39,14 @@ namespace MedicineCraftingbyKuon
 
         private static string NormalizeMode(string raw)
         {
-            if (string.IsNullOrEmpty(raw)) return Always;
-            if (raw == OnUse || raw == ModeChoices[1]) return OnUse;
-            if (raw == Still || raw == ModeChoices[2]) return Still;
-            if (raw == Follow || raw == ModeChoices[3]) return Follow;
-            return Always;
+            return ModeIndex(raw) switch { 1 => OnUse, 2 => Still, 3 => Follow, _ => Always };
+        }
+
+        private static int ModeIndex(string raw)
+        {
+            int index = Array.IndexOf(ModeChoices, raw, 0, 4);
+            if (index < 0) ReadLegacyMode(raw, ref index);
+            return Math.Max(0, index);
         }
 
         private sealed class Clip
@@ -113,8 +117,7 @@ namespace MedicineCraftingbyKuon
                 L.T("motion_mode_always", Always), L.T("motion_mode_on_use", OnUse),
                 L.T("motion_mode_static", Still), L.T("motion_mode_follow", Follow)
             };
-            int index = Array.IndexOf(ModeChoices, setting.Value);
-            dropdown.SetOptions(labels).SetIndex(Math.Max(0, index) % labels.Length, false);
+            dropdown.SetOptions(labels).SetIndex(ModeIndex(setting.Value), false);
         }
 
         internal static string KeyFor(string id)
