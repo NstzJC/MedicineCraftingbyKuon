@@ -144,8 +144,10 @@ public static partial class WaterQualityChecks
             string scan = (string)AccessTools.Method(typeof(ModLoader).Assembly.GetType("ModSecurityDebug"), "Scan")
                 .Invoke(null, new object[] { ModId });
             Console.WriteLine(scan);
-            Check(System.Xml.Linq.XDocument.Load(Path.Combine(releasePackage, "manifest.xml")).Root.Element("GameVersions")
-                .Elements("Version").Single().Value == "1.0.0", "Release manifest covers the 1.0.0 revision family");
+            var gameVersions = System.Xml.Linq.XDocument.Load(Path.Combine(releasePackage, "manifest.xml"))
+                .Root.Element("GameVersions").Elements("Version").Select(entry => entry.Value);
+            Check(gameVersions.OrderBy(version => version, StringComparer.Ordinal).SequenceEqual(new[] { "0.46D", "1.0.0" }),
+                "Release manifest declares the Rev13 version and the 1.0.0 revision family");
             var futureRules = scan.Split('\n').Where(line => line.IndexOf("from December 10, 2026", StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
             if (futureRules.Length > 0)
                 Check(futureRules.All(line => line.TrimEnd().EndsWith(": none", StringComparison.OrdinalIgnoreCase)),
