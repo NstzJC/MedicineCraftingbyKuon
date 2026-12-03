@@ -239,7 +239,7 @@ public static partial class WaterQualityChecks
             ("synaprest", 105, new[] { ("microbe",1000), ("fanta",1000), ("pe_immunivax",1000), ("nightmare_extract",1000) }),
             ("pe_oxymo", 55, new[] { ("dream_cap_extract",1000), ("acid",1000) }),
             ("pe_antibiotic", 45, new[] { ("microbe",2000), ("nightmare_extract",2000) }),
-            ("pe_salve", 155, new[] { ("pe_antibiotic",1000), ("plant_matter",2000) }),
+            ("pe_salve", 110, new[] { ("pe_antibiotic",1000), ("plant_matter",2000) }),
             ("pe_immunivax", 145, new[] { ("pe_antibiotic",1000), ("caffeine",2000), ("methylol",1000) })
         };
         for (int i = 0; i < samples.Length; i++)
@@ -271,6 +271,15 @@ public static partial class WaterQualityChecks
                 }
             });
             Check(Run() == baseline, "Restoring " + target.Name + " restores yield and notifications");
+        }
+        foreach (var (temp, expectedSalve) in new[] { (99, 0), (100, 100), (120, 100), (121, 0), (155, 0) })
+        {
+            var bottle = AuditBottle(temp, ("pe_antibiotic", 1000), ("plant_matter", 2000));
+            TemperatureReaction.Invoke(null, new object[] { bottle });
+            Check(LiquidAmount(bottle, "pe_salve") == expectedSalve &&
+                LiquidAmount(bottle, "pe_antibiotic") == 1000 - expectedSalve / 2 &&
+                LiquidAmount(bottle, "plant_matter") == 2000 - expectedSalve,
+                "Salve consumes the expected reagents and produces " + expectedSalve + " uL at " + temp + " C");
         }
         var empty = AuditBottle(55);
         ChemicalHelper.InitContainerTempFunction(empty);
@@ -416,10 +425,10 @@ public static partial class WaterQualityChecks
         var target = AccessTools.Method(typeof(WaterFeatureHelper), "OnLiquidContainerPourInto");
         void CheckReceiving(bool patched)
         {
-            var receiving = AuditBottle(155, ("pe_antibiotic", 1000), ("plant_matter", 2000));
+            var receiving = AuditBottle(110, ("pe_antibiotic", 1000), ("plant_matter", 2000));
             TemperatureReaction.Invoke(null, new object[] { receiving });
             Check(receiving.GetTagReadonly(salve).GetLong() == 950, "Receiver begins with 950 uL remaining");
-            WaterHelper.TransferLiquid(AuditBottle(155, ("pe_antibiotic", 1000), ("plant_matter", 2000)), receiving);
+            WaterHelper.TransferLiquid(AuditBottle(110, ("pe_antibiotic", 1000), ("plant_matter", 2000)), receiving);
             Check(LiquidAmount(receiving, "pe_antibiotic") == 1950 && (patched ? !receiving.IsTag(salve) :
                 receiving.GetTagReadonly(salve).GetLong() == 950), "Receiver batch right after native transfer, reconciled=" + patched);
             receiving.ModifyTag("CONTAINER_TEMP_TAG", t => t.Enable().SetDouble(20));
@@ -434,7 +443,7 @@ public static partial class WaterQualityChecks
                 "Immediate native encode/decode retains quantities, foreign field and expected checkpoint, reconciled=" + patched);
             TemperatureReaction.Invoke(null, new object[] { restored });
             Check(LiquidAmount(restored, "pe_salve") == 100, "Off-temperature restored bottle makes no extra product");
-            restored.ModifyTag("CONTAINER_TEMP_TAG", t => t.Enable().SetDouble(155));
+            restored.ModifyTag("CONTAINER_TEMP_TAG", t => t.Enable().SetDouble(110));
             TemperatureReaction.Invoke(null, new object[] { restored });
             Check(restored.GetTagReadonly(salve).GetInt() == 1950, "First in-range reaction after reload uses 1950 uL");
         }
@@ -444,15 +453,15 @@ public static partial class WaterQualityChecks
             try
             {
                 foreign.Patch(target, prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(MarkForeignPour)));
-                var receiver = AuditBottle(155, ("pe_antibiotic", 1000), ("plant_matter", 2000));
+                var receiver = AuditBottle(110, ("pe_antibiotic", 1000), ("plant_matter", 2000));
                 TemperatureReaction.Invoke(null, new object[] { receiver });
-                var water = AuditBottle(155, ("water", 10));
+                var water = AuditBottle(110, ("water", 10));
                 WaterHelper.TransferLiquid(water, receiver);
                 WaterFeatureHelper.OnLiquidContainerPourInto(receiver, water, false);
                 Check(receiver.GetTagReadonly(salve).GetLong() == 950 && receiver.GetTagReadonly(salve).GetDouble() == 5 &&
                     receiver.GetTagReadonly("FOREIGN_POUR_COUNT").GetInt() == 2 && LiquidAmount(receiver, "water") == 10,
                     "Repeated receive notifications preserve an unchanged active batch, added water and both independent callback writes");
-                var add = AuditBottle(155, ("pe_antibiotic", 1000), ("plant_matter", 2000));
+                var add = AuditBottle(110, ("pe_antibiotic", 1000), ("plant_matter", 2000));
                 WaterHelper.TransferLiquid(add, receiver);
                 WaterFeatureHelper.OnLiquidContainerPourInto(receiver, add, false);
                 Check(!receiver.IsTag(salve) && LiquidAmount(receiver, "pe_antibiotic") == 1950 &&
@@ -460,9 +469,9 @@ public static partial class WaterQualityChecks
                 var after = new HarmonyMethod(typeof(WaterQualityChecks), nameof(LateForeignReagents)) {
                     priority = Priority.Last, after = new[] { Owner, "audit.medicine.receiving-bottle" } };
                 foreign.Patch(target, postfix: after);
-                receiver = AuditBottle(155, ("pe_antibiotic",1000), ("plant_matter",2000));
+                receiver = AuditBottle(110, ("pe_antibiotic",1000), ("plant_matter",2000));
                 TemperatureReaction.Invoke(null, new object[] { receiver });
-                WaterHelper.TransferLiquid(AuditBottle(155, ("water",10)), receiver);
+                WaterHelper.TransferLiquid(AuditBottle(110, ("water",10)), receiver);
                 Check(LiquidAmount(receiver, "pe_antibiotic") == 1950 && receiver.GetTagReadonly(salve).GetLong() == 950,
                     "Later foreign receive postfix adds actual reagents after the candidate, leaving a 950 uL checkpoint against 1950 uL at return");
                 TemperatureReaction.Invoke(null, new object[] { receiver });
@@ -549,7 +558,7 @@ public static partial class WaterQualityChecks
                 otherLiquid.displayName == "foreign" && dictionaryOnly.displayName == "later", "Split liquid registries keep both foreign references and names");
             Check(!Allowed("unlicensed_phagimycin_pill") && Allowed("pink_injector") && !Read(dose) && Read(salveDose),
                 "Only production and dose projection relying on the ambiguous liquid close");
-            var mixture = AuditBottle(155, (id,1000), ("plant_matter",2000));
+            var mixture = AuditBottle(110, (id,1000), ("plant_matter",2000));
             TemperatureReaction.Invoke(null, new object[] { mixture });
             Check(LiquidAmount(mixture, "pe_salve") == 0 && LiquidAmount(mixture, id) == 1000 &&
                 LiquidAmount(mixture, "plant_matter") == 2000 && !mixture.IsTag("PE_SALVE_BATCH_V1"),

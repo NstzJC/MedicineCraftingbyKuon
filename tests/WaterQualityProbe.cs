@@ -569,7 +569,11 @@ public static partial class WaterQualityChecks
                 book.pages.Skip(fixedPages.Length).Select(p => p.slots["title"]).SequenceEqual(titles.Take(count).Select(k => text[k])),
                 Locale + " guide unlocks the translated recipes at tier " + tier);
         }
-        Check(book.pages.Find(p => p.name == "salve").slots["reaction"].Contains("2") && book.pages.Find(p => p.name == "synaprest").slots["reaction"].Contains("2"), Locale + " recipe pages display the two non-conserving yields");
+        string salveRange = string.Format(text["guide_temp_range"], 100, 120);
+        Check(book.pages.Single(p => p.name == "salve").slots["reaction"] ==
+            string.Format(text["guide_r_salve_react"], salveRange, 20, 2, text["liq_salve"]),
+            Locale + " salve recipe shows " + salveRange + ", a 20-second hold and a two-part yield");
+        Check(book.pages.Single(p => p.name == "synaprest").slots["reaction"].Contains("2"), Locale + " Synaprest recipe shows its two-part yield");
         var blueBlood = book.pages.Single(p => p.name == "blueblood");
         var liquid = Liquid.LiquidDict["pe_biogel"];
         Check(liquid.displayName == text["liq_biogel"] && blueBlood.slots["reaction"].Contains(liquid.displayName) &&

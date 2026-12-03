@@ -96,8 +96,8 @@
       "MinimumStepUL": 100
     },
     "Salve": {
-      "MinTemperature": 150,
-      "MaxTemperature": 160,
+      "MinTemperature": 100,
+      "MaxTemperature": 120,
       "PercentPerTick": 5
     },
     "Immunivax": {

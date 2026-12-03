@@ -10,6 +10,7 @@
 
 Gameplay updates
 
+• Nightingale Salve now reacts at 100–120°C. Hold the mixture in this range for about 20 seconds.
 • I refactored the code around adapters, brought related gameplay rules together, improved compatibility, and added automatic migration for older saves. This should make bugs less likely.
 • Added crafting recipes for the Naloxgone Injector and a bag of Blue Blood.
 • Added the Ashvin Medical Master Plate. I hope you like the artwork!

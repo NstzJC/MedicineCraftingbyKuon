@@ -2444,7 +2444,7 @@ Notify-LiquidChanged $antibiotic
 Check (!$antibiotic.state.dict.ContainsKey($pending)) 'Removing the catalyst clears the antibiotic remainder'
 
 foreach ($case in @(
-    @{ product = 'salve'; contents = @{pe_antibiotic = 1000; plant_matter = 2000}; temperature = 155; stage = 'HandleProteinPrecipitation'; tag = 'PE_SALVE_BATCH_V1' },
+    @{ product = 'salve'; contents = @{pe_antibiotic = 1000; plant_matter = 2000}; temperature = 110; stage = 'HandleProteinPrecipitation'; tag = 'PE_SALVE_BATCH_V1' },
     @{ product = 'immunivax'; contents = @{pe_antibiotic = 1000; methylol = 1000; caffeine = 2000}; temperature = 145; stage = 'HandleMethylolHeatReaction'; tag = 'PE_IMMUNIVAX_BATCH_V1' }
 )) {
     $bottle = New-ReactionBottle $case.contents 20000 $case.temperature
