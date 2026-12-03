@@ -42,7 +42,7 @@
     <Content Include="../LICENSING.md" Link="LICENSING.md" />
     <Content Include="Art/preview.png" Link="preview.png" />
     <Content Include="Art/Paper/*.png" Link="Textures/Paper/%(Filename)%(Extension)" />
-    <Content Include="Art/pe_carmicheal_master_plate.png;Art/pe_pastel_master_plate.png;Art/pe_network_chip.png;@(BakedTexture)"
+    <Content Include="Art/guide_cover.png;Art/pe_*_master_plate.png;Art/pe_network_chip.png;@(BakedTexture)"
              Link="Textures/Items/%(Filename)%(Extension)" />
     <Content Update="@(Content)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Art/BakeMotion.cs;Art/housing.png;Art/pe_pharma_certifier.png;Build.ps1;Workshop/*" />

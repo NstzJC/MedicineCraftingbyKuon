@@ -32,6 +32,20 @@ namespace MedicineCraftingbyKuon
 
         internal static bool HasGuide(IEnumerable<GameItem> items) => items.Any(item => item?.identifier == MedicineCatalog.GuideItem);
 
+        internal static IEnumerable<GameItem> OwnedStockItems(List<GameItem> playerItems = null)
+        {
+            var shop = EmporiumEntry.Instance;
+            if (shop == null) return Enumerable.Empty<GameItem>();
+            // The doctor's inventory query includes the temporary back counter used during travel.
+            // Hireling, recoverable trash and cassette inventories are separate host roots.
+            return (playerItems ?? shop.GetAllOwnedItems(false, true))
+                .Concat(GraphUtils.FindAllChildrenType<GameItem>(shop.hirelingInv))
+                .Concat(GraphUtils.FindAllChildrenType<GameItem>(shop.trashcanInvElement))
+                .Concat(GraphUtils.FindAllChildrenType<GameItem>(shop.cassettePlayerElement))
+                .Where(item => item != null && item.unitCount > 0 && !GeneralHelper.IsDisplayOnly(item) &&
+                    GeneralHelper.IsItemEffectivelyOwned(item));
+        }
+
         internal static bool GuideAvailable() => ModHelper.GetPaperBookIds(Entry.Id).Contains(MedicineCatalog.GuideBook);
         internal static bool IsReadableGuide(GameItem item) =>
             item?.identifier == MedicineCatalog.GuideItem && item.unitCount > 0 && item.IsTag("GUIDE_PAPER_TAG") &&

@@ -27,10 +27,10 @@ namespace MedicineCraftingbyKuon
             // The decoder needs the targeting callbacks now and will replace the factory's tags next.
             if (SaveManager.IsDecoding)
                 ChemicalHelper.InitChemItem(item, isBlendable: true, isSoluble: true);
-            else RestoreComposition(item, r);
+            else RestoreComposition(item, r, newStock: true);
         }
 
-        internal static void RestoreComposition(GameItem item, RecipeSpec r)
+        internal static void RestoreComposition(GameItem item, RecipeSpec r, bool newStock = false)
         {
             if (!ChemistryRegistry.PrepareDoseIngredient(r) || !ChemistryRegistry.CanReadContents(item) ||
                 r.Id == MedicineCatalog.Pink && Oxymo.HasOtherContents(item.state, item.modifiedState)) return;
@@ -39,10 +39,26 @@ namespace MedicineCraftingbyKuon
             {
                 // InitChemItem zeros every liquid, so only use it on an empty dose.
                 ChemicalHelper.InitChemItem(item, isBlendable: true, isSoluble: true);
-                FillMissingDose(item, r);
+                FillMissingDose(item, r, newStock: newStock);
             }
             RestoreProductGrade(item, r.Ingredient);
             DrugSaleFeedback.EnsureIntent(item, r);
+        }
+
+        internal static bool EnsureBuyerGrade(GameItem item)
+        {
+            if (!ChemicalProductHelper.HasChemicalPurity(item)) return true;
+            var grade = ChemicalProductHelper.GetChemicalFeature(item);
+            if (grade?.realCondition != null && grade.fakeCondition != null) return true;
+
+            // An item can arrive after the session's inventory walk. Only measured material
+            // can establish a missing grade at the counter; a numeric label alone cannot.
+            var recipe = RecipeSpec.Find(item.identifier);
+            if (SaveManager.IsDecoding || !ChemistryRegistry.CanProjectGrades || recipe == null ||
+                !Matches(item, recipe.Ingredient) || Oxymo.HasOtherContents(item) ||
+                !ChemistryRegistry.CanUseDose(item) || ChemicalHelper.GetTotalVolume(item) <= 0) return false;
+            RestoreProductGrade(item, recipe.Ingredient);
+            return ChemicalProductHelper.GetChemicalFeature(item)?.GetCurrentItemCondition() != null;
         }
 
         internal static void RestoreProductGrade(GameItem item, string ingredient)
@@ -66,20 +82,18 @@ namespace MedicineCraftingbyKuon
             }
             var grade = ChemicalProductHelper.GetChemicalFeature(item);
             var label = grade?.fakeCondition;
-            bool exposed = grade?.IsExposed() == true, disabled = grade?.isDisabled == true;
             bool relabeled = label != null && label.identifier != grade.realCondition?.identifier;
-            // Vanilla grades the actual mixture and writes both conditions on the same feature.
+            // Rev13 updates both conditions on the existing feature. It leaves exposure and
+            // disabled state alone; calling SetExposed again would replay activation callbacks.
             ChemicalProductHelper.GradeProduct(item);
-            var current = ChemicalProductHelper.GetChemicalFeature(item);
-            if (current != null && grade != null)
+            if (relabeled)
             {
-                if (relabeled) current.fakeCondition = label;
-                current.isDisabled = disabled;
-                current.SetExposed(exposed);
+                grade.fakeCondition = label;
+                grade.isFeatureMatch = label.identifier == grade.realCondition?.identifier;
             }
         }
 
-        internal static void FillMissingDose(GameItem item, RecipeSpec recipe, int? defaultActiveUL = null)
+        internal static void FillMissingDose(GameItem item, RecipeSpec recipe, int? defaultActiveUL = null, bool newStock = false)
         {
             int? activeUL = defaultActiveUL;
             if (item.IsTag("CHEMICAL_PRODUCT_PURITY_TAG"))
@@ -93,7 +107,18 @@ namespace MedicineCraftingbyKuon
                 ChemicalHelper.SetChemContentUL(item, recipe.Ingredient, activeUL.Value);
                 ChemicalHelper.SetChemContentUL(item, "starch", recipe.Volume - activeUL.Value);
             }
-            else ChemFinisherRecipe.SetCompositionByPurity(item, 60, 80, recipe.Volume, recipe.Ingredient);
+            else
+            {
+                // A previously unmeasured old dose follows its original fallback. The selected
+                // stock standard applies to new factory doses only. The host excludes the upper bound.
+                var (minimum, maximum) = (newStock ? MedicinePuritySettings.Baseline : null) switch
+                {
+                    "near_pharma" => (80, 90),
+                    "pharma_grade" => (90, 99),
+                    _ => (60, 80)
+                };
+                ChemFinisherRecipe.SetCompositionByPurity(item, minimum, maximum, recipe.Volume, recipe.Ingredient);
+            }
             item.ModifyTag(ActiveIngredientTag, tag => tag.Enable().SetString(recipe.Ingredient));
         }
     }

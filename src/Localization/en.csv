@@ -23,8 +23,8 @@ immunivax_self_batch,Self-Crafted
 # Network Upgrades & Progression
 channel_chemist,Chemist
 channel_chemist_tier,Chemist {0}
-upgrade_chemist_2,Receive the guide with pages for Phagimycin and Oxymo. The Chemist starts selling the Carmicheal master plate.
-upgrade_chemist_3,Adds Nightingale Salve and Immunivax to the guide.
+upgrade_chemist_2,Receive the guide with Phagimycin, Oxymo and Naloxgone recipes. The Chemist starts selling the Carmicheal master plate.
+upgrade_chemist_3,Adds Nightingale Salve, Immunivax and Blue Blood to the guide. The Chemist starts selling the Ashvin Medical Master Plate.
 upgrade_chemist_4,Adds Synaprest to the guide. The Chemist brings the Pastel plate and {0} original Synaprest injectors per visit at {1}% of the usual price.
 chemist_visit_discount,Retired Chemist offer · {0}% of the usual price
 notify_guide_delivered,Patent Medicine & Certification Guide delivered to your back counter or inventory.
@@ -74,8 +74,10 @@ cert_tip_extract_ready,Signature isotope extractable
 
 # Master Plates & Confrontation
 company_carmicheal,Carmicheal Pharmaceutical
+company_ashvins,Ashvin Medical
 company_pastel,Pastel Corp
 plate_carmicheal_name,Carmicheal Master Plate
+plate_ashvins_name,Ashvin Medical Master Plate
 plate_pastel_name,Pastel Master Plate
 plate_desc,<size=100%>Insert into the Medicine Certifier to stamp a batch with this brand.</size>\n<size=100%>Reusable.</size>
 confront_poor,Just a printed stamp—this batch's certification is fake.
@@ -102,9 +104,9 @@ chip_note_no_power, (Insufficient power)
 
 # Medicine Certifier
 certifier_name,Medicine Certifier
-certifier_desc,Extracts signature isotopes from factory medicines into per-brand reservoirs. Insert a Master Plate to certify batches; install an Intrusion Chip to accumulate registry charges overnight.
+certifier_desc,Extracts isotopes from factory medicines and branded goods into separate brand reservoirs. Insert a plate to certify medicine or a chip to build registry charges overnight.
 panel_modules,Modules
-panel_drugs,Medicines
+panel_drugs,Medicines & Donors
 panel_plate,Plate
 panel_certify,Certify
 cert_btn_0,Stamp Only
@@ -113,13 +115,14 @@ cert_btn_2,Registry
 cert_btn_3,Full Cert
 cert_btn_extract,Extract Isotope
 certifier_smart_extract,Smart Extraction
-certifier_smart_extract_tip,Keep the medicine's isotope certification when extracting. The amount collected is reduced according to machine efficiency.
-certifier_err_smart_zero,Smart Extraction yields 0 µL per unit. Raise efficiency to +{0}% or turn Smart Extraction off.
-certifier_mod_perf,Nightly {0} pts · Extract {1}/{2} brands
-certifier_mod_eff,Batch {0} kJ · Night {1} kJ · {2} µL/dose
+certifier_smart_extract_tip,Factory medicines keep their isotope. Efficiency determines the yield from medicines. Other branded goods give the same amount in both modes.
+certifier_err_smart_zero,Smart Extraction yields 0 µL per factory dose. Raise efficiency to +{0}% or turn Smart Extraction off.
+certifier_mod_perf,Nightly cracking progress {0} pts
+certifier_mod_eff,{0} kJ per certification batch, nightly cracking energy {1}%, isotope used per irradiated dose {2}%
 certifier_mod_qual,Certifies {0}/{1} drugs
 certifier_err_machine,Requires an owned, working machine
 certifier_err_plate,Insert your own Master Plate
+certifier_offline_plate,Carmicheal's low- and mid-tier product lines do not require online registration.
 certifier_err_quality,Increase machine Quality to certify
 certifier_err_no_drugs,No eligible medicines to process
 certifier_err_iso_short,Need {0} µL of this brand's isotope
@@ -131,19 +134,19 @@ certifier_tray_progress,Tray upgrade · Metal ingots fitted: {0}/{1}
 certifier_tray_expanded,Tray expanded to {0} rows × {1} columns. Registry charges per batch: {2}.
 certifier_err_power,Insufficient power
 certifier_err_perf,Increase machine Performance to extract
-certifier_err_no_donors,No extractable factory medicines
+certifier_err_no_donors,No eligible isotope donors
 certifier_err_stock_full,Reservoir full
+certifier_err_batch_too_large,This batch needs more isotope than the reservoir can hold. Certify fewer doses at a time.
 certifier_locked_perf,{0} (needs {1}% Perf.)
 certifier_locked_qual,{0} (needs {1}% Qual.)
 certifier_plate_readout,Plate: {0}
 certifier_plate_stock,  Isotope {0}
-certifier_extract_tip,No plate needed; mixed factory brands allowed.\nExtracts {0} µL per unit into each brand's reservoir.
-certifier_extract_preview,\nEst. yield: {0}.
+certifier_extract_preview,Est. yield: {0}.
 certifier_issuer_placeholder,the plate's brand
 certifier_drugs_count,{0} eligible dose(s) in tray
 certifier_drugs_generic,eligible doses in tray
 certifier_tip_print,Stamp {0} with {1}'s brand mark.
-certifier_tip_reprint_only,{0}\nCredentials already present; only reprinting the brand stamp.
+certifier_tip_reprint_only,{0}\nThis batch only needs the stamp.
 certifier_tip_iso_batch,Irradiate {0} dose(s) at {1} µL each,\nspending {3} µL of {2} isotope.
 certifier_tip_iso_generic,Irradiate eligible doses,\nspending {1} µL of {0} isotope per dose.
 certifier_tip_net_head,Intrusion Chip charges required: {1}.\nAccess {0}'s registry
@@ -152,9 +155,9 @@ certifier_tip_net_only,\nand register {0} under {1}.
 certifier_cap_drugs,Can certify: {0}
 certifier_cap_verb,certify
 certifier_cap_extract,Need +{0}% Performance to extract {1} isotope.
-certifier_btn_power,\nBatch power: {0} kJ.
-certifier_btn_locked_perf,\nLow Performance ({0}): {1}
-certifier_btn_locked_qual,\nLow Quality ({0}): {1}
+certifier_btn_power,Batch power: {0} kJ.
+certifier_btn_locked_perf,Low Performance ({0}): {1}
+certifier_btn_locked_qual,Low Quality ({0}): {1}
 certifier_notify_extract,Isotope stored: {0}.
 certifier_notify_cert,Completed {0} for {1} dose(s).
 
@@ -193,6 +196,21 @@ stat_eff,Eff
 stat_qual,Qual
 machine_need_quality,Need +{0}% Quality to {1} 
 motion_cfg_cat,Machine Animation
+module_factor_section,Machine module effects
+module_performance_factor,Performance multiplier
+module_factor_tip,A higher multiplier means you need a smaller module bonus for the same effect.
+module_performance_example,"At +{0}% performance, the centrifuge separates up to {1} per run. The certifier earns {2} cracking points per night."
+module_extract_ready,The certifier can extract signature isotopes from {0}.
+module_extract_next,Add another {0}% performance to extract signature isotopes from {1}.
+module_extract_all,The certifier can extract signature isotopes from every company.
+module_efficiency_example,"At +{0}% efficiency, the centrifuge uses {1} kJ per run. The certifier uses {2} kJ per batch and {3} kJ per night of cracking."
+module_efficiency_isotope,Irradiation uses {0} µL of isotope per dose. Smart extraction recovers {1} µL per dose.
+module_quality_example,"At +{0}% quality, the centrifuge can separate particles of size {1} or larger."
+module_certify_ready,The certifier can certify the following medicines: {0}.
+module_certify_next,Add another {0}% quality to certify the following medicines: {1}.
+module_certify_all,The certifier meets the quality requirement for every certifiable medicine.
+module_efficiency_factor,Efficiency multiplier
+module_quality_factor,Quality multiplier
 motion_mode_always,Always
 motion_mode_on_use,On use
 motion_mode_static,Static
@@ -210,61 +228,81 @@ guide_lbl_materials,Ingredients & Ratio
 guide_lbl_reaction,Reaction Conditions
 guide_lbl_forming,Forming & Dose
 guide_lbl_cert,Certification
-guide_cert_body,Certify in the Medicine Certifier with the {0}.
+guide_cert_body,Use the {0} for the optical stamp and isotope certification.
+guide_cert_with_registry,"Use the {0} for the optical stamp, isotope certification and online registration."
 guide_plate_carmicheal,Carmicheal Master Plate
 guide_plate_pastel,Pastel Master Plate
 
 guide_r_pill_title,Phagimycin Pill
-guide_r_pill_mat,Blend Nightmare Shrooms into paste, add 5x alcohol, and extract at 40–50°C. Separate Nightmare Extract.
-guide_r_pill_react,Mix at least {4} mL each of {7} and {8} at {0}. Extract converts into Phagimycin; {8} are reusable.
-guide_r_pill_form,Separate Phagimycin, dry volatiles, and press in the Chem Finisher at {0}/pill. Produces Unlicensed Pills.
+guide_r_pill_mat,Extract Nightmare Shroom Mash at 40–50°C with five volumes of alcohol. Separate at least {0} of extract.\nAdd at least {0} of Microbes as the catalyst.
+guide_r_pill_react,Hold at {0}. The microbes can be reused.
+guide_r_pill_form,Separate and dry {1}. Press {0} per tablet.
 
 guide_r_oxymo_title,Oxymo
-guide_r_oxymo_mat,Blend Dream Cap Shrooms into paste, add 5x alcohol, and extract at 40–50°C. Separate Dream Cap Extract.
-guide_r_oxymo_react,Heat at {0}. Each {5} mL {7} + {6} mL {8} yields {2} mL Oxymo.
+guide_r_oxymo_mat,Dream Cap Extract: add five volumes of alcohol per volume of Dream Cap Mash and extract at 40–50°C.\nAn equal volume of acid.
+guide_r_oxymo_react,{0}. The reaction speeds up at {1}°C and above.
 guide_r_oxymo_form,Separate and dry Oxymo, then load into syringes in the Chem Finisher at {0}/dose.
 
-guide_r_salve_mat,Mix {0} part {4} with {1} parts {5} in one bottle.
-guide_r_salve_react,Hold at {0} for ~{1}s to produce {2} parts {3}.
-guide_r_salve_form,Separate and dry {1}, then pack in the Chem Finisher at {0}/jar. Ready to sell without certification.
+guide_r_salve_mat,{0} part {4} and {1} parts {5}.
+guide_r_salve_react,Hold at {0} for about {1} s to make {2} parts {3}.
+guide_r_salve_form,Separate and dry {1}. Pack {0} per jar. Ready to sell.
 
 guide_r_immunivax_title,Immunivax
-guide_r_immunivax_mat,Mix {0} parts {4}, {1} part {5}, and {2} part {6} in one bottle.
-guide_r_immunivax_react,Hold at {0} for ~{1}s to synthesize {2} parts Immunivax Base.
-guide_r_immunivax_form,Dry volatiles and form Immunivax at {0}/dose. Centrifuge Immunivax Base first for higher purity.
+guide_r_immunivax_mat,"{0} parts {4}, {1} part {5} and {2} part {6}."
+guide_r_immunivax_react,Hold at {0} for about {1} s to make {3}.
+guide_r_immunivax_form,Separate and dry {1}. Fill each injector with {0}.
 
 guide_r_synaprest_title,Synaprest
-guide_r_synaprest_mat,Mix {0} mL each of {4}, {5}, {6}, and {7} (scales proportionally).
-guide_r_synaprest_react,Reacts at room temp: {5} mL of all four yields {2} mL Synaprest. Excess reagents remain in the bottle.
-guide_r_synaprest_form,Separate and dry Synaprest, then form Synaprest Injectors in the Chem Finisher at {0}/dose.
+guide_r_synaprest_mat,"{0} part each of {4}, {5}, {6} and {7}."
+guide_r_synaprest_react,Mix at room temperature to make {2} parts {3}.
+guide_r_synaprest_form,Separate and dry {1}. Fill each injector with {0}.
+
+guide_foreword_title,Foreword
+guide_foreword_debt,You’re holding this booklet because they still owe me my pension and my consulting fees. I can’t fathom how their minds work. Maybe they put too much faith in Security and their wiretaps.
+guide_foreword_monopoly,Doesn’t matter now.\nThese crooks make their money on monopolies. Each drug company tends its little patch and figures it can sleep easy.
+guide_foreword_security,"Fair enough. Most people can’t get the formulas. Those with connections can get them, but all they can make is unlicensed medicine. The companies pay Security handsomely. If they catch you with an unlicensed batch, they won’t go easy on you."
+guide_foreword_li,"One fellow figured a brand-new drug wouldn’t need certification. Li Bei Wen, I think his name was. You’ve seen how he’s doing. I have my doubts he’ll see another sunrise."
+guide_foreword_cost,I went another way. Make a fake that passes for the real thing.\nOthers have tried. But those actuaries earn their keep. They price the stuff just low enough that faking it costs far more than buying the genuine article.
+guide_foreword_continued,Foreword (continued)
+guide_foreword_machine,"Luckily, Wild and Dr. Jackson know people I’d never think to ask. Between us we found a way to make a convincing knockoff on the cheap. The certifier does optical transfers, isotope extraction, irradiation, even automated cracking. Quite a piece of kit."
+guide_foreword_plates,I may yet get my hands on their formulas and the master plates for their optical security marks.
+guide_foreword_carm,"Your part’s simple. Make the drug to the formula. Fit the plate in the certifier, extract the signature isotope from that company’s products, and use both to certify your batch. That’ll do for Carmicheal’s low- and mid-range lines."
+guide_foreword_pastel,The high-end stuff is trickier. Take Pastel’s Synaprest Injector. You’d have to get into their database for genuine serial numbers. Good luck with that. Though I hear the doctor might know someone.
+guide_foreword_deal,Get Wild to vouch for you and I’ll supply the formulas and get you the plates. I mean to collect some of that pension and those consulting fees.
+guide_foreword_closing,Pleasure doing business with you.
+guide_foreword_signature,The retired chemist
 
 guide_p1_sec,Patent Drugs & Brands
-guide_p1_intro,Match plate to brand. Right column shows Quality required to certify. Chemist sells Carmicheal at Tier II, Pastel at Tier IV.
+guide_p1_intro,"Carmicheal Pharma has all but cornered the low- and mid-range drug market. Lucky for us, their products usually don’t need online registration. Once our partnership reaches Tier II, I’ll see if I can get you one of their optical master plates. I’ll leave it with the doc so you can buy it when you need it."
+guide_p1_drug_label,Patent medicine
+guide_p1_quality_label,Required Quality bonus
+guide_p1_ashvins_intro,"Ashvin Medical’s restorative treatments have quite a following at the high end. So far I’ve only got the formula for their flagship, Blue Blood. Put up the funds to bring our partnership to Tier III and I think I can get hold of their optical master plate. Irradiation denatures “Blue Blood”, so their products usually carry no signature isotope. They do always have an online registration, though."
+guide_p1_pastel_intro,"Pastel Corp sticks to the high end of the drug market. That keeps them out of a head-on fight with Carmicheal Pharma. I had a hand in bringing Synaprest to market myself… but as you can see, the company owns the patent now."
 guide_p1_carmicheal_name,Carmicheal Pharma
-guide_p1_carmicheal_use,Phagimycin\nOxymo\nImmunivax
+guide_p1_carmicheal_use,Phagimycin\nOxymo\nImmunivax\nNaloxgone
 guide_p1_pastel_name,Pastel Corp
 guide_p1_pastel_use,Synaprest Injector
 guide_p1_trade_name,Selling Medicine
 guide_p1_trade,Upper Level buyers and anyone who refuses contraband reject uncertified drugs. Type and purity must also fit. Willing buyers offer {0} or {1} with an analyzer outside Security. Exposed fakes are checked again.
-guide_p1_salve,Nightingale Salve is regular medical stock—no certification needed.
 
 guide_p2_sec,Isotopes & Online Registry
-guide_p2_print,Full cert needs matching isotope + online registry. Wrong brand: anyone catches it. Stamp only: fake-cig spotters. Missing/wrong isotope: chem analyzers.
+guide_p2_print,Drug companies give their low- and mid-range products an optical security mark and a signature isotope as a second check. High-end drugs also go on an online register you can check anytime. Access isn’t as cheap as it was fifty years ago. Not everyone can afford it.
+guide_p2_buyers,"An optical stamp alone will fool most people who buy your homemade meds, provided you stamp the right brand. Buyers with a chemical analyzer will check the isotope too. If a drug can be looked up online, an old hand will check every last dose. Know who you’re selling to."
 guide_p2_iso_name,Extract & Irradiate
-guide_p2_iso_use,Green: donors. Amber: incomplete certification. Cyan/amber: containers and tabs. Mix brands without a plate. Extract once per unit. Normal yield: {0} µL.
-guide_p2_iso_cost,Smart Extraction keeps certification and stores {0} µL minus the irradiation cost by brand. Cost starts at {1} µL and falls by 1 µL per +{2}% efficiency to {3} µL at +{4}%.
+guide_p2_iso_use,"Feed it anything from the factory. Food, meds, even tools. If it carries a signature isotope, the machine can extract it. Strip all the isotope from a genuine drug and you’ve got a fake that won’t pass a full check. That’s why we built Smart Extraction. If your machine’s efficient enough, it leaves just enough isotope in the drug."
 guide_p2_reg_name,Online Registry
-guide_p2_reg_use,Chip per night: {0} kJ, {1} pts (+{2} per +{3}% Perf.). Every 100 pts adds 1 charge to its display. Drag metal ingots onto the machine: 4 add 4 columns, up to 12.
-guide_p2_buttons,Full Cert stamps the plate brand and replaces missing or mismatched isotopes. When a batch needs registry, a 4/8/12-column tray spends 1/2/3 charges. Base power: {0} kJ per batch.
+guide_p2_reg_use,"That thing on the left gets your high-end drugs on the register. It banks computing power for cracking every night. The better your certifier’s Performance, the more it saves up. Every {0} points buys one crack at the company whose plate you’ve fitted. That registers every dose you put in."
 
 guide_p3_sec,Centrifuge, Finisher & Certifier
 guide_p3_cent_name,Centrifuge
-guide_p3_cent_use,Add battery & two bottles. Click underlined names to preview, then Start. Base {0} mL max, {1} kJ. Perf. raises cap, Qual. lowers min size, Eff. cuts power.
+guide_p3_cent_use,Higher Quality lets you separate finer particles. Higher Performance lets you separate more material per run.
+guide_p3_cent_quality,Quality\nneeded
+guide_p3_cent_coarse,Plant Matter  {0}\nPhysical Contaminant  {1}\nMicrobes  {2}
+guide_p3_cent_fine,Active Gel  {0}\nWater  {1}\nPhagimycin  {2}
 guide_p3_fin_name,Chem Finisher
-guide_p3_fin_use,"All five recipes work from day one. Pack a dose from the dried mix in its original proportions. Impurity starts at 12%, falling to 6%, 3%, 1% or 0% with 1–4 modules."
+guide_p3_fin_use,Use it to package the active ingredient. Then take the finished medicine in for certification.
 guide_p3_cert_name,Medicine Certifier
-guide_p3_cert_use,Dr. Jackson sells both machines. Chips are guaranteed on Mondays and have a 10% chance on other days. The certifier is mid contraband and plates are high contraband. Stamping keeps the original source.
-guide_p3_extract,Performance needed for isotope extraction:\nCarmicheal +{0}%, Pastel +{1}%.
+guide_p3_cert_use,"Buy one from Dr. Jackson. It extracts signature isotopes from a company’s products and uses them to certify your homemade meds. Get hold of the legendary Network Intrusion Chip and it’ll even break into the company database for you and fetch genuine serial numbers. I hear the doc might sell the chip on Mondays.\nPerformance needed for isotope extraction: Carmicheal +{0}%, Ashvin +{1}%, Pastel +{2}%."
 
 guide_part_nightmare_extract,Nightmare Extract
 guide_part_microbe,Microbes
@@ -276,5 +314,27 @@ guide_part_caffeine,Caffeine
 guide_part_methylol,Methylol
 guide_part_fanta,Fanta
 guide_part_pe_immunivax,Immunivax Base
-guide_rate_catalyst,Converts {0}% of the catalyst volume per second.
-guide_rate_pairs,Rate: {0}% of pairs per second, or {2}% from {1}°C.
+liq_gel_mash,Active Gel Mash
+liq_active_gel,Active Gel
+liq_biogel,“Blue Blood”
+liq_naloxgone,Naloxgone
+drug_blueblood_short,Blue Blood
+drug_naloxgone_short,Naloxgone
+guide_r_naloxgone_title,Naloxgone Injector
+guide_r_naloxgone_mat,Dream Cap Extract and an equal volume of Plant Matter.
+guide_r_naloxgone_react,"{0}, in an alkaline mixture."
+guide_r_naloxgone_form,Separate and dry the Naloxgone. Use {0} per injector in the Chem Finisher.
+guide_r_blueblood_title,Bag of “Blue Blood”
+guide_r_blueblood_mat,Blend Graft Tilapia roe or a skin graft to make Active Gel Mash.
+guide_r_blueblood_react,"Start hot. Add {1} volumes of stabilizer per volume of mash, then extract the active ingredient, “Active Gel”, at {2}. At {0}, react the gel with an equal volume of Phagimycin to make {3}."
+guide_r_blueblood_form,Separate and dry {1}. Pack {0} per bag.
+guide_cert_blueblood,Use the Ashvin Medical plate for the optical security mark and online registration. This substance can’t withstand irradiation.
+guide_cert_naloxgone,This is a basic Carmicheal product. An optical security stamp from the Carmicheal master plate is all it needs.
+guide_cert_oxymo,Oxymo is a Carmicheal product. It needs both the company’s optical stamp and its signature isotope.
+cert_label_wrong_registry,Registry entry belongs to another brand
+purity_baseline_section,Medicine
+purity_baseline_label,Retail purity of craftable patent medicines (price baseline)
+purity_baseline_tip,Street Standard is the default. A higher retail standard reduces the profit on higher-purity medicine. This affects prices only for medicines with recipes added by this mod. Medicines craftable in the base game keep their usual prices.
+purity_standard_street,Street Standard
+purity_standard_near,Near Pharma
+purity_standard_pharma,Pharma Grade

@@ -11,7 +11,11 @@ namespace MedicineCraftingbyKuon
         private static void Postfix(CustomUIWindow __result)
         {
             if (Entry.Enabled && __result?.id == "mod_config:" + Entry.Id)
+            {
                 MachineMotion.LocalizeConfig(__result);
+                MachineModuleSettings.LocalizeWindow(__result);
+                MedicinePuritySettings.LocalizeWindow(__result);
+            }
         }
     }
 

@@ -37,7 +37,8 @@ namespace MedicineCraftingbyKuon
             if (!Entry.Enabled || amount <= 0 || source == null) return amount;
             if (slot.targetItem != null)
                 return StorePatches.StackFailed && !MedicineStacking.CanStack(source, slot.targetItem) ? 0 : amount;
-            return StorePatches.SplitFailed && BrandCertification.IsManagedMedicine(source) && amount < source.unitCount ? 0 : amount;
+            return StorePatches.SplitFailed && amount < source.unitCount &&
+                (BrandCertification.IsManagedMedicine(source) || MedicineStacking.HasExtractionMark(source)) ? 0 : amount;
         }
     }
 

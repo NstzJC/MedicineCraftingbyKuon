@@ -4,7 +4,7 @@ namespace MedicineCraftingbyKuon
 {
     internal static class CompanyPlates
     {
-        private const int PlateCells = 3;
+        internal const int PlateCells = 3;
         private const int PlatePixels = PlateCells * 16;
         private static string PlateDescription => L.T("plate_desc", "<size=100%>装入药品认证机，为整批药品加盖厂标。</size>\n<size=100%>母版可重复使用。</size>");
 
@@ -25,6 +25,7 @@ namespace MedicineCraftingbyKuon
             string fallback = issuer switch
             {
                 MedicineCatalog.Carmicheal => L.T("company_carmicheal", "卡迈克尔制药"),
+                MedicineCatalog.Ashvins => L.T("company_ashvins", "阿什文医疗"),
                 MedicineCatalog.Pastel => L.T("company_pastel", "帕斯泰尔公司"),
                 _ => issuer
             };
@@ -34,6 +35,7 @@ namespace MedicineCraftingbyKuon
         internal static string Name(string company) => company switch
         {
             MedicineCatalog.Carmicheal => L.T("plate_carmicheal_name", "卡迈克尔制药认证母版"),
+            MedicineCatalog.Ashvins => L.T("plate_ashvins_name", "阿什文医疗母版"),
             MedicineCatalog.Pastel => L.T("plate_pastel_name", "帕斯泰尔公司认证母版"),
             _ => CompanyName(company)
         };
@@ -49,7 +51,7 @@ namespace MedicineCraftingbyKuon
             item.SetGameItemType(TypeHelper.TOOL);
             CertificationSupplies.SetContraband(item, 3);
             if (!SaveManager.IsDecoding) Appearance(item, company);
-            item.unitValue = Settings.Current.Prices.PlatePrice(company);
+            item.unitValue = Settings.Current.Prices.PlatePrices[company];
             item.EnableTag("NOT_FOR_RESALE");
             item.EnableTag("IMPORTANT_TAG");
             item.mayStackItemFunc = (_, __) => false;

@@ -27,6 +27,7 @@ try {
             default { $Audit }
         }
         $probeSources += Join-Path $PSScriptRoot ("Audit{0}.cs" -f $sourceName)
+        if ($Audit -eq 'Items') { $probeSources += Join-Path $PSScriptRoot 'AuditPurityPrices.cs' }
         $defines += "/define:AUDIT_$($Audit.ToUpperInvariant())"
     }
     & dotnet $csc /nologo /noconfig /nostdlib+ /platform:x64 /out:WaterQualityProbe.exe @defines @refs @probeSources
@@ -67,18 +68,21 @@ try {
             'ColorUtility' = 'DoTryParseHtmlColor'
             'Random' = 'RandomRangeInt'
             'GameObject' = 'SetActive','get_activeSelf','get_transform','Find','Internal_CreateGameObject'
-            'Transform' = 'get_childCount','GetChild'
+            'Transform' = 'get_childCount','GetChild','SetAsLastSibling'
             'RectTransform' = 'get_sizeDelta_Injected','get_anchoredPosition_Injected','set_anchoredPosition_Injected','set_sizeDelta_Injected'
             'Behaviour' = 'set_enabled','get_enabled'
         }
         'UnityEngine.UIModule' = @{ 'Canvas' = 'get_scaleFactor' }
         'UnityEngine.AudioModule' = @{ 'AudioSource' = 'PlayHelper' }
     }
-    if ($Audit -in 'Lifecycle','Config') {
+    if ($Audit -in 'Lifecycle','Config','Items') {
         $nativeServices['UnityEngine.CoreModule']['Application'] += 'get_persistentDataPath'
     }
     if ($Audit -eq 'Config') {
         $nativeServices['UnityEngine.JSONSerializeModule'] = @{ 'JsonUtility' = 'ToJsonInternal','FromJsonInternal' }
+    }
+    if ($Audit -eq 'Chemistry') {
+        $nativeServices['UnityEngine.AudioModule']['AudioSource'] = 'PlayHelper','set_clip'
     }
     $sceneAssemblies = @('Assembly-CSharp','Unity.Localization','Unity.ResourceManager') + $nativeServices.Keys
     if ($Audit -eq 'Scan') { $sceneAssemblies = @('UnityEngine.CoreModule') }
@@ -183,6 +187,10 @@ try {
                             }
                             if ($method.Name -eq 'RandomRangeInt') {
                                 $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
+                                if ($Audit -eq 'Items') {
+                                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_1)
+                                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Call,$module.ImportReference(($checks.Methods | Where-Object Name -eq 'DrawItemTestInt')))
+                                }
                                 $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
                                 continue
                             }

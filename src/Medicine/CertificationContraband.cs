@@ -2,7 +2,7 @@ using System;
 
 namespace MedicineCraftingbyKuon
 {
-    internal static class CertificationContraband
+    internal static partial class CertificationContraband
     {
         private const string Key = SaveKeys.ContrabandProjection;
         private const string ItemTag = "CONTRABAND_ITEM_TAG", Level = "CONTRABAND_LEVEL", Type = "CONTRABAND";

@@ -32,6 +32,18 @@ function ForeignFeature($item) {
     $item.itemFeatures.Add($feature)
     return $feature
 }
+function HistoricalInjector([int]$rank = 2, [string]$source = 'MedicineCraftingbyKuon') {
+    $dose = Item 'large_purple_injector'
+    $null=$dose.SetGameItemType('MEDICAL')
+    $null=CallItemAdapter Set @($dose,'ACTIVATE_INGREDIENT_TAG','pe_immunivax')
+    $null=CallItemAdapter Set @($dose,'PE_PHARMA_ORIGIN_V2','self')
+    if ($source) { $null=CallItemAdapter Set @($dose,'MOD_ID_TAG',$source) }
+    if ($rank) { [ContrabandHelper]::InitContrabandItem($dose,$rank) }
+    return $dose
+}
+function MigrateInjector($dose) {
+    $probe.GetMethod('MigrateNovemberInjector',$static).Invoke($null,@($dose))
+}
 if ($Phase -eq 'Write') {
     $none=Fresh 0
     $low=Fresh 1
@@ -63,6 +75,58 @@ if ($Phase -eq 'Write') {
     CallBrand Restore @($legacy)
     Certify $legacy
     Check ((Rank $legacy) -eq 3) 'An unmarked historical pending injector has ambiguous ownership and keeps its legal restriction'
+
+    $oldPending = HistoricalInjector
+    MigrateInjector $oldPending
+    CallBrand Restore @($oldPending)
+    Check ((Rank $oldPending) -eq 2 -and $oldPending.state.IsTag($record)) 'The November factory restriction remains effective until a stamp is applied'
+    $oldPending.unitCount=2
+    $splitDose = Item 'large_purple_injector'
+    # A third-party split prefix can copy the public source before our postfix runs.
+    CallItemAdapter Set @($splitDose,'MOD_ID_TAG','MedicineCraftingbyKuon')
+    CallStacking Split @($oldPending,$splitDose)
+    Check ($splitDose.state.IsTag('PE_NOVEMBER_INJECTOR_RESTRICTION_CHECKED_V1')) 'A split carrying the public old factory ID also inherits its completed ownership check'
+    CallBrand Stamp @($splitDose,'carmicheal',$true,$true)
+    [ContrabandHelper]::InitContrabandItem($splitDose,2)
+    MigrateInjector $splitDose
+    CallBrand Restore @($splitDose)
+    Check ((Rank $splitDose) -eq 2 -and !$splitDose.state.IsTag($record) -and $oldPending.state.IsTag($record)) 'A split keeps the completed migration and never claims later restrictions on the child'
+    CallBrand Stamp @($oldPending,'carmicheal',$true,$true)
+    Check ((Rank $oldPending) -eq 0 -and !$oldPending.state.IsTag($record)) 'Stamping a migrated self-made Immunivax releases the old factory restriction'
+    [ContrabandHelper]::InitContrabandItem($oldPending,2)
+    MigrateInjector $oldPending
+    CallBrand Restore @($oldPending)
+    Check ((Rank $oldPending) -eq 2) 'A later independent medium restriction on a migrated dose survives another load'
+
+    $stamped = HistoricalInjector
+    CallBrand Stamp @($stamped,'carmicheal',$true,$true)
+    Check ((Rank $stamped) -eq 2) 'A previously normalized historical dose reproduces the observed complete but medium state'
+    MigrateInjector $stamped
+    CallBrand Restore @($stamped)
+    Check ((Rank $stamped) -eq 0 -and $stamped.GetTagReadonly('MOD_ID_TAG').GetString() -ceq 'MedicineCraftingbyKuon') 'Repair releases the obsolete restriction and retains the public factory source'
+
+    foreach ($case in 'current','foreign-source','high','modified-level','other-tag','other-feature','other-active','retail','initially-clean') {
+        $control = switch ($case) {
+            'current' { HistoricalInjector 2 '' }
+            'foreign-source' { HistoricalInjector 2 'foreign_mod' }
+            'high' { HistoricalInjector 4 }
+            'initially-clean' { HistoricalInjector 0 }
+            default { HistoricalInjector }
+        }
+        if ($case -eq 'other-tag') { $null=$control.EnableTag('EXTERNAL_CONTRABAND_PERMIT') }
+        if ($case -eq 'other-feature') { $null=ForeignFeature $control }
+        if ($case -eq 'modified-level') { $null=$control.ModifyTag('CONTRABAND_LEVEL',[Action[TagState]]{param($t) $null=$t.SetInt(42)}) }
+        if ($case -eq 'other-active') { CallItemAdapter Set @($control,'ACTIVATE_INGREDIENT_TAG','other') }
+        if ($case -eq 'retail') { CallItemAdapter Set @($control,'PE_PHARMA_ORIGIN_V2','original') }
+        MigrateInjector $control
+        if ($case -eq 'initially-clean') {
+            [ContrabandHelper]::InitContrabandItem($control,2)
+            MigrateInjector $control
+        }
+        CallBrand Stamp @($control,'carmicheal',$true,$true)
+        $expectedRank=if ($case -eq 'high') {4} else {2}
+        Check ((Rank $control) -eq $expectedRank -and !$control.state.IsTag($record)) "An independent or unproven restriction survives historical Immunivax repair ($case)"
+    }
     foreach ($partialRank in 0,4) {
         $partial=Item 'black_injector'
         $partial.SetGameItemType('CONTRABAND')

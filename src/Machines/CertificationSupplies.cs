@@ -20,7 +20,7 @@ namespace MedicineCraftingbyKuon
             builder.Add(L.T("chip_tip_night_label", "预计每晚破解进度："), Palette.LightCyan)
                 .AddLine(L.T("chip_tip_night_val", "+{0} 点{1}", gain, note), color: gain > 0 ? Palette.LightGreen : Palette.LightOrange);
             builder.Add(L.T("chip_tip_perf_label", "机器性能每 +1%："), Palette.LightCyan)
-                .AddLine(L.T("chip_tip_perf_val", "每晚 +{0} 点", Settings.Current.Certifier.NightGainPerPerformance), color: Palette.LightTurquoise);
+                .AddLine(L.T("chip_tip_perf_val", "每晚 +{0} 点", CertificateMachine.NightGainPerPerformance.ToString("0.##", L.NumberCulture)), color: Palette.LightTurquoise);
             builder.Add(L.T("chip_tip_prog_label", "当前破解进度："), Palette.LightCyan).Add($"{progress}/{ChipProgress.PointsPerCharge}  ", Palette.VeryLightGreen)
                 .AddProgressBar((float)progress / ChipProgress.PointsPerCharge, 10, Palette.LightGreen, end: "\n");
             builder.Add(L.T("chip_tip_charges_label", "已积攒可入侵次数："), Palette.LightCyan)

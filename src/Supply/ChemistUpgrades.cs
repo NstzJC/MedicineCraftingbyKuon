@@ -74,8 +74,8 @@ namespace MedicineCraftingbyKuon
         {
             return tier switch
             {
-                2 => L.T("upgrade_chemist_2", "获赠《专利药制作及认证指南》，记载噬菌霉素片和奥克西莫配方。化学家出售卡迈克尔母版。指南丢失后可向化学家或博士补购。"),
-                3 => L.T("upgrade_chemist_3", "指南新增南丁格尔软膏和免疫宁配方。药品认证机可向博士购买。可使用通用模组提高机器质量。"),
+                2 => L.T("upgrade_chemist_2", "获赠指南，添入噬菌霉素片、奥克西莫和纳洛通配方。化学家开始出售卡迈克尔母版。"),
+                3 => L.T("upgrade_chemist_3", "指南添入南丁格尔软膏、免疫宁和蓝血配方。化学家开始出售阿什文医疗母版。"),
                 _ => L.T("upgrade_chemist_4", "指南新增塞纳普斯配方。化学家开始出售帕斯泰尔母版，每次来访另售 {0} 支原厂塞纳普斯注射器，售价为当次正常报价的 {1}%。", SupplyRules.SynaprestPerVisit, ChemistOfferPrice.Percent),
             };
         }

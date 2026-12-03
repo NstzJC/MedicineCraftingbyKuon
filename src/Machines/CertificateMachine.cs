@@ -31,7 +31,7 @@ namespace MedicineCraftingbyKuon
         private readonly MachineryButton[] certify = new MachineryButton[4];
         private static string ExtractText => L.T("cert_btn_extract", "提取认证同位素");
         private static string SmartText => L.T("certifier_smart_extract", "智能提取");
-        private static string SmartTip => L.T("certifier_smart_extract_tip", "开启后，被提取同位素的药品可以保留同位素认证状态，但获得的同位素数量根据机器效率会有所减少。");
+        private static string SmartTip => L.T("certifier_smart_extract_tip", "保留原厂药的同位素，所得药品提取量取决于效率。其他厂牌物品的提取量不受影响。");
         private static string MachineName => L.T("certifier_name", "药品认证机");
         private readonly MachineryButton extract = new MachineryButton(ExtractText);
         private readonly MachineryRadioButton smartExtraction;
@@ -39,6 +39,7 @@ namespace MedicineCraftingbyKuon
         private bool busy;
         private CertifierBatchAdapter Operations => new CertifierBatchAdapter(machine, plate, drugs, chip, battery);
         internal static int BaseNightGain => Settings.Current.Certifier.BaseNightGain;
+        internal static decimal NightGainPerPerformance => Settings.Current.Certifier.NightGainPerPerformance * MachineModuleSettings.Current.Performance;
         internal static int BatchPowerCost(int efficiency) => Ratings(efficiency: efficiency).BatchPower;
 
         internal static string ModuleEffect(string tag, int bonus)
@@ -47,15 +48,13 @@ namespace MedicineCraftingbyKuon
             {
                 case ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT:
                     var performance = Ratings(performance: bonus);
-                    int issuers = MedicineCatalog.Issuers.Count(performance.CanExtract);
-                    return L.T("certifier_mod_perf", "每晚破解 {0} · 可提取 {1}/{2} 家", MachineReadout.Change(BaseNightGain, performance.NightGain), issuers, MedicineCatalog.Issuers.Count);
+                    return L.T("certifier_mod_perf", "每晚破解进度积攒 {0} 点", MachineReadout.Signed(performance.NightGain - BaseNightGain));
                 case ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT:
                     var basis = Ratings();
                     var effective = Ratings(efficiency: bonus);
-                    return L.T("certifier_mod_eff", "每批 {0} kJ · 每晚 {1} kJ · 辐照每件 {2} µL",
-                        MachineReadout.Change(basis.BatchPower, effective.BatchPower),
-                        MachineReadout.Change(basis.NightPower, effective.NightPower),
-                        MachineReadout.Change(basis.IrradiationUL, effective.IrradiationUL));
+                    return L.T("certifier_mod_eff", "每批认证耗电 {0} kJ，每晚破解耗电 {1}%，辐照每件消耗同位素 {2}%",
+                        effective.BatchPower, MachineReadout.PercentChange(basis.NightPower, effective.NightPower),
+                        MachineReadout.PercentChange(basis.IrradiationUL, effective.IrradiationUL));
                 case ModuleHelper.TOTAL_PERCENTAGE_QUALITY_BONUS_INT:
                     int drugs = MedicineCatalog.CertifiableMedicines.Count(Ratings(quality: bonus).CanCertify);
                     return L.T("certifier_mod_qual", "可认证 {0}/{1} 种药品", drugs, MedicineCatalog.CertifiableMedicines.Count);
@@ -64,6 +63,8 @@ namespace MedicineCraftingbyKuon
         }
         internal GameItem Machine => machine;
         internal int ExtractionPerformance => Operations.Operational ? Operations.Stat(ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT) : int.MinValue;
+        internal int MedicineYieldUL => Ratings(efficiency: Operations.Stat(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT))
+            .MedicineYieldUL(machine.state.IsTag(SaveKeys.SmartExtraction));
 
         internal static GameItem Create() => new CertificateMachine().machine;
         private CertificateMachine()
@@ -93,7 +94,7 @@ namespace MedicineCraftingbyKuon
             plate.mayInventoryAddItemFunc = (i, _) => i.unitCount == 1 && GeneralHelper.IsItemOwned(machine, i) &&
                 CompanyPlates.Company(i) != null;
             chip.mayInventoryAddItemFunc = (i, _) => GeneralHelper.IsItemOwned(machine, i) && i.identifier == MedicineCatalog.Chip;
-            drugs.mayInventoryAddItemFunc = (i, _) => GeneralHelper.IsItemOwned(machine, i) && BrandCertification.CanLoad(i);
+            drugs.mayInventoryAddItemFunc = (i, _) => CanPlace(machine, i);
             drugs.maxSlotAmountItemFunc = (_, __, ___) => int.MaxValue;
             machine.onItemTargetThisFunc += InstallIngot;
             extract.SetCallback(() => Run(null));
@@ -117,7 +118,7 @@ namespace MedicineCraftingbyKuon
         private PixelWindow CreateWindow(MachineWindowLanguage language, PixelElement controls) =>
             MachineHelper.CreateMachineryWindow(true, MachineHelper.PowerPanel(battery),
                 language.Panel(() => L.T("panel_modules", "通用模组"), modules, "module"),
-                language.Panel(() => L.T("panel_drugs", "药品"), drugs, "processing"),
+                language.Panel(() => L.T("panel_drugs", "药品与供体"), drugs, "processing"),
                 language.Panel(() => L.T("panel_plate", "母版"), plate, "certificate"),
                 language.Panel(() => CertificationSupplies.ChipName, chip, "chip"),
                 language.Panel(() => L.T("panel_certify", "认证"), controls, "control").SetMinWidth(134));
@@ -193,7 +194,7 @@ namespace MedicineCraftingbyKuon
         internal static void Appearance(GameItem item)
         {
             item.name = MachineName;
-            item.shortDescription = L.T("certifier_desc", "原厂药可提取认证同位素，按厂商存入本机。装入母版即可办理该厂牌的认证。联网登记次数由芯片夜间积蓄。");
+            item.shortDescription = L.T("certifier_desc", "从原厂专利药和厂牌物品提取同位素，按厂牌入库。装入母版可认证药品，装入芯片可在夜间积攒登记次数。");
             item.useSpriteFromMod = true;
             item.SetSprite(Entry.Id, SpriteKey);
         }
@@ -217,10 +218,12 @@ namespace MedicineCraftingbyKuon
             }
             var e = Operations.ExtractionPreview();
             smartExtraction.SetOn(e.PreserveIsotope, notify: false);
-            string extraction = L.T("certifier_extract_tip", "无需母版，可混放不同厂牌的原厂药。\n每件提取 {0} µL，按药品厂牌分别入库。", e.ExtractionPerUnitUL);
-            if (e.Count > 0) extraction += L.T("certifier_extract_preview", "\n本批预计入库：{0}。", ExtractionAmounts(e));
-            UpdateButton(extract, extraction, e);
+            UpdateButton(extract, ExtractionTip(e), e);
         }
+
+        private static string ExtractionTip(CertifierBatch batch) => batch.Count > 0
+            ? L.T("certifier_extract_preview", "本批预计入库：{0}。", ExtractionAmounts(batch))
+            : null;
 
         private string PlateReadout(string company, string issuer)
         {
@@ -231,6 +234,7 @@ namespace MedicineCraftingbyKuon
 
         private static string CertificationTip(CertificationMode mode, string issuer, CertifierBatch b)
         {
+            if (b.Issue == CertifierIssue.OfflinePlate) return null;
             string drugs = b.Count > 0
                 ? L.T("certifier_drugs_count", "本批放入的 {0} 件待认证药品", b.Count)
                 : L.T("certifier_drugs_generic", "本批放入的待认证药品");
@@ -239,8 +243,8 @@ namespace MedicineCraftingbyKuon
 
             // An empty tray describes the action. A populated tray quotes only the missing credentials.
             bool isotope = b.Count == 0 ? (mode & CertificationMode.Isotope) != 0 : b.Isotope;
-            bool network = b.Count == 0 ? (mode & CertificationMode.Network) != 0 : b.Network;
-            if (!isotope && !network) return L.T("certifier_tip_reprint_only", "{0}\n所选认证记录已具备，本批只需补印厂标。", print);
+            bool network = b.Count == 0 ? (mode & CertificationMode.Network) != 0 && CertificationRules.UsesOnlineRegistry(b.Company) : b.Network;
+            if (!isotope && !network) return L.T("certifier_tip_reprint_only", "{0}\n本批只需补印厂标。", print);
 
             string irradiation = b.IrradiatedUnits > 0
                 ? L.T("certifier_tip_iso_batch", "为本批 {0} 件药品进行同位素辐照认证，\n每件 {1} 微升，共消耗{2}同位素 {3} 微升。", b.IrradiatedUnits, b.UnitIsotopeUL, issuer, b.IsotopeCost)
@@ -253,10 +257,12 @@ namespace MedicineCraftingbyKuon
             return registration + L.T("certifier_tip_net_only", "\n为{0}写入{1}的联网认证。", drugs, issuer);
         }
 
-        private static string DrugName(MedicineIdentity item) => item.Drug switch {
+        internal static string DrugName(MedicineIdentity item) => item.Drug switch {
             Drug.Phagimycin => L.T("drug_phagimycin_short", "噬菌霉素片"),
             Drug.Oxymo => L.T("drug_oxymo_short", "奥克西莫"),
             Drug.Immunivax => L.T("drug_immunivax_short", "免疫宁"),
+            Drug.BlueBlood => L.T("drug_blueblood_short", "蓝血"),
+            Drug.Naloxgone => L.T("drug_naloxgone_short", "纳洛通"),
             _ => L.T("drug_synaprest_short", "塞纳普斯")
         };
 
@@ -281,15 +287,18 @@ namespace MedicineCraftingbyKuon
         {
             CertifierIssue.Machine => L.T("certifier_err_machine", "需要自有、完好的机器"),
             CertifierIssue.Plate => L.T("certifier_err_plate", "请装入自己的企业母版"),
+            CertifierIssue.OfflinePlate => L.T("certifier_offline_plate", "卡迈克尔制药中低端产线无需联网认证。"),
             CertifierIssue.Quality => L.T("certifier_err_quality", "请提高机器质量后再认证"),
             CertifierIssue.NoDrugs => L.T("certifier_err_no_drugs", "没有需要办理的合格药品"),
             CertifierIssue.Isotope => L.T("certifier_err_iso_short", "本厂同位素不足 {0} µL", batch.IsotopeCost),
             CertifierIssue.Chip => L.T("certifier_err_chip", "本批需要 {0} 次联网登记，芯片可用 {1} 次。", batch.NetworkRate, batch.AvailableCharges),
             CertifierIssue.Power => L.T("certifier_err_power", "电量不足"),
-            CertifierIssue.SmartYield => L.T("certifier_err_smart_zero", "智能提取每件可获得 0 µL。请将机器效率提高到 +{0}%，或关闭智能提取。", Settings.Current.Certifier.EfficiencyStep),
+            CertifierIssue.SmartYield => L.T("certifier_err_smart_zero", "智能提取当前每件原厂药产量为 0 µL。请将机器效率提高到 +{0}%，或关闭智能提取。",
+                ModuleInfluence.Required(Settings.Current.Certifier.EfficiencyStep, MachineModuleSettings.Current.Efficiency)),
             CertifierIssue.Performance => L.T("certifier_err_perf", "请提高机器性能后再提取"),
-            CertifierIssue.NoDonors => L.T("certifier_err_no_donors", "没有可提取的原厂药"),
+            CertifierIssue.NoDonors => L.T("certifier_err_no_donors", "没有可提取同位素的物品"),
             CertifierIssue.StockFull => L.T("certifier_err_stock_full", "机内库存已满"),
+            CertifierIssue.BatchTooLarge => L.T("certifier_err_batch_too_large", "本批所需同位素超过库存上限，请分批认证。"),
             _ => null
         };
 
@@ -300,16 +309,17 @@ namespace MedicineCraftingbyKuon
 
         private static void UpdateButton(MachineryButton button, string tip, CertifierBatch batch)
         {
+            void AddLine(string line) => tip = string.IsNullOrEmpty(tip) ? line : tip + "\n" + line;
             string reason = Reason(batch);
-            if (batch.Count > 0 && batch.Power > 0) tip += L.T("certifier_btn_power", "\n本批耗电 {0} kJ。", batch.Power);
+            if (batch.Count > 0 && batch.Power > 0) AddLine(L.T("certifier_btn_power", "本批耗电 {0} kJ。", batch.Power));
             if (batch.Locked.Count > 0)
             {
                 string lockedList = LockedNames(batch);
-                tip += batch.Extracting
-                    ? L.T("certifier_btn_locked_perf", "\n性能不足 {0} 件：{1}", batch.BelowGate, lockedList)
-                    : L.T("certifier_btn_locked_qual", "\n质量不足 {0} 件：{1}", batch.BelowGate, lockedList);
+                AddLine(batch.Extracting
+                    ? L.T("certifier_btn_locked_perf", "性能不足 {0} 件：{1}", batch.BelowGate, lockedList)
+                    : L.T("certifier_btn_locked_qual", "质量不足 {0} 件：{1}", batch.BelowGate, lockedList));
             }
-            if (reason != null) tip += "\n" + reason;
+            if (reason != null) AddLine(reason);
             if (button.description != tip) button.SetDescription(tip);
             if (reason == null) button.Enable(); else button.Disable();
         }
@@ -334,7 +344,7 @@ namespace MedicineCraftingbyKuon
             {
                 busy = false;
                 foreach (var entry in b.Items)
-                    if (entry.Drug is GameItemElement view) IsotopeHighlights.RefreshItem(view);
+                    if (entry.Item is GameItemElement view) IsotopeHighlights.RefreshItem(view);
                 Refresh();
             }
         }

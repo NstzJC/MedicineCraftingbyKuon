@@ -2,13 +2,27 @@
 
 [English](#english)
 
-**Patent Medicine Crafting & Certification** 是 Kuon 为《深空当铺》（Probably Stolen）制作的玩法扩展。Mod ID 为 `MedicineCraftingbyKuon`，当前版本为 `2026.12.01.1`，支持简体中文、英语和俄语。
+**Patent Medicine Crafting & Certification** 是 Kuon 为《深空当铺》（Probably Stolen）制作的玩法扩展。Mod ID 为 `MedicineCraftingbyKuon`，当前版本为 `2026.12.03.1`，支持简体中文、英语和俄语。
 
-五种药从开局即可反应和成型。退休化学家按等级为指南添页，并提供两家母版及来访货品。玩家可以用离心机分离混合液，在制剂成型机完成生产，再选择直接出售或送入药品认证机。认证会改变成品的交易身份，买家的检测能力仍会影响成交。自制免疫宁与市售大紫针使用同一原版物品 ID，来源、真实纯度和认证凭证随实物保存。柜台识破会影响本笔交易，MOD 专属售后索赔已停用。
+七种药从开局即可反应和成型。退休化学家按等级为指南添页，II 级起出售卡迈克尔母版，III 级起出售阿什文医疗母版，IV 级起出售帕斯泰尔母版。阿什文医疗母版基础售价为 1000，提取该厂同位素需要性能 +80%。玩家可以用离心机分离混合液，在制剂成型机完成生产，再选择直接出售或送入药品认证机。认证会改变成品的交易身份，买家的检测能力仍会影响成交。自制免疫宁与市售大紫针使用同一原版物品 ID，来源、真实纯度和认证凭证随实物保存。柜台识破会影响本笔交易，MOD 专属售后索赔已停用。
+
+蓝血每袋 200 mL，以阿什文厂标和联网登记完成认证。纳洛通注射器每支 2 mL，只需卡迈克尔厂标。
+
+博士按退休化学家的等级出售你缺少的厂牌母版。放在后柜、装在自有认证机里或交给雇员的母版都算持有。丢失某厂最后一张母版后，可以再到博士处补买。
+
+认证机也可从带厂牌的非药品提取同位素，每件固定 3 µL，普通和智能模式同量。食品限包装食品，例如帕斯泰尔的繁星果糊；母版、营养果和种子不可提取。每件只可提取一次。
+
+卡迈克尔的噬菌霉素、奥克西莫和免疫宁凭正确厂标与本厂同位素完成认证。装入卡迈克尔母版时，机器无法联网登记。帕斯泰尔药品还需联网登记。
+
+尚未持有网络入侵芯片时，超科技走私贩每次来访有机会带一枚。已经持有芯片时，走私贩只带其他货物。装在自有认证机里或交给雇员保管的芯片也算持有。博士每周一供应一枚，其他日期有 10% 的机会供货。
 
 将金属锭逐个拖到药品认证机上，每投入 4 个，药品区向右增加 4 列，最多扩容两次。4、8、12 列药品区的每批联网登记分别消耗 1、2、3 次芯片次数，扩容进度随每台机器保存。
 
 ### 安装与存档
+
+在本模组的设置齿轮中，「机身模组加成」提供性能、效率、质量三个倍率，认证机与离心机共用。范围为 0.2～2.0 倍，默认 1.0 倍。拖动滑块或手动输入倍率，可从信息图标预览 +50% 模组加成的效果。按「应用」后更新机器。悬停左侧显示已安装模组的标称加成，右侧显示当前倍率下的实际效果。
+
+「药品 → 市售可制作专利药品纯度标准（价格基线）」默认选街头标准，也可选近药用级或药用级。普通新货按选定标准配药。模组管理的市售药和自制药按同一基线买卖，基准档按原价，更高档享受纯度溢价。切换后已有药品保留实际成分。
 
 Steam 玩家可以订阅现版工坊条目，在游戏的模组菜单启用并重启。自行编译的玩家可将生成的 `MedicineCraftingbyKuon` 文件夹复制到游戏的 `Mods` 目录。同一存档使用一种安装方式，避免重复加载同一 Mod ID。[Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241)
 
@@ -26,15 +40,29 @@ Steam 玩家可以订阅现版工坊条目，在游戏的模组菜单启用并�
 
 ## English
 
-**Patent Medicine Crafting & Certification** is a gameplay mod for *Probably Stolen* by Kuon. The mod ID is `MedicineCraftingbyKuon`. Version `2026.12.01.1` supports Simplified Chinese, English, and Russian.
+**Patent Medicine Crafting & Certification** is a gameplay mod for *Probably Stolen* by Kuon. The mod ID is `MedicineCraftingbyKuon`. Version `2026.12.03.1` supports Simplified Chinese, English, and Russian.
 
-You can make all five medicines from day one. Use the Centrifuge to separate your mixture, then use the Chem Finisher to turn it into doses. You can sell them straight away or run them through the Medicine Certifier first. Higher Retired Chemist tiers add pages to your guide and unlock supplies he brings on visits, including Master Plates for two brands.
+You can make all seven medicines from day one. Use the Centrifuge to separate your mixture, then use the Chem Finisher to turn it into doses. You can sell them straight away or run them through the Medicine Certifier first. Higher Retired Chemist tiers add guide pages and unlock Master Plates for Carmicheal at Tier II, Ashvin Medical at Tier III and Pastel at Tier IV. The Ashvin Medical plate has a base price of 1000. Extracting Ashvin isotopes requires +80% Performance.
 
 Certification affects how buyers assess a dose. A buyer with the right equipment or expertise can spot a defect at the counter and change the deal. Crafted Immunivax uses the same item ID as the large purple injector sold in shops. Each dose keeps its own origin, actual purity, and certification records when you save. Mod-specific post-sale claims are disabled.
+
+Each bag contains 200 mL of “Blue Blood” and requires an Ashvin stamp and online registration. Each Naloxgone Injector uses 2 mL and requires only the Carmicheal stamp.
+
+Dr. Jackson sells unlocked master plates for brands you are missing. Plates on your back counter, in your certifier or with your hireling count as yours. If you lose your last plate for a brand, you can buy a replacement from him.
+
+The certifier also extracts 3 µL per branded non-medicine item in either extraction mode, once per unit. Eligible foods include packaged products such as Pastel Galaxy Blend. Master plates, fresh Nutrifruit and seeds are excluded.
+
+Carmicheal Phagimycin, Oxymo and Immunivax need the correct stamp and signature isotope for full certification. The Carmicheal plate cannot register batches online. Pastel medicines also require a registry entry.
+
+The Hypertech Smuggler may bring one Network Intrusion Chip per visit if you own none. Chips installed in your certifier or held by a hireling count as yours. Dr. Jackson offers a chip every Monday and has a 10% chance to offer one on other days.
 
 To expand the Medicine Certifier, drag metal ingots onto it one at a time. Every four ingots add four columns on the right of its medicine tray, up to two expansions. Network registration uses one chip charge per batch with a four-column tray, two with eight columns, and three with twelve. Each machine saves its own expansion progress.
 
 ### Installation and saves
+
+Open the mod's settings gear to adjust the Performance, Efficiency and Quality multipliers under **Machine module effects**. Each ranges from 0.2× to 2.0× and defaults to 1.0×. Drag the slider or type a multiplier. The info icon previews the result for a +50% module bonus. Press **Apply** to use them on both the certifier and the centrifuge. Their tooltips show the installed bonus alongside its actual effect.
+
+Under **Medicine**, choose the retail grade and price baseline. Street Standard is the default. Near Pharma and Pharma Grade are also available. Ordinary new stock uses the chosen grade. Supported medicines trade at the original price at that grade and earn a premium at higher grades. Existing doses retain their composition.
 
 Subscribe on Steam Workshop, enable the mod in the game's mod menu, and restart. If you build it yourself, copy the generated `MedicineCraftingbyKuon` folder into the game's `Mods` directory. Use one installation method per save to avoid loading the same mod ID twice. [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241)
 

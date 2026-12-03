@@ -23,6 +23,13 @@ namespace MedicineCraftingbyKuon
 
     internal static class CertificationRules
     {
+        internal static bool UsesOnlineRegistry(string company) => company != MedicineCatalog.Carmicheal;
+        // Factory Naloxgone can still donate its isotope. Authentication checks only its optical stamp.
+        internal static bool StampSuffices(string id) => id == MedicineCatalog.White;
+        internal static bool CanCarryIsotope(string id) => id != MedicineCatalog.BlueBlood;
+        internal static bool HasRegistration(string id, string issuer, string recorded) =>
+            !string.IsNullOrEmpty(recorded) && (id != MedicineCatalog.BlueBlood || recorded == issuer);
+
         // The index is internal. Only the feature identifiers are written to an item.
         private static readonly string[] featureIds = { null, SaveKeys.PendingFeature, SaveKeys.PoorFeature,
             SaveKeys.FlawedFeature, SaveKeys.WrongIsotopeFeature, SaveKeys.WrongFeature, SaveKeys.CertifiedFeature };
@@ -46,10 +53,15 @@ namespace MedicineCraftingbyKuon
             string stamp = Credential(drug.Id, drug.HasOrigin, drug.Stamp);
             if (string.IsNullOrEmpty(stamp)) return Certification.Pending;
             if (stamp != item.Company) return Certification.Wrong;
+            if (StampSuffices(drug.Id)) return Certification.Correct;
+            string record = Credential(drug.Id, drug.HasOrigin, drug.Network);
+            bool network = HasRegistration(drug.Id, item.Company, record);
+            if (!CanCarryIsotope(drug.Id)) return network ? Certification.Correct :
+                string.IsNullOrEmpty(record) ? Certification.Poor : Certification.Flawed;
             string isotope = Credential(drug.Id, drug.HasOrigin, drug.Isotope);
             bool irradiated = !string.IsNullOrEmpty(isotope);
             if (irradiated && isotope != item.Company) return Certification.WrongIsotope;
-            bool network = !string.IsNullOrEmpty(Credential(drug.Id, drug.HasOrigin, drug.Network));
+            if (!UsesOnlineRegistry(item.Company)) return irradiated ? Certification.Correct : Certification.Poor;
             if (network && irradiated) return Certification.Correct;
             return network || irradiated ? Certification.Flawed : Certification.Poor;
         }

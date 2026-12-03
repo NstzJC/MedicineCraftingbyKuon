@@ -59,6 +59,9 @@ namespace MedicineCraftingbyKuon
             // Rev13 安装水质补丁时就会缓存原版水质名称，提前安装会让中文或俄文开局沿用英文。
             Install(LiquidChanges);
             Install(Confrontation);
+            // Patching the labeler's option builder can initialize the shared localized grade table.
+            Install(PurityPricing);
+            Install(PurityDisplay);
         }
 
         internal static void Reset()
@@ -101,6 +104,7 @@ namespace MedicineCraftingbyKuon
             MarkingFailed = !marked;
             if (MarkingFailed) ChemistryRegistry.RemoveUnmarkedPatentRecipes();
             InstallReactions();
+            Install("Blender.GelMash", b => b.Add(GelBlender.ButtonAction(), typeof(GelBlender), hooks: Hooks.Transpiler));
             Install(ConsumeSynaprest);
         }
 
@@ -149,6 +153,22 @@ namespace MedicineCraftingbyKuon
         {
             batch.Add(typeof(ContrabandHelper), nameof(ContrabandHelper.ApplyContrabandFeature), typeof(PendingContrabandPremium), hooks: Hooks.Prefix);
             batch.Add(typeof(ItemFeature), nameof(ItemFeature.GetCurrentValueMod), typeof(PendingMedicineQuote));
+        }
+        private static void PurityPricing(PatchBatch batch)
+        {
+            batch.Add(typeof(ChemicalProductHelper), nameof(ChemicalProductHelper.SetPurityFeature), typeof(PurityFeatureOwner),
+                new[] { typeof(GameItem), typeof(ItemCondition), typeof(ItemCondition) });
+            batch.Add(typeof(ItemFeature), nameof(ItemFeature.GetCurrentValueMod), typeof(MedicinePurityPricing));
+        }
+
+        private static void PurityDisplay(PatchBatch batch)
+        {
+            batch.Add(typeof(ItemFeature), nameof(ItemFeature.GetActualValueModifier), typeof(PurityActualDisplay));
+            batch.Add(typeof(ItemFeature), nameof(ItemFeature.GetFakeValueModifier), typeof(PurityPublicDisplay));
+            batch.Add(typeof(ItemFeature), nameof(ItemFeature.GetFormattedActualModifier), typeof(PurityDirectActualDisplay), hooks: Hooks.Transpiler);
+            batch.Add(typeof(ItemFeature), nameof(ItemFeature.GetExposedString), typeof(PurityDirectActualDisplay), hooks: Hooks.Transpiler);
+            batch.Add(typeof(LabelerElement), nameof(LabelerElement.InitElement), typeof(PurityLabelerDisplay), hooks: Hooks.Transpiler);
+            batch.Add(typeof(LabelerElement), nameof(LabelerElement.CreateOptionList), typeof(PurityLabelerDisplay), hooks: Hooks.Transpiler);
         }
         private static void InspectionRules(PatchBatch batch)
         {

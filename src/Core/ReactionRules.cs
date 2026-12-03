@@ -64,6 +64,8 @@ namespace MedicineCraftingbyKuon
             [Drug.Phagimycin] = new ReactionSpec(Drug.Phagimycin, 1, "PE_PHAGIMYCIN_REMAINING_UL_V1",
                 new Reagent(Liquids.Nightmare), new Reagent(Liquids.Microbe, 0)),
             [Drug.Oxymo] = new ReactionSpec(Drug.Oxymo, 2, null, new Reagent(Liquids.Dream), new Reagent(Liquids.Acid)),
+            [Drug.Naloxgone] = new ReactionSpec(Drug.Naloxgone, 2, null, new Reagent(Liquids.Dream), new Reagent(Liquids.Plant), new Reagent(Liquids.Base, 0)),
+            [Drug.BlueBlood] = new ReactionSpec(Drug.BlueBlood, 2, null, new Reagent(Liquids.ActiveGel), new Reagent(Liquids.Antibiotic)),
             [Drug.Salve] = new ReactionSpec(Drug.Salve, 2, "PE_SALVE_BATCH_V1", new Reagent(Liquids.Antibiotic), new Reagent(Liquids.Plant, 2)),
             [Drug.Immunivax] = new ReactionSpec(Drug.Immunivax, 4, "PE_IMMUNIVAX_BATCH_V1",
                 new Reagent(Liquids.Caffeine, 2), new Reagent(Liquids.Methylol), new Reagent(Liquids.Antibiotic)),
@@ -106,6 +108,9 @@ namespace MedicineCraftingbyKuon
             if (spec.Drug == Drug.Synaprest)
                 return available > 0 ? new ReactionStep((int)Math.Min(available, room)) : default;
             bool hot = input.Temperature >= tuning.MinTemperature && input.Temperature <= tuning.MaxTemperature;
+            if (spec.Drug is Drug.BlueBlood or Drug.Naloxgone)
+                return hot && (spec.Drug != Drug.Naloxgone || input.C >= tuning.StartUL)
+                    ? new ReactionStep((int)Math.Min(available, room)) : default;
             if (spec.Drug == Drug.Phagimycin)
             {
                 int extract = input.A, microbes = input.B;

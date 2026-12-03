@@ -13,14 +13,19 @@ public static partial class WaterQualityChecks
         var fields = typeof(ModHook).GetFields(AccessTools.all)
             .Where(f => f.IsStatic && typeof(Delegate).IsAssignableFrom(f.FieldType));
         var subscriptions = fields.SelectMany(f => ((Delegate)f.GetValue(null))?.GetInvocationList()
-            .Where(d => d.Method.DeclaringType.Assembly == mod).Select(d => f.Name + "=" + d.Method.Name)
+            .Where(d => d.Method.DeclaringType.Assembly == mod).Select(d => f.Name + "=" + d.Method.DeclaringType.Name + "." + d.Method.Name)
             ?? Enumerable.Empty<string>()).OrderBy(s => s).ToArray();
         Console.WriteLine("STAGE\t" + WantedLocale + "\t" + stage + "\t" + targets.Length + "\t" + subscriptions.Length);
         Console.WriteLine("EVENTS\t" + stage + "\t" + string.Join(",", subscriptions));
         int expected = stage == "disabled" ? 0 : stage == "menu" || stage == "reenabled-menu" ? 2 :
-            stage == "difficulty" ? 31 : stage == "inventory" ? 38 : 41;
-        Check(targets.Length == expected && subscriptions.Length == (stage == "disabled" ? 0 : 20),
+            stage == "difficulty" ? 32 : stage == "inventory" ? 39 : 49;
+        Check(targets.Length == expected && subscriptions.Length == (stage == "disabled" ? 0 : 22) &&
+            subscriptions.Distinct().Count() == subscriptions.Length,
             stage + " reached its expected owner and event counts");
+        bool localized = stage == "localized" || stage == "reenabled-session";
+        Check(targets.Any(m => m.DeclaringType == typeof(LabelerElement) && m.Name == "CreateOptionList") == localized &&
+            targets.Any(m => m.DeclaringType == typeof(ChemicalProductHelper) && m.Name == "SetPurityFeature") == localized,
+            stage + " only installs grade ownership and labeler price hooks after localization is ready");
         foreach (var target in targets)
         {
             var p = Harmony.GetPatchInfo(target);

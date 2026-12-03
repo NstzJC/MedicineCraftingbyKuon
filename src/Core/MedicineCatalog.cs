@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace MedicineCraftingbyKuon
 {
-    internal enum Drug { Phagimycin, Oxymo, Salve, Immunivax, Synaprest }
+    internal enum Drug { Phagimycin, Oxymo, Salve, Immunivax, Synaprest, Naloxgone, BlueBlood }
 
     internal readonly struct MedicineIdentity
     {
@@ -25,13 +25,16 @@ namespace MedicineCraftingbyKuon
 
     internal readonly struct Issuer
     {
-        internal readonly string Id, Plate, Stock, Sprite;
-        internal Issuer(string id, string plate, string stock, string sprite)
+        internal readonly string Id, Plate, Stock, Sprite, PlatePriceKey;
+        internal readonly int ChemistTier;
+        internal Issuer(string id, string plate, string sprite, string platePriceKey, int chemistTier, string stock = null)
         {
             Id = id;
             Plate = plate;
             Stock = stock;
             Sprite = sprite;
+            PlatePriceKey = platePriceKey;
+            ChemistTier = chemistTier;
         }
     }
 
@@ -40,9 +43,10 @@ namespace MedicineCraftingbyKuon
         internal const string ModId = "MedicineCraftingbyKuon", GuideBook = "certification_guide", GuideItem = ModId + "_" + GuideBook;
         internal const string LoosePill = "unlicensed_phagimycin_pill", LicensedPill = "phagimycin_pill",
             Pink = "pink_injector", Black = "black_injector", Salve = "salve",
-            Immunivax = "large_purple_injector";
-        internal const string Carmicheal = "carmicheal", Pastel = "pastel";
-        internal const string CarmichealPlate = "PE_carmicheal_certificate_master", PastelPlate = "PE_pastel_certificate_master";
+            Immunivax = "large_purple_injector", White = "pure_white_injector", BlueBlood = "blue_blood_bag";
+        internal const string Carmicheal = "carmicheal", Ashvins = "ashvins", Pastel = "pastel";
+        internal const string CarmichealPlate = "PE_carmicheal_certificate_master", AshvinsPlate = "PE_ashvins_certificate_master",
+            PastelPlate = "PE_pastel_certificate_master";
         internal const string Chip = "PE_network_registration_chip";
         internal const string Certifier = "PE_pharma_certifier";
         internal const string Centrifuge = "PE_centrifuge";
@@ -50,8 +54,9 @@ namespace MedicineCraftingbyKuon
         internal const string UpgradeIII = "PE_RETIRED_CHEMIST_III";
         internal const string UpgradeIV = "PE_RETIRED_CHEMIST_IV";
         internal static readonly IReadOnlyList<Issuer> Issuers = Array.AsReadOnly(new[] {
-            new Issuer(Carmicheal, CarmichealPlate, "PE_CERTIFIER_CARMICHEAL_UL", "pe_carmicheal_master_plate"),
-            new Issuer(Pastel, PastelPlate, "PE_CERTIFIER_PASTEL_UL", "pe_pastel_master_plate")
+            new Issuer(Carmicheal, CarmichealPlate, "pe_carmicheal_master_plate", "CarmichealPlatePrice", 2, "PE_CERTIFIER_CARMICHEAL_UL"),
+            new Issuer(Ashvins, AshvinsPlate, "pe_ashvins_master_plate", "AshvinsPlatePrice", 3),
+            new Issuer(Pastel, PastelPlate, "pe_pastel_master_plate", "PastelPlatePrice", 4, "PE_CERTIFIER_PASTEL_UL")
         });
         internal static bool TryGetIssuer(string id, out Issuer issuer)
         {
@@ -66,7 +71,7 @@ namespace MedicineCraftingbyKuon
             return false;
         }
         internal static string StockKey(string issuer) =>
-            TryGetIssuer(issuer, out var company) ? company.Stock : "PE_CERTIFIER_ISSUER_UL_" + issuer;
+            TryGetIssuer(issuer, out var company) && company.Stock != null ? company.Stock : "PE_CERTIFIER_ISSUER_UL_" + issuer;
 
         // The finisher's registration order is independent of the order in the handbook.
         internal static readonly IReadOnlyList<MedicineIdentity> Recipes = Array.AsReadOnly(new[] {
@@ -74,7 +79,9 @@ namespace MedicineCraftingbyKuon
             new MedicineIdentity(Drug.Salve, Salve, Liquids.Salve),
             new MedicineIdentity(Drug.Synaprest, Black, Liquids.Synaprest, Pastel, pendingLevel: 3),
             new MedicineIdentity(Drug.Oxymo, Pink, Liquids.Oxymo, Carmicheal),
-            new MedicineIdentity(Drug.Immunivax, Immunivax, Liquids.Immunivax, Carmicheal)
+            new MedicineIdentity(Drug.Immunivax, Immunivax, Liquids.Immunivax, Carmicheal),
+            new MedicineIdentity(Drug.Naloxgone, White, Liquids.Naloxgone, Carmicheal, pendingLevel: 1),
+            new MedicineIdentity(Drug.BlueBlood, BlueBlood, Liquids.Biogel, Ashvins, pendingLevel: 3)
         });
         internal static readonly MedicineIdentity LicensedMedicine = new MedicineIdentity(Drug.Phagimycin, LicensedPill, Liquids.Antibiotic, Carmicheal);
         private static readonly Dictionary<string, MedicineIdentity> items = Recipes.Append(LicensedMedicine)
@@ -120,6 +127,7 @@ namespace MedicineCraftingbyKuon
         internal const string SmartExtraction = "PE_CERTIFIER_SMART_EXTRACTION";
         internal const string TrayIngots = "PE_CERTIFIER_TRAY_INGOTS";
         internal const string SupplierReceipts = "supplier_receipts_v1";
+        internal const string SmugglerChipStockVisit = "smuggler_chip_stock_visit_v1";
     }
 
     internal static class Liquids
@@ -129,6 +137,8 @@ namespace MedicineCraftingbyKuon
             Dream = "dream_cap_extract", Nightmare = "nightmare_extract", Plant = "plant_matter",
             Caffeine = "caffeine", Methylol = "methylol", Fanta = "fanta";
         internal static readonly string OxymoPart = CurrentPart(Oxymo);
+        internal const string GelMash = "pe_active_gel_mash", ActiveGel = "pe_active_gel", Biogel = "pe_biogel",
+            Naloxgone = "pe_naloxgone", Base = "base", Stabilizer = "stabilizing_agent", Impurity = "physical_contaminant";
         internal static string CurrentPart(string liquid) => "CURRENT_PART_" + liquid.ToUpperInvariant();
     }
 }

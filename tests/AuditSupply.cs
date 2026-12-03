@@ -9,19 +9,35 @@ using HarmonyLib;
 public static partial class WaterQualityChecks
 {
     private const string SupplyChipId = "PE_network_registration_chip";
-    private static readonly List<string> supplyOffers = new List<string>();
-    private static int supplyFirstIndex, supplyDraws;
+    private const string SmugglerId = "hypertech_smuggler";
+    private static readonly List<GameItem> supplyOffers = new List<GameItem>();
+    private static Func<GameItem> supplyChipFactory;
+    private static int supplyFirstIndex, supplyLaterIndex, supplyDraws;
 
     private static bool ChooseSupplyIndex(int __0, int __1, ref int __result)
     {
         if (__0 != 0) throw new InvalidOperationException("Unexpected supplier draw bounds");
-        __result = supplyDraws++ == 0 ? Math.Min(supplyFirstIndex, __1) : __1;
+        __result = Math.Min(supplyDraws++ == 0 ? supplyFirstIndex : supplyLaterIndex, __1);
         return false;
     }
 
-    private static bool CaptureSupplyOffer(string __0)
+    private static bool AllocateSupplyItem(string __0, ref GameItem __result)
     {
+        __result = NewItem(__0);
+        return false;
+    }
+
+    private static bool MakeSupplyStock(string __0, ref GameItem __result)
+    {
+        __result = __0 == SupplyChipId ? supplyChipFactory() : NewItem(__0);
+        return false;
+    }
+
+    private static bool CaptureSupplyOffer(GameItem __0, bool __1, ref bool __result)
+    {
+        if (__1) throw new Exception("Supplier handed off player-owned stock");
         supplyOffers.Add(__0);
+        __result = true;
         return false;
     }
 
@@ -38,7 +54,7 @@ public static partial class WaterQualityChecks
         field.SetValue(null, player);
         try
         {
-            AuditSmuggler(mod, owner, scene);
+            AuditSmuggler(mod, owner, player);
             AuditChemist(mod, owner);
             AuditNetworkFields(mod, owner, player);
             AuditRecipeConflicts(mod);
@@ -54,42 +70,182 @@ public static partial class WaterQualityChecks
         }
     }
 
-    private static void AuditSmuggler(Assembly mod, Harmony owner, Harmony scene)
+    private static void AuditSmuggler(Assembly mod, Harmony owner, PlayerStore player)
     {
         var type = mod.GetType(ModId + ".SmugglerChipStock", true);
         var action = (MethodInfo)AccessTools.Method(type, "TargetMethod").Invoke(null, null);
         var originalPool = (string[])AccessTools.Field(typeof(StoreClientListSupplier), "HYPERTECH_SMUGGLER_STOCK").GetValue(null);
         var snapshot = originalPool.ToArray();
         var onlyOnce = (HashSet<string>)AccessTools.Field(typeof(StoreClientListSupplier), "HYPERTECH_SMUGGLER_ONE_PER_VISIT").GetValue(null);
+        var originalOnce = new HashSet<string>(onlyOnce);
         var compilerObject = AccessTools.Field(action.DeclaringType, "<>9").GetValue(null);
-        scene.Patch(AccessTools.Method(typeof(RNG), "GetRandomInt", new[] { typeof(int), typeof(int) }),
-            prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(ChooseSupplyIndex)));
-        var add = AccessTools.Method(typeof(PlayerStore), "AddDirectSellingItemToTable",
-            new[] { typeof(string), typeof(bool), typeof(bool), typeof(bool), typeof(int) });
-        scene.Patch(add, prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(CaptureSupplyOffer)));
-        string[] Run(int initial)
+        var scene = new Harmony("test.medicine.smuggler-stock");
+        var shopField = AccessTools.Field(typeof(EmporiumEntry), "<Instance>k__BackingField");
+        var oldShop = shopField.GetValue(null);
+        var oldManager = player.storeClientManager;
+        var oldClient = player.currentClientInstance;
+        var oldPermits = player.ActivePermits;
+        var oldData = player.modData;
+        player.modData = new Dictionary<string, string>(oldData);
+        var shop = StandIn<EmporiumEntry>();
+        shopField.SetValue(null, shop);
+        GameGridInventory Grid(string property)
+        {
+            var grid = StandIn<GameGridInventory>();
+            AccessTools.Field(typeof(GameGridInventory), "items").SetValue(grid, new List<GameItem>());
+            AccessTools.Field(typeof(GameGridInventory), "<inventoryShape>k__BackingField").SetValue(grid,
+                new GridShapeBuilder().SetDataFill(8, 6, 0).SetDataOutside(1).Build());
+            if (property != null) AccessTools.Field(typeof(EmporiumEntry), "<" + property + ">k__BackingField").SetValue(shop, grid);
+            return grid;
+        }
+        var pack = Grid("invElement");
+        var counter = Grid("frontInvinvElement");
+        var sold = Grid("soldElement");
+        shop.hirelingInv = Grid(null);
+        var smuggler = new StoreClient { identifier = SmugglerId };
+        void BindVisit(Dictionary<string, int> visits)
+        {
+            player.storeClientManager = StandIn<StoreClientManager>();
+            player.storeClientManager.permanentClientTracker = visits;
+            var instance = StandIn<StoreClientInstance>();
+            AccessTools.Field(typeof(StoreClientInstance), "storeClient").SetValue(instance, smuggler);
+            player.currentClientInstance = instance;
+        }
+        BindVisit(new Dictionary<string, int>());
+        void NextVisit() => player.storeClientManager.TrackClientVisit(smuggler);
+        GameItem[] Run(int initial = int.MaxValue, int later = int.MaxValue, int expectedOffers = 5)
         {
             supplyFirstIndex = initial;
+            supplyLaterIndex = later;
             supplyDraws = 0;
             supplyOffers.Clear();
             action.Invoke(compilerObject, null);
-            if (supplyDraws != 5 || supplyOffers.Count != 5 || supplyOffers.Where(onlyOnce.Contains).GroupBy(x => x).Any(g => g.Count() > 1))
+            if (supplyDraws != 5 || supplyOffers.Count != expectedOffers ||
+                supplyOffers.Select(i => i.identifier).Where(onlyOnce.Contains).GroupBy(id => id).Any(g => g.Count() > 1))
                 throw new Exception("Supplier draw count, hand-off count or one-per-visit contract changed");
             return supplyOffers.ToArray();
         }
-        Check(!snapshot.Contains(SupplyChipId), "Supply baseline pool excludes the MOD chip");
-        var on = Enumerable.Range(0, snapshot.Length + 1).Select(i => Run(i)[0]).ToArray();
-        Check(on.SequenceEqual(snapshot.Concat(new[] { SupplyChipId })) && Run(snapshot.Length).All(id => id == SupplyChipId),
-            "Patched supplier enumerates every original pool slot plus one chip slot; the chip may repeat on all five draws");
-        owner.Unpatch(action, HarmonyPatchType.Transpiler, Owner);
+        int Chips(GameItem[] items) => items.Where(i => i.identifier == SupplyChipId).Sum(i => i.unitCount);
+        void Before(MethodBase target, string prefix) =>
+            scene.Patch(target, prefix: new HarmonyMethod(typeof(WaterQualityChecks), prefix));
+        var gridItems = AccessTools.Field(typeof(GameGridInventory), "items");
+        void CheckGrid(GameGridInventory grid, GameItem item, int expect, string reason)
+        {
+            var items = (List<GameItem>)gridItems.GetValue(grid);
+            items.Add(item);
+            item.parentInventory = grid;
+            NextVisit();
+            try { Check(Chips(Run()) == expect, reason); }
+            finally { items.Remove(item); item.parentInventory = null; }
+        }
         try
         {
-            var off = Enumerable.Range(0, snapshot.Length).Select(i => Run(i)[0]).ToArray();
-            Check(off.SequenceEqual(snapshot) && !Run(snapshot.Length).Contains(SupplyChipId) && originalPool.SequenceEqual(snapshot),
-                "Ablating the stock transpiler removes the chip and retains the vanilla pool, five draws and one-per-visit limits");
-            Console.WriteLine("AUDIT SUPPLY first-draw chip slots: baseline 0/" + snapshot.Length + ", patched 1/" + on.Length);
+            Before(AccessTools.Method(typeof(RNG), "GetRandomInt", new[] { typeof(int), typeof(int) }), nameof(ChooseSupplyIndex));
+            Before(typeof(ItemDirectory).GetMethods().Single(m => m.Name == "CreateEmptyItem" && !m.IsGenericMethod), nameof(AllocateSupplyItem));
+            Before(typeof(DirectoryMaster).GetMethods().Single(m => m.Name == "Create" && m.GetGenericArguments().Length == 1)
+                .MakeGenericMethod(typeof(GameItem)), nameof(MakeSupplyStock));
+            Before(AccessTools.Method(typeof(PlayerStore), "TryAddDirectSellingItemToTable",
+                new[] { typeof(GameItem), typeof(bool), typeof(bool), typeof(bool), typeof(int) }), nameof(CaptureSupplyOffer));
+            supplyChipFactory = (Func<GameItem>)Delegate.CreateDelegate(typeof(Func<GameItem>),
+                AccessTools.Method(mod.GetType(ModId + ".CertificationSupplies"), "CreateChip"));
+            player.ActivePermits = new List<(string, int)>();
+
+            var on = Enumerable.Range(0, snapshot.Length + 1).Select(i => { NextVisit(); return Run(i)[0].identifier; }).ToArray();
+            Check(on.SequenceEqual(snapshot.Concat(new[] { SupplyChipId })), "Every original first-draw slot keeps its weight and index, plus one chip slot");
+            NextVisit();
+            Check(Chips(Run()) == 1 && Chips(Run()) == 0, "Five forced last-slot draws supply one physical chip; re-entering the same visit supplies zero");
+            var saved = new Dictionary<string, string>(player.modData);
+            var savedVisits = new Dictionary<string, int>(player.storeClientManager.permanentClientTracker);
+            player.modData = new Dictionary<string, string>();
+            BindVisit(new Dictionary<string, int>(savedVisits));
+            Check(Chips(Run()) == 1, "A different save with the same visit number still receives its own chip");
+            player.modData = new Dictionary<string, string>(saved);
+            BindVisit(new Dictionary<string, int>(savedVisits));
+            Check(Chips(Run()) == 0, "Rebuilding the visitor and reloading the receipt for the original save preserves its limit");
+            NextVisit();
+            Check(Chips(Run(0, 0)) == 0 && Chips(Run()) == 0, "A natural miss stays a miss when the same dialogue is repeated");
+            NextVisit();
+            Check(Chips(Run()) == 1, "The next smuggler can stock a chip again");
+            NextVisit();
+            var shape = AccessTools.Field(typeof(GameGridInventory), "<inventoryShape>k__BackingField");
+            var openCounter = counter.inventoryShape;
+            shape.SetValue(counter, new GridShapeBuilder().SetDataFill(1, 1, 1).Build());
+            try { Run(expectedOffers: 0); }
+            finally { shape.SetValue(counter, openCounter); }
+            Check(Chips(Run()) == 0, "Freeing a full counter does not reroll a chip for the same visit");
+
+            var chip = supplyChipFactory();
+            GeneralHelper.SetItemOwned(chip);
+            CheckGrid(pack, chip, 0, "A loose player-owned chip blocks smuggler stock");
+            Check(Chips(Run()) == 0, "Moving a previously owned chip out of all inventories does not reroll the same visit");
+            chip.EnableTag("DISPLAY_ONLY_TAG", false);
+            CheckGrid(counter, chip, 1, "A display-only chip on the counter does not block a real unit");
+            chip.DisableTag("DISPLAY_ONLY_TAG", false);
+            CheckGrid(shop.hirelingInv, chip, 0, "A player-owned chip carried by the hireling blocks stock");
+            CheckGrid(sold, chip, 1, "A chip in sold history does not represent player inventory");
+            CheckGrid(Grid("trashcanInvElement"), chip, 0, "A recoverable chip in the trashcan inventory blocks stock");
+            var cassette = StandIn<GameSlotInventory>();
+            AccessTools.Field(typeof(EmporiumEntry), "<cassettePlayerElement>k__BackingField").SetValue(shop, cassette);
+            var slotItem = AccessTools.Field(typeof(GameSlotInventory), "currentItem");
+            slotItem.SetValue(cassette, chip);
+            chip.parentInventory = cassette;
+            NextVisit();
+            Check(Chips(Run()) == 0, "An owned chip in a modded cassette slot blocks stock");
+            slotItem.SetValue(cassette, null);
+            chip.parentInventory = null;
+            foreach (string id in new[] { "supply_test_bag", "PE_pharma_certifier" })
+            {
+                var outer = NewItem(id);
+                GeneralHelper.SetItemOwned(outer);
+                GameInventory inside = id == "supply_test_bag" ? (GameInventory)Grid(null) : StandIn<GameSlotInventory>();
+                if (inside is GameGridInventory) ((List<GameItem>)gridItems.GetValue(inside)).Add(chip);
+                else slotItem.SetValue(inside, chip);
+                var window = StandIn<PixelWindow>();
+                AccessTools.Field(typeof(PixelWindow), "<childElement>k__BackingField").SetValue(window, inside);
+                AccessTools.Field(typeof(PixelWindow), "<parentItems>k__BackingField").SetValue(window, new List<GameItem> { outer });
+                AccessTools.Field(typeof(GameItem), "<contentWindow>k__BackingField").SetValue(outer, window);
+                inside.AddParent(window);
+                chip.parentInventory = inside;
+                CheckGrid(pack, outer, 0, "Owned chip in " + id + " blocks smuggler stock");
+                GeneralHelper.SetItemOwned(outer, false);
+                CheckGrid(pack, outer, 1, "A seller-owned " + id + " is excluded even if its chip has an ownership tag");
+                chip.parentInventory = null;
+            }
+            GeneralHelper.SetItemOwned(chip, false);
+            CheckGrid(counter, chip, 0, "An unpurchased chip already on the front counter prevents a duplicate offer");
+            CheckGrid(pack, chip, 1, "A seller-owned chip outside the active counter does not count as a player holding");
+
+            NextVisit();
+            var foreignPool = new[] { "a", SupplyChipId, "b", "a", SupplyChipId, "c" };
+            var before = foreignPool.ToArray();
+            var normalized = (string[])AccessTools.Method(type, "Stock").Invoke(null, new object[] { foreignPool });
+            Check(normalized.Count(id => id == SupplyChipId) == 1 &&
+                normalized.Where(id => id != SupplyChipId).SequenceEqual(new[] { "a", "b", "a", "c" }) && foreignPool.SequenceEqual(before),
+                "Foreign duplicate chips collapse to one slot while other weights, order and the supplied array survive");
+            var repeated = (string[])AccessTools.Method(type, "Stock").Invoke(null, new object[] { foreignPool });
+            Check(repeated.SequenceEqual(new[] { "a", "b", "a", "c" }),
+                "A repeated draft removes every externally supplied chip entry and keeps all other weights");
+            Check(originalPool.SequenceEqual(snapshot) && onlyOnce.SetEquals(originalOnce), "Shared host stock and one-per-visit set survive every visit");
+
+            owner.Unpatch(action, HarmonyPatchType.Transpiler, Owner);
+            try
+            {
+                var off = Enumerable.Range(0, snapshot.Length).Select(i => Run(i)[0].identifier).ToArray();
+                Check(off.SequenceEqual(snapshot) && Chips(Run()) == 0,
+                    "Removing the smuggler patch restores the exact vanilla pool and five draws");
+            }
+            finally { owner.Patch(action, transpiler: new HarmonyMethod(type, "Transpiler")); }
         }
-        finally { owner.Patch(action, transpiler: new HarmonyMethod(type, "Transpiler")); }
+        finally
+        {
+            scene.UnpatchAll(scene.Id);
+            shopField.SetValue(null, oldShop);
+            player.storeClientManager = oldManager;
+            player.currentClientInstance = oldClient;
+            player.ActivePermits = oldPermits;
+            player.modData = oldData;
+            supplyChipFactory = null;
+        }
     }
 
     private static void AuditChemist(Assembly mod, Harmony owner)
@@ -303,18 +459,25 @@ public static partial class WaterQualityChecks
         }
         var bonus = AccessTools.Method(typeof(MachineryHelper), "AddTooltipModuleBonus");
         const string key = ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT;
-        List<string> ModuleRows(string id)
+        List<string> ModuleRows(string id, int performance = 25, int efficiency = 0, int width = 200)
         {
             var machine = NewItem(id);
             machine.ModifyTag(ModuleHelper.IS_RECEIVING_BONUS_FROM_MODULE_BOOL, t => t.Enable().SetBool(true), false);
-            machine.ModifyTag(key, t => t.Enable().SetInt(25), false);
-            var builder = new RichTextBuilder(200);
+            machine.ModifyTag(key, t => t.Enable().SetInt(performance), false);
+            machine.ModifyTag(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT, t => t.Enable().SetInt(efficiency), false);
+            var builder = new RichTextBuilder(width);
             bonus.Invoke(null, new object[] { builder, machine, null, null, null });
             return SupplyTooltipText(builder);
         }
         var effect = (string)AccessTools.Method(mod.GetType(ModId + ".Centrifuge"), "ModuleEffect").Invoke(null, new object[] { key, 25 });
         var with = ModuleRows("PE_centrifuge");
         var sentinel = ModuleRows("foreign_machine");
+        var certifier = ModuleRows("PE_pharma_certifier", 480, 64, 120);
+        string progress = ModHelper.GetLocalized(ModId, "certifier_mod_perf", "+480");
+        string costs = ModHelper.GetLocalized(ModId, "certifier_mod_eff", 5, "−60", "−60");
+        Check(certifier.Contains(progress) && certifier.Contains(costs) && progress.Contains("+480") &&
+            costs.Split(new[] { "−60%" }, StringSplitOptions.None).Length == 3 && costs.IndexOfAny(new[] { '·', '→', '\n' }) < 0,
+            Locale + " narrow certifier tooltip receives both localized effects with all costs in one wrappable sentence");
         owner.Unpatch(bonus, HarmonyPatchType.Prefix, Owner);
         try
         {

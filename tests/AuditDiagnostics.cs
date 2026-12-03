@@ -34,7 +34,7 @@ public static partial class WaterQualityChecks
             Measure("labels-buyer-tooltip", () => CheckAfterLoad(mod, text));
             Measure("guide-readout", () => CheckGuideAndReadout(mod, text));
             Measure("tray", () => CheckTrayExpansion(mod, headless));
-            Measure("five-finisher-actions", CheckProductionAtTierZero);
+            Measure("five-finisher-actions", () => CheckProductionAtTierZero());
             Measure("supplier-visits", () => CheckStockEvents(mod, tick));
             Measure("machine-motion", () => CheckMotionWakeup(mod, tick));
             Measure("third-party-contraband", () => {

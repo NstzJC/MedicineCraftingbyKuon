@@ -14,10 +14,7 @@ namespace MedicineCraftingbyKuon
             }
             var verdict = TradeAdapter.Verdict(MedicineItemAdapter.ReadCredentials(gameItem), TradeAdapter.Buyer(__instance),
                 ContrabandHelper.IsContraband(gameItem));
-            // Vanilla dereferences the purity feature while checking the grade. A dose awaiting
-            // projection can be inspected again when the feature has been restored.
-            if (!verdict.RefusesOffer && (!ChemicalProductHelper.HasChemicalPurity(gameItem) ||
-                ChemicalProductHelper.GetChemicalFeature(gameItem)?.GetCurrentItemCondition() != null)) return true;
+            if (!verdict.RefusesOffer && DoseComposition.EnsureBuyerGrade(gameItem)) return true;
             __result = true;
             return false;
         }

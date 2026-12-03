@@ -23,7 +23,7 @@ namespace MedicineCraftingbyKuon
             day > 0 && day != lastOfferedDay && (day % 7 == 1 || DailyRestock(day, slotId, 0x43484950));
 
         internal static bool PlateUnlocked(string id, int tier) =>
-            tier >= GuideTier && (id == MedicineCatalog.CarmichealPlate || id == MedicineCatalog.PastelPlate && tier >= SynaprestTier);
+            MedicineCatalog.TryGetIssuerByPlate(id, out var issuer) && tier >= issuer.ChemistTier;
 
         internal static List<string> Remaining(IEnumerable<string> planned, IEnumerable<string> offered)
         {

@@ -10,7 +10,20 @@ namespace MedicineCraftingbyKuon
     internal static partial class Settings
     {
         private static readonly JObject defaults = ReadDefaults();
-        internal static BalanceTuning Current = Parse(defaults);
+        private static readonly BalanceTuning builtIn = Parse(defaults);
+        private static BalanceTuning? loaded;
+
+        internal static BalanceTuning Current
+        {
+            get
+            {
+                EnsureLoaded();
+                return loaded ?? builtIn;
+            }
+        }
+
+        internal static void Reset() => loaded = null;
+
         private static JObject ReadDefaults()
         {
             using (var stream = typeof(Settings).Assembly.GetManifestResourceStream("MedicineCraftingbyKuon.Balance.json"))
@@ -18,19 +31,28 @@ namespace MedicineCraftingbyKuon
                 return JObject.Parse(reader.ReadToEnd());
         }
 
-        internal static void Load()
+        internal static void EnsureLoaded()
         {
-            try { Current = Read(ModHelper.ReadModFileText(Entry.Id, "Balance.json")); }
+            // OnEnable can precede registration. Leave the read pending until the
+            // host can resolve our ID, even if a factory asks for a value first.
+            if (loaded.HasValue || !Entry.Enabled || ModLoader.Mods?.Exists(m => m?.Manifest?.ID == Entry.Id) != true) return;
+            loaded = builtIn;
+            try
+            {
+                string text = ModHelper.ReadModFileText(Entry.Id, "Balance.json");
+                if (text == null)
+                    Entry.Warn("未找到 Balance.json，使用内置默认值。");
+                else
+                    loaded = Read(text);
+            }
             catch (Exception ex)
             {
-                Current = Parse(defaults);
-                Entry.Warn("配置无效，使用默认值：" + ex.Message);
+                Entry.Warn("Balance.json 读取或校验失败，使用内置默认值：" + ex.Message);
             }
         }
 
         internal static BalanceTuning Read(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return Parse(defaults);
             var input = JObject.Parse(text, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
             RejectObsoleteFormat(input);
             var overrides = KnownOverrides(input, defaults);
@@ -78,8 +100,8 @@ namespace MedicineCraftingbyKuon
         {
             var p = root["Prices"];
             int Price(string key) => Number(p[key], 1);
-            var prices = new PricesTuning(Price("CertificateMachinePrice"), Price("CentrifugePrice"), Price("ChipPrice"), Price("CarmichealPlatePrice"),
-                Price("PastelPlatePrice"), Price("LicensedPillValue"));
+            var prices = new PricesTuning(Price("CertificateMachinePrice"), Price("CentrifugePrice"), Price("ChipPrice"),
+                MedicineCatalog.Issuers.ToDictionary(i => i.Id, i => Price(i.PlatePriceKey)), Price("LicensedPillValue"));
             var t = root["Trade"];
             var trade = new TradeTuning(Number(t["PendingPricePercent"], 0, 100), Number(t["AnalyzerPricePercent"], 0, 100));
             var c = root["Certifier"];
@@ -99,7 +121,7 @@ namespace MedicineCraftingbyKuon
             foreach (var item in MedicineCatalog.Recipes)
             {
                 var d = root["Drugs"][item.Drug.ToString()];
-                drugs.Add(item.Drug, new DrugTuning(Number(d["DoseUL"], 100, 50000),
+                drugs.Add(item.Drug, new DrugTuning(Number(d["DoseUL"], 100, item.Drug == Drug.BlueBlood ? 200000 : 50000),
                     item.Drug == Drug.Immunivax ? Number(d["Value"], 1) : 0,
                     item.Company != null ? Number(d["CertificationQuality"]) : 0,
                     item.Drug == Drug.Immunivax || item.Drug == Drug.Synaprest ? Real(d["MinimumPurity"], 0, 100) : 0));
@@ -109,10 +131,10 @@ namespace MedicineCraftingbyKuon
                 double max = Real(r["MaxTemperature"], min, 200);
                 reactions.Add(item.Drug, new ReactionTuning(min, max,
                     item.Drug == Drug.Oxymo ? Real(r["FastTemperature"], min, max) : 0,
-                    item.Drug == Drug.Phagimycin ? 0 : Number(r["PercentPerTick"], 1, 100),
+                    item.Drug is Drug.Phagimycin or Drug.Naloxgone or Drug.BlueBlood ? 0 : Number(r["PercentPerTick"], 1, 100),
                     item.Drug == Drug.Oxymo ? Number(r["FastPercent"], 1, 100) : 0,
                     item.Drug == Drug.Oxymo ? Number(r["MinimumStepUL"], 1) : 0,
-                    item.Drug == Drug.Phagimycin ? Number(r["StartUL"], 1) : 0,
+                    item.Drug is Drug.Phagimycin or Drug.Naloxgone ? Number(r["StartUL"], 1) : 0,
                     item.Drug == Drug.Phagimycin ? Number(r["CatalystPermille"], 1, 20000) : 0));
             }
             return new BalanceTuning(prices, trade, cert, spin, costs, drugs, reactions, gates);

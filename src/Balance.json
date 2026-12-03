@@ -4,6 +4,7 @@
     "CentrifugePrice": 400,
     "ChipPrice": 2500,
     "CarmichealPlatePrice": 800,
+    "AshvinsPlatePrice": 1000,
     "PastelPlatePrice": 2300,
     "LicensedPillValue": 25
   },
@@ -35,9 +36,18 @@
   ],
   "ExtractionPerformance": {
     "carmicheal": 50,
+    "ashvins": 80,
     "pastel": 120
   },
   "Drugs": {
+    "Naloxgone": {
+      "DoseUL": 2000,
+      "CertificationQuality": 0
+    },
+    "BlueBlood": {
+      "DoseUL": 200000,
+      "CertificationQuality": 50
+    },
     "Phagimycin": {
       "DoseUL": 1000,
       "CertificationQuality": 0
@@ -62,6 +72,15 @@
     }
   },
   "Reactions": {
+    "Naloxgone": {
+      "MinTemperature": 50,
+      "MaxTemperature": 60,
+      "StartUL": 2000
+    },
+    "BlueBlood": {
+      "MinTemperature": 70,
+      "MaxTemperature": 90
+    },
     "Phagimycin": {
       "MinTemperature": 40,
       "MaxTemperature": 50,

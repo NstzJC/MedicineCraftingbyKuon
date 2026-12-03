@@ -4,7 +4,7 @@ param([string]$ModFolder, [string]$GameRoot = $env:PROBABLY_STOLEN_DIR)
 $ErrorActionPreference = 'Stop'
 if (!$GameRoot) { throw 'Set PROBABLY_STOLEN_DIR or pass -GameRoot with the game installation directory.' }
 if (!$ModFolder) { $ModFolder = Join-Path $PSScriptRoot '../src/bin/MedicineCraftingbyKuon' }
-. (Join-Path $PSScriptRoot 'ItemHarness.ps1') -GameRoot $GameRoot -ModFolder $ModFolder
+. (Join-Path $PSScriptRoot 'ItemHarness.ps1') -GameRoot $GameRoot -ModFolder $ModFolder -SaveRoundTrip
 function HeaderLabel($item) {
     $builder = [RichTextBuilder]::new(120)
     $null = $medicineTooltip.Invoke($null,@($builder,$item))
@@ -422,7 +422,7 @@ function ScreenReading($item) {
     $count=$supplies.GetMethod('Count',$static).Invoke($null,@($item))
     $readout.GetMethod('Reading',$static).Invoke($null,@($count))
 }
-foreach ($case in @(@('PE_pharma_certifier',2,'MID'),@('PE_carmicheal_certificate_master',3,'HIGH'),@('PE_pastel_certificate_master',3,'HIGH'))) {
+foreach ($case in @(@('PE_pharma_certifier',2,'MID'),@('PE_carmicheal_certificate_master',3,'HIGH'),@('PE_ashvins_certificate_master',3,'HIGH'),@('PE_pastel_certificate_master',3,'HIGH'))) {
     $eq=Item $case[0]
     $supplies.GetMethod('SetContraband',$static).Invoke($null,@($eq,$case[1]))
     $expectedLevel='CONTRABAND_LEVEL_'+$case[2]
@@ -435,6 +435,7 @@ foreach ($case in @(@('PE_pharma_certifier',2,'MID'),@('PE_carmicheal_certificat
 foreach ($case in @(
     @('PE_centrifuge','离心机','pe_centrifuge'), @('PE_pharma_certifier','药品认证机','pe_pharma_certifier'),
     @('PE_carmicheal_certificate_master','卡迈克尔制药认证母版','pe_carmicheal_master_plate'),
+    @('PE_ashvins_certificate_master','阿什文医疗母版','pe_ashvins_master_plate'),
     @('PE_pastel_certificate_master','帕斯泰尔公司认证母版','pe_pastel_master_plate'),
     @('PE_network_registration_chip','网络入侵芯片','pe_network_chip'))) {
     $savedItem=Item $case[0]
@@ -620,9 +621,14 @@ $guideFile = Join-Path $ModFolder 'Books/certification_guide.json'
 $guide = [ModHelper]::ParsePaperBook((Get-Content -LiteralPath $guideFile -Raw -Encoding UTF8))
 $guideId = $mod.GetType('MedicineCraftingbyKuon.MedicineCatalog').GetField('GuideItem',$static).GetRawConstantValue()
 Check ($guide.item.id -ceq $guideId -and $guide.item.name -ceq '专利药制作及认证指南' -and $guide.item.value -eq 50 -and
-    ($guide.pages.name -join '|') -ceq '专利药与厂牌|同位素与联网登记|分离、成型与认证') 'The guide has the replacement price and three reference pages'
+    ($guide.pages.name -join '|') -ceq 'chemist_foreword|chemist_foreword_continued|分离、成型与认证|专利药与厂牌|专利药与厂牌（续）|帕斯泰尔公司|同位素与联网登记') 'The guide has its replacement price, the two-page letter and five reference pages in reading order'
 $buttons = @($guide.chrome | Where-Object IsButton)
 Check (($buttons.action -join '|') -ceq 'close|zoom|flip_left|flip_right') 'All four native paper navigation actions are wired'
+$counter = $guide.chrome | Where-Object action -ceq 'page_indicator'
+$previous = $buttons | Where-Object action -ceq 'flip_left'
+$next = $buttons | Where-Object action -ceq 'flip_right'
+Check ($null -ne $counter -and !$counter.wrap -and $counter.w -ge 9 * $counter.fontSize -and
+    $previous.x + $previous.w -lt $counter.x -and $counter.x + $counter.w -lt $next.x) 'Double-digit page numbers have a single wide line clear of both arrows'
 Add-Type -AssemblyName System.Drawing
 $paperKeys = @($guide.background) + @($buttons | ForEach-Object sprite)
 Check (($paperKeys | Sort-Object -Unique).Count -eq 5) 'The paper and each navigation icon have distinct sprite keys'
@@ -643,15 +649,91 @@ foreach ($key in $paperKeys) {
         $stream.Dispose()
     }
 }
-$edition = $mod.GetType('MedicineCraftingbyKuon.PharmaGuide').GetMethod('Edition',$static).Invoke($null,@($guide,1))
+$guideType = $mod.GetType("MedicineCraftingbyKuon.PharmaGuide")
+$buildEdition = $guideType.GetMethod('Edition',$static)
+$ii = $buildEdition.Invoke($null,@($guide,2))
+$iii = $buildEdition.Invoke($null,@($ii,3))
+$iv = $buildEdition.Invoke($null,@($iii,4))
+$expected = @('pill','oxymo','naloxgone','salve','immunivax','blueblood','synaprest')
+$opening = @('chemist_foreword','chemist_foreword_continued')
+$reference = @('分离、成型与认证','专利药与厂牌','专利药与厂牌（续）','帕斯泰尔公司','同位素与联网登记')
+foreach ($pair in @(@($ii,3),@($iii,6),@($iv,7))) {
+    $book,$n = $pair
+    Check (($book.pages.name -join '|') -ceq (($opening + $reference + $expected[0..($n-1)]) -join '|')) "Guide opens with the letter and machine, plate and registry information before its $n recipes"
+}
+$catalog = $mod.GetType("MedicineCraftingbyKuon.RecipeSpec")
+$salve = $catalog.GetMethod('Find',$static).Invoke($null,@('salve'))
+$salveName = $salve.GetType().GetProperty('IngredientName',[Reflection.BindingFlags]'Instance,NonPublic,Public').GetValue($salve)
+$salvePage=$iii.pages | Where-Object name -ceq 'salve'
+$immunivaxPage=$iii.pages | Where-Object name -ceq 'immunivax'
+$pillPage=$ii.pages | Where-Object name -ceq 'pill'
+Check ($pillPage.slots['materials'].Contains("至少 2 mL 萃取液。`n加入至少 2 mL 微生物作为催化剂。") -and
+    $pillPage.slots['reaction'] -ceq '在40～50℃保温。微生物可重复使用。') 'Phagimycin gives both starting minimums and identifies the reusable catalyst'
+Check ($salve.Ingredient -ceq 'pe_salve' -and $salveName -ceq '南丁格尔软膏' -and
+    $salvePage.slots['reaction'].Contains($salveName) -and $salvePage.slots['forming'].Contains($salveName)) 'The existing salve ingredient and both manufacturing steps share the full product name'
+Check ($immunivaxPage.slots['reaction'] -match '伊缪宁维克' -and $immunivaxPage.slots['forming'] -match '4 mL' -and
+    (($immunivaxPage.slots.Values -join '') -notmatch '商购|出售|补购')) 'The tier III Immunivax page teaches synthesis and dosing without promising a vendor supply'
+Check ($guide.pages.Count -eq ($opening.Count + $reference.Count) -and [object]::ReferenceEquals($iv,$buildEdition.Invoke($null,@($iv,4)))) 'Building editions preserves the registered book and repeating a refresh is stable'
+Check (($buildEdition.Invoke($null,@($iv,2)).pages.name -join '|') -ceq ($ii.pages.name -join '|')) 'Switching to a lower-tier save removes higher-tier pages'
+$ui = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([PaperUI])
+$layout = $iv.GetTemplate('medicine_recipe')
+foreach ($recipe in $iv.pages | Where-Object template -ceq 'medicine_recipe') {
+    $elements = @($layout.elements) + @($recipe.elements)
+    foreach ($element in $elements | Where-Object slot) {
+        $value = if ($element.IsImage) { $ui.ResolveSpriteKey($element,$recipe) } else { $ui.ResolveText($element,$recipe) }
+        Check (![string]::IsNullOrWhiteSpace($value) -and $value -ceq $recipe.slots[$element.slot]) "Native reader resolves $($recipe.name) / $($element.slot)"
+    }
+    $certElements = @($elements | Where-Object id -like 'certification_*')
+    Check ($recipe.slots['forming'] -notmatch '母版|认证') "$($recipe.name) keeps certification out of forming instructions"
+    if ($recipe.name -eq 'salve') {
+        Check ($certElements.Count -eq 0) 'The salve has no empty certification section'
+    } elseif ($recipe.name -eq 'blueblood') {
+        Check ($certElements.Count -eq 2 -and $recipe.slots['certification'].Contains('阿什文医疗母版进行光学防伪认证和联网等级认证') -and
+            $recipe.slots['forming'].Contains('分离“蓝血”并蒸干，每 200 mL') -and $recipe.slots['reaction'].Contains('和等量的噬菌霉素反应，即可得到“蓝血”')) 'The Blue Blood page uses the quoted ingredient name in both chemistry and forming'
+    } elseif ($recipe.name -eq 'naloxgone') {
+        Check ($certElements.Count -eq 2 -and $recipe.slots['certification'] -ceq '这是卡迈克尔的基础产品，仅需使用母版进行光学防伪认证。' -and
+            $recipe.slots['reaction'] -ceq '50～60℃，碱性环境。') 'The Naloxgone page gives its alkaline temperature window and stamp-only certification'
+    } elseif ($recipe.name -eq 'oxymo') {
+        Check ($certElements.Count -eq 2 -and $recipe.slots['certification'].Contains('同时进行图案认证和同位素认证') -and
+            $recipe.slots['materials'].EndsWith("`n等量的酸。") -and $recipe.slots['reaction'] -ceq '50～60℃，温度在55℃以上时反应速度加快。') 'The Oxymo page separates the acid line and gives the fast temperature and both credentials'
+    } else {
+        $requirements = if ($recipe.name -eq 'synaprest') { '使用帕斯泰尔母版进行图案认证、同位素认证和联网登记。' } else { '使用卡迈克尔母版进行图案认证和同位素认证。' }
+        Check ($certElements.Count -eq 2 -and $certElements[0].text -ceq '产品认证' -and
+            $recipe.slots['certification'] -ceq $requirements) "$($recipe.name) lists its master plate and required credentials"
+    }
+    $icon = $elements | Where-Object id -ceq 'product'
+    $name = $elements | Where-Object id -ceq 'product_name'
+    $ratio = if ($recipe.name -in 'oxymo','immunivax','synaprest','naloxgone') { 4 } else { 1 }
+    Check ($icon.fit -ceq 'fit' -and $icon.w -eq ($ratio * $icon.h) -and $icon.x+$icon.w -lt $name.x -and
+        $icon.y+$icon.h/2 -eq $name.y+$name.h/2) "$($recipe.name) has the proper icon aspect and shares its title centerline"
+}
+$brandPages = @($iv.pages | Where-Object template -ceq 'brand_reference')
+Check ($brandPages.Count -eq 3 -and ($brandPages.name -join '|') -ceq ($reference[1..3] -join '|')) 'Carmicheal, Ashvin and Pastel each use the reference table on a separate page'
+$thresholds = @{ carmicheal = "+0%`n+25%`n+50%`n+0%"; ashvins = '+50%'; pastel = '+100%' }
+foreach ($company in 'carmicheal','ashvins','pastel') {
+    $issuers = $brandPages | Where-Object { $_.slots.ContainsKey("${company}_quality") }
+    $art = $issuers.elements | Where-Object id -ceq "${company}_art"
+    $names = $issuers.elements | Where-Object id -ceq "${company}_use"
+    $values = $issuers.elements | Where-Object id -ceq "${company}_quality"
+    Check ($values.align -ceq 'right' -and $values.x+$values.w -eq 277 -and
+        $ui.ResolveText($values,$issuers) -ceq $thresholds[$company]) "$company thresholds are in order at the common right edge"
+    Check ($art.w -eq 48 -and $art.h -eq 48 -and ($art.x+$art.w -lt $names.x -or $art.y+$art.h -lt $names.y) -and
+        $names.y -eq $values.y -and $names.h -eq $values.h -and $names.valign -ceq $values.valign -and $names.fontSize -eq $values.fontSize) "$company seal clears the aligned medicine and quality columns"
+}
+$synaprestPage=$iv.pages | Where-Object name -ceq 'synaprest'
+Check ($synaprestPage.slots['materials'] -ceq '芬太、伊缪宁维克、微生物、梦魇帽菇萃取液各 1 份。' -and
+    $synaprestPage.slots['reaction'] -ceq '常温混合，得到 2 份塞纳普斯。') 'The Synaprest page gives equal parts of all four reagents and the actual yield'
+$edition = $buildEdition.Invoke($null,@($guide,1))
 $guideText = ($edition.pages | ForEach-Object {
     $page = $_
     foreach ($element in $page.elements) {
         if ($element.slot) { $page.slots[$element.slot] } else { $element.text }
     }
 }) -join ' '
-Check ($guideText.Contains('20 µL') -and $guideText.Contains('+75%') -and $guideText.Contains('5 µL') -and $guideText.Contains('芯片数码屏')) 'The guide documents the dose cost, efficiency floor and chip counter'
-Check ($guideText.Contains('提取原厂同位素所需性能') -and $guideText.Contains('卡迈克尔 +50%，帕斯泰尔 +120%')) 'The guide assigns both issuer thresholds to performance'
+Check ($guideText.Contains('智能提取的功能') -and $guideText.Contains('每攒满100点算力即可') -and !$guideText.Contains('完整认证按母版盖章')) 'The isotope page teaches smart extraction and registry charges and omits the old batch summary'
+$equipment = $edition.pages | Where-Object name -ceq '分离、成型与认证'
+Check ($equipment.slots['guide_p3_cert_use'].Contains("搞到正版序列号，听说周一的时候博士可能会卖这玩意。`n提取原厂同位素所需性能加成：卡迈克尔 +50%，阿什文 +80%，帕斯泰尔 +120%")) 'The chip rumor and all three extraction requirements appear in the certifier description'
+Check ($equipment.slots['guide_p1_trade'].Contains('五成') -and $guideText -notmatch '南丁格尔软膏是普通医疗品') 'The equipment page has the sale terms and the fixed pages omit the salve aside'
 
 function PutInteger($item, $key, [int]$amount) {
     $null = $item.state.GetTag($key).Enable().SetInt($amount)
@@ -715,6 +797,7 @@ try {
 function PlanFields($batch, $name) {
     if ($name -eq 'Reason') { return $machine.GetMethod('Reason',$static).Invoke($null,@($batch)) }
     if ($name -eq 'Locked') { return $machine.GetMethod('LockedNames',$static).Invoke($null,@($batch)) }
+    if ($name -eq 'IsotopeCost') { return $batch.GetType().GetProperty($name,$inst).GetValue($batch) }
     $batch.GetType().GetField($name,$inst).GetValue($batch)
 }
 function BatchAdapter { $machine.GetProperty('Operations',$inst).GetValue($logic) }
@@ -724,6 +807,13 @@ function Commit($batch) { $certifierAdapter.GetMethod('Commit',$inst).Invoke((Ba
 function Stock($item,$company) { $certifierAdapter.GetMethod('Stock',$static).Invoke($null,@($item,$company)) }
 function SetQuality([int]$quality) { PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_QUALITY_BONUS_INT) $quality }
 function SetPerformance([int]$performance) { PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT) $performance }
+# The native slider/Apply/save path is covered in AuditConfig. Supply its resulting
+# immutable snapshot here to exercise real inventory operations without touching a profile.
+$factorSnapshot=$mod.GetType('MedicineCraftingbyKuon.MachineModuleSettings').GetProperty('Current',$static)
+$factorType=$mod.GetType('MedicineCraftingbyKuon.ModuleInfluence')
+function Use-TestModuleFactors([decimal]$performance,[decimal]$efficiency,[decimal]$quality) {
+    $factorSnapshot.SetValue($null,$factorType.GetConstructors($inst)[0].Invoke(@($performance,$efficiency,$quality)))
+}
 function ChipRows($item) {
     $builder = [RichTextBuilder]::new(120)
     $null = $mod.GetType('MedicineCraftingbyKuon.ItemPresentation').GetMethod('Tooltip',$static).Invoke($null,@($builder,$item))
@@ -771,8 +861,8 @@ $pink = Item 'pink_injector' 3
 $black = Item 'black_injector' 2
 CallBrand 'Restore' @($pink)
 CallBrand 'Restore' @($black)
-function HighlightAt($item, [int]$performance) {
-    $certifierAdapter.GetMethod('CanHighlight',$static).Invoke($null,@($item,$performance))
+function HighlightAt($item, [int]$performance, [int]$medicineYieldUL=20) {
+    $certifierAdapter.GetMethod('CanHighlight',$static).Invoke($null,@($item,$performance,$medicineYieldUL))
 }
 function NeedsCert($item) {
     $certifierAdapter.GetMethod('NeedsCertificationHighlight',$static).Invoke($null,@($item))
@@ -825,6 +915,7 @@ $kindType = $mod.GetType('MedicineCraftingbyKuon.HighlightKind')
 function HasFlag($value, [string]$flag) { (([int]$value) -band ([int][Enum]::Parse($kindType,$flag))) -ne 0 }
 function ScanBox([int]$gate) {
     $highlight.GetField('performance',$static).SetValue($null,$gate)
+    $highlight.GetField('medicineYieldUL',$static).SetValue($null,20)
     $matchesByNode.Clear()
     $scan.Invoke($null,@($outerBox))
 }
@@ -967,10 +1058,13 @@ Check (!$refused.GetType().GetProperty('Valid',$inst).GetValue($refused)) 'Centr
 
 function CapabilityText([int]$q,[int]$p) { $machine.GetMethod('CapabilityText',$static).Invoke($null,@($q,$p)) -replace '<[^>]+>','' }
 Check ((CapabilityText -1 0) -match '可认证的药品：无\n还差 1% 质量即可认证噬菌霉素片') 'Negative quality shows the first reachable drug'
-Check ((CapabilityText 24 120) -match '噬菌霉素片\n还差 1% 质量即可认证奥克西莫' -and (CapabilityText 24 120) -notmatch '可提取') 'Next drug still needs quality after both extraction issuers unlock'
-Check ((CapabilityText 50 0) -match '噬菌霉素片、奥克西莫、免疫宁\n还差 50% 质量即可认证塞纳普斯') 'Quality readout follows the actual drug gates'
+Check ((CapabilityText 24 120) -match '噬菌霉素片、纳洛通\n还差 1% 质量即可认证奥克西莫' -and (CapabilityText 24 120) -notmatch '可提取') 'Next drug still needs quality after both extraction issuers unlock'
+$qualityReadout = CapabilityText 50 0
+Check ($qualityReadout -match '免疫宁' -and $qualityReadout -match '纳洛通' -and $qualityReadout -match '蓝血' -and
+    $qualityReadout -match '还差 50% 质量即可认证塞纳普斯') 'Quality readout follows the actual drug gates'
 Check ((CapabilityText 0 49) -match '还差 1% 性能即可提取卡迈克尔制药的认证用标志性同位素') 'First extraction threshold names performance'
-Check ((CapabilityText 0 50) -match '还差 70% 性能即可提取帕斯泰尔公司的认证用标志性同位素') 'Second issuer appears as soon as the first is unlocked'
+Check ((CapabilityText 0 50) -match '还差 30% 性能即可提取阿什文医疗的认证用标志性同位素') 'Ashvin Medical appears after Carmicheal unlocks'
+Check ((CapabilityText 0 80) -match '还差 40% 性能即可提取帕斯泰尔公司的认证用标志性同位素') 'Pastel appears after Ashvin Medical unlocks'
 Check ((CapabilityText 350 100) -notmatch '质量即可认证' -and (CapabilityText 350 100) -match '还差 20% 性能即可提取帕斯泰尔公司') 'The screenshot case uses performance independently of quality'
 Check ((CapabilityText 200 240) -notmatch '还差' -and (CapabilityText 200 240) -match '塞纳普斯') 'Both hints disappear at their respective final thresholds'
 $effects = $mod.GetType('MedicineCraftingbyKuon.MachineBonusTooltip')
@@ -990,16 +1084,28 @@ foreach($i in $rotor,$unit){
 $rows=BonusRows $rotor
 Check ($rows -match '性能 +\+100% +单次上限 20→40 mL\n效率 +\+224% +每次耗电 12→1 kJ\n质量 +\+49% +最低粒径 180→131') 'Centrifuge native tooltip pairs each nonzero stat with its actual effect on the same row'
 $rows=BonusRows $unit
-Check ($rows -match '性能 +\+100% +每晚破解 50→150 · 可提取 1/2 家\n效率 +\+224% +每批 12→1 kJ · 每晚 10→1 kJ · 辐照每件 20→5 µL\n质量 +\+49% +可认证 2/4 种药品') 'Certifier tooltip shows the effective isotope discount alongside the power costs'
+Check ($rows -match '性能 +\+100% +每晚破解进度积攒 \+100 点\n效率 +\+224% +每批认证耗电 1 kJ，每晚破解耗电 −90%，辐照每件消耗同位素 −75%\n质量 +\+49% +可认证 3/6 种药品') 'Above-cap efficiency shows the separate energy and irradiation floors'
+SetPerformance 480
+SetQuality 240
+PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_POWER_BONUS_INT) 64
+$rows=BonusRows $unit
+Check ($rows -match '性能 +\+480% +每晚破解进度积攒 \+480 点\n效率 +\+64% +每批认证耗电 5 kJ，每晚破解耗电 −60%，辐照每件消耗同位素 −60%\n质量 +\+240% +可认证 6/6 种药品') 'Screenshot module combination renders the requested three rows'
+$night=$machine.GetMethod('NightRatings',$inst).Invoke($logic,@())
+$batch=CertPlan
+Check ((PlanFields $batch 'Power') -eq 5 -and (PlanFields $batch 'UnitIsotopeUL') -eq 8 -and
+    (PlanFields $night 'NightPower') -eq 4 -and (PlanFields $night 'NightGain') -eq 530) 'Screenshot readout agrees with the batch plan and nightly operation'
+PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_POWER_BONUS_INT) 1
+Check ((BonusRows $unit).Contains('每批认证耗电 12 kJ，每晚破解耗电 0%，辐照每件消耗同位素 0%')) 'A small efficiency bonus that changes no costs shows unsigned zero'
 SetPerformance -200
 SetQuality -1
+PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_POWER_BONUS_INT) -50
 $rows=BonusRows $unit
-Check ($rows -match '性能 +-200% +每晚破解 50→0 · 可提取 0/2 家' -and $rows -match '质量 +-1% +可认证 0/4 种药品') 'Negative stat effects match operation floors'
+Check ($rows -match '性能 +-200% +每晚破解进度积攒 −50 点\n效率 +-50% +每批认证耗电 18 kJ，每晚破解耗电 \+50%，辐照每件消耗同位素 0%\n质量 +-1% +可认证 0/6 种药品') 'Negative modules respect the progress floor and increase only actual energy costs'
 Check ((BonusRows (Item 'desequencer')) -ceq 'vanilla') 'Vanilla machines keep their original tooltip path'
 SetQuality 200
 SetPerformance 0
 PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_POWER_BONUS_INT) 0
-Check ((BonusRows $unit) -notmatch '性能|效率' -and (BonusRows $unit) -match '质量 +\+200% +可认证 4/4 种药品') 'Zero bonuses do not create duplicate or empty stat rows'
+Check ((BonusRows $unit) -notmatch '性能|效率' -and (BonusRows $unit) -match '质量 +\+200% +可认证 6/6 种药品') 'Zero bonuses do not create duplicate or empty stat rows'
 $external = Item 'test_external_master'
 $external.EnableManufacturer('test_company')
 Check ($null -eq $plates.GetMethod('Company',$static).Invoke($null,@($external))) 'Ordinary manufactured items cannot be used as plates'
@@ -1071,8 +1177,23 @@ $machine.GetField('chip',$inst).SetValue($logic,(Slot $null))
 SetQuality 200
 SetPerformance 240
 PutInteger $cell 'power_source_item_energy' 100
+$tray.Clear()
+foreach ($id in 'unlicensed_phagimycin_pill','pink_injector','large_purple_injector') {
+    $dose=Item $id
+    CallBrand 'MarkOutput' @($dose)
+    $tray.Add($dose)
+}
+$stockBefore=Stock $unit 'carmicheal'
+$batch=CertPlan 3
+Check ((PlanFields $batch 'IrradiatedUnits') -eq 3 -and !(PlanFields $batch 'Network') -and (Commit $batch) -and
+    (Stock $unit 'carmicheal') -eq ($stockBefore-60) -and $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 88) 'One offline batch certifies the pill, Oxymo and Immunivax for exactly 60 uL and one 12 kJ cycle'
+foreach ($dose in $tray) {
+    Check ((CallBrand 'Status' @($dose)).ToString() -ceq 'Correct' -and
+        !$dose.IsTag('PE_PHARMA_NETWORK_V2')) "Offline certified $($dose.identifier) has no registry entry"
+}
+$tray.Clear(); $tray.Add($original)
 Check (Commit (ExtractPlan)) 'Extracts the isotope from factory Oxymo via the machine'
-Display $original '联网认证' '原厂' 'carmicheal'
+Display $original '仅有厂标' '原厂' 'carmicheal'
 $beforeStock = Stock $unit 'carmicheal'
 $p = CertPlan 1
 Check ($null -eq (PlanFields $p 'Reason') -and (Commit $p)) 'The machine restores factory isotope without a registration chip'
@@ -1122,12 +1243,14 @@ $machine.GetField('chip',$inst).SetValue($logic,(Slot $testChip))
 $supplies.GetMethod('SetCount',$static).Invoke($null,@($testChip,[long]2))
 $beforeStock = Stock $unit 'carmicheal'
 $mixed=CertPlan 3
-Check ((Tip 3 $mixed) -match '本批 2 件药品进行同位素辐照认证' -and (PlanFields $mixed 'Count') -eq 2 -and (PlanFields $mixed 'Network')) 'Full certification re-irradiates both missing and mismatched-issuer isotope doses while charging one network registration'
+Check ((Tip 3 $mixed) -match '本批 2 件药品进行同位素辐照认证' -and (Tip 3 $mixed) -notmatch '登记|数据库' -and
+    (PlanFields $mixed 'Count') -eq 2 -and !(PlanFields $mixed 'Network')) 'Carmicheal full certification quotes only isotope work for missing or mismatched isotopes'
 $remainingPower=$cell.GetTagReadonly('power_source_item_energy').GetInt()
 PutInteger $cell 'power_source_item_energy' 0
 Check (!(Commit $mixed) -and (ScreenReading $testChip) -ceq '02' -and (Stock $unit 'carmicheal') -eq $beforeStock) 'Failed payment restores both the visible chip counter and the isotope inventory'
 PutInteger $cell 'power_source_item_energy' $remainingPower
-Check (Commit (CertPlan 3)) 'Full certification repairs mismatched isotope and finishes missing network registration together'
+$machine.GetField('chip',$inst).SetValue($logic,(Slot $null))
+Check (Commit (CertPlan 3)) 'Carmicheal full certification repairs both doses without an installed chip'
 foreach ($item in $tray) {
     Display $item '完整认证' '非原厂' 'carmicheal'
     Check ((CallBrand 'Status' @($item)).ToString() -ceq 'Correct' -and $null -eq $item.FindItemFeatureByID('PE_PHARMA_PARTIAL_CERT') -and $null -eq $item.FindItemFeatureByID('PE_PHARMA_WRONG_ISOTOPE')) 'Completed Carmicheal credentials clear all partial and mismatched-isotope defects'
@@ -1135,17 +1258,54 @@ foreach ($item in $tray) {
 Check ((CallItemAdapter 'Credential' @($fromOtherPlate,'PE_PHARMA_NETWORK_V2')) -ceq 'pastel' -and
     (CallItemAdapter 'Credential' @($fromOtherPlate,'PE_PHARMA_ISOTOPE_V2')) -ceq 'carmicheal' -and
     (CallItemAdapter 'Credential' @($needsNetwork,'PE_PHARMA_ISOTOPE_V2')) -ceq 'carmicheal' -and
-    (Stock $unit 'carmicheal') -eq ($beforeStock-40) -and $testChip.GetTagReadonly('PE_REGISTRATION_CHARGES').GetLong() -eq 1 -and (ScreenReading $testChip) -ceq '01' -and
-    (PlanFields (CertPlan 3) 'Count') -eq 0) 'Mixed batch preserves cross-plate network registration, overwrites mismatched isotope with the patent issuer, and spends exact resources'
+    !(CallItemAdapter 'HasCredential' @($needsNetwork,'PE_PHARMA_NETWORK_V2')) -and
+    (Stock $unit 'carmicheal') -eq ($beforeStock-40) -and $testChip.GetTagReadonly('PE_REGISTRATION_CHARGES').GetLong() -eq 2 -and
+    (PlanFields (CertPlan 3) 'Count') -eq 0) 'Carmicheal preserves an existing registry entry, leaves a missing one empty, and spends only the quoted isotope and power'
 $tray.Clear()
 PutInteger $cell 'power_source_item_energy' 100
 $mixedPink = Item 'pink_injector'
 $mixedBlack = Item 'black_injector'
 CallBrand 'MarkOutput' @($mixedPink); CallBrand 'MarkOutput' @($mixedBlack)
 $tray.Add($mixedPink); $tray.Add($mixedBlack)
-SetQuality 50
+$machine.GetField('chip',$inst).SetValue($logic,(Slot $testChip))
 $supplies.GetMethod('SetCount',$static).Invoke($null,@($testChip,[long]2))
+SetQuality 100
+$offline = CertPlan 2
+$registryButton = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([MachineryButton])
+$setButton = $machine.GetMethod('UpdateButton',$static)
+$setButton.Invoke($null,@($registryButton,(Tip 2 $offline),$offline))
+Check ($registryButton.isDisabled -and $registryButton.HasTooltip() -and $registryButton.description -ceq '卡迈克尔制药中低端产线无需联网认证。') 'The disabled registry button shows only the Carmicheal product-line notice'
+$powerBefore = $cell.GetTagReadonly('power_source_item_energy').GetInt()
+Check ((PlanFields $offline 'Reason') -ceq '卡迈克尔制药中低端产线无需联网认证。' -and !(Commit $offline) -and
+    !(PlanFields $offline 'Network') -and $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq $powerBefore -and
+    (ScreenReading $testChip) -ceq '02' -and !(CallItemAdapter 'HasCredential' @($mixedPink,'PE_PHARMA_BRAND_STAMP')) -and
+    !(CallItemAdapter 'HasCredential' @($mixedBlack,'PE_PHARMA_BRAND_STAMP'))) 'A charged chip cannot enable registry with a Carmicheal plate or stamp either drug in a mixed tray'
+$beforeWrong = Stock $unit 'carmicheal'
+Check ((Commit (CertPlan 3)) -and (CallBrand 'Status' @($mixedPink)).ToString() -ceq 'Correct' -and
+    (CallBrand 'Status' @($mixedBlack)).ToString() -ceq 'Wrong' -and !(CallItemAdapter 'HasCredential' @($mixedBlack,'PE_PHARMA_NETWORK_V2')) -and
+    (Stock $unit 'carmicheal') -eq ($beforeWrong-40) -and (ScreenReading $testChip) -ceq '02') 'Full mode on a Carmicheal plate cannot register even a Pastel drug'
+$tray.Clear()
+Check ((PlanFields (CertPlan 2) 'Reason') -ceq '卡迈克尔制药中低端产线无需联网认证。' -and
+    (Tip 3 (CertPlan 3)) -notmatch '芯片|登记|数据库') 'Empty tray with a Carmicheal plate explains the offline service without quoting a registry fee'
+$tray.Add($mixedPink); $tray.Add($mixedBlack)
+$machine.GetField('plate',$inst).SetValue($logic,(Slot (Item 'PE_pastel_certificate_master')))
+SetQuality 50
 $partialNet = CertPlan 2
+$setButton.Invoke($null,@($registryButton,(Tip 2 $partialNet),$partialNet))
+Check (!$registryButton.isDisabled -and $registryButton.HasTooltip() -and $registryButton.description.Contains('1 次登记')) 'Switching plates enables the same button with its live registry quote'
+$machine.GetField('plate',$inst).SetValue($logic,(Slot $master))
+Check (!(Commit $partialNet) -and (ScreenReading $testChip) -ceq '02') 'A Pastel registry quote cannot execute after a Carmicheal plate is inserted'
+$machine.GetField('plate',$inst).SetValue($logic,(Slot (Item 'PE_pastel_certificate_master')))
+$machine.GetField('chip',$inst).SetValue($logic,(Slot $null))
+SetQuality 100
+$pastelStock = Stock $unit 'pastel'
+$null=$unit.ModifyTag('PE_CERTIFIER_PASTEL_UL',[Action[TagState]] {param($s) $null=$s.Enable().SetLong(200)})
+$pastelWithoutChip = CertPlan 3
+Check ((PlanFields $pastelWithoutChip 'Network') -and (PlanFields $pastelWithoutChip 'Reason') -match '芯片可用 0 次' -and
+    !(Commit $pastelWithoutChip) -and !(CallItemAdapter 'HasCredential' @($mixedBlack,'PE_PHARMA_NETWORK_V2'))) 'Full certification cannot register a Pastel dose without a chip'
+$null=$unit.ModifyTag('PE_CERTIFIER_PASTEL_UL',[Action[TagState]] {param($s) $null=$s.Enable().SetLong($pastelStock)})
+$machine.GetField('chip',$inst).SetValue($logic,(Slot $testChip))
+SetQuality 50
 Check ((PlanFields $partialNet 'Count') -eq 1 -and (PlanFields $partialNet 'BelowGate') -eq 1 -and (Commit $partialNet)) 'Mixed-brand network registration at 50% quality certifies only eligible drugs'
 SetQuality 100
 $restNet = CertPlan 2
@@ -1156,9 +1316,9 @@ foreach ($case in @(@(4,2),@(7,2),@(8,3))) {
     $rate = $case[1]
     foreach ($mode in 2,3) {
         $tray.Clear()
-        $dose = Item 'pink_injector' 5
+        $dose = Item 'black_injector' 5
         CallBrand 'MarkOutput' @($dose)
-        CallBrand 'Stamp' @($dose,'carmicheal',$true,$false)
+        CallBrand 'Stamp' @($dose,'pastel',$true,$false)
         $tray.Add($dose)
         $supplies.GetMethod('SetCount',$static).Invoke($null,@($testChip,[long]($rate-1)))
         PutInteger $cell 'power_source_item_energy' 12
@@ -1180,19 +1340,28 @@ PutInteger $unit 'PE_CERTIFIER_TRAY_INGOTS' 0
 $machine.GetField('plate',$inst).SetValue($logic,(Slot (Item 'PE_pastel_certificate_master')))
 $tray.Clear(); $tray.Add($mixedBlack)
 $finishBlack = CertPlan 3
-Check (!(PlanFields $finishBlack 'Network') -and (PlanFields $finishBlack 'IrradiatedUnits') -eq 1) 'Swapping to the Pastel plate reuses cross-plate network registration and only requests Pastel isotope'
-$tray.Clear(); $tray.Add($fromOtherPlate)
+Check (!(PlanFields $finishBlack 'Network') -and (PlanFields $finishBlack 'IrradiatedUnits') -eq 1) 'An already registered Pastel dose requires only its missing native isotope'
+$tray.Clear(); $tray.Add($needsNetwork)
+$needsNetwork.RemoveFeatureByCategory('PE_PHARMA_BRAND_AUTHENTICITY')
 foreach ($i in 1..2) {
     $stale = [ItemFeature]::new('PE_PHARMA_BRAND_AUTHENTICITY')
     $stale.identifier = 'PE_PHARMA_PARTIAL_CERT'
-    $fromOtherPlate.itemFeatures.Add($stale)
+    $needsNetwork.itemFeatures.Add($stale)
 }
-CallBrand 'Restore' @($fromOtherPlate)
-Check ($null -eq $fromOtherPlate.FindItemFeatureByID('PE_PHARMA_PARTIAL_CERT') -and
-    $null -ne $fromOtherPlate.FindItemFeatureByID('PE_PHARMA_CERTIFIED_LABEL')) 'Loading a completed dose removes every stale partial feature'
+CallBrand 'Restore' @($needsNetwork)
+Check ($null -eq $needsNetwork.FindItemFeatureByID('PE_PHARMA_PARTIAL_CERT') -and
+    $null -ne $needsNetwork.FindItemFeatureByID('PE_PHARMA_CERTIFIED_LABEL') -and !(CallItemAdapter 'HasCredential' @($needsNetwork,'PE_PHARMA_NETWORK_V2')) -and
+    !$inspect.Invoke($null,@($upperChem,(CallBrand 'Status' @($needsNetwork))))) 'Restoring a Carmicheal dose without network clears stale partial grades and a buyer with an analyzer accepts its credentials'
 
 # Use the toggle's production callback and the same preview and commit paths as the extraction button.
 $toggle = $machine.GetMethod('SetSmartExtraction',$inst)
+$extractButton = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([MachineryButton])
+function ReadExtractionTooltip {
+    $batch = ExtractPlan
+    $tip = $machine.GetMethod('ExtractionTip',$static).Invoke($null,@($batch))
+    $setButton.Invoke($null,@($extractButton,$tip,$batch))
+    $extractButton.description
+}
 $tray.Clear()
 $machine.GetField('plate',$inst).SetValue($logic,(Slot $null))
 $machine.GetField('chip',$inst).SetValue($logic,(Slot $null))
@@ -1201,17 +1370,21 @@ $mismatched = Item 'black_injector' 2
 CallBrand 'Restore' @($factoryStack)
 CallBrand 'Stamp' @($mismatched,'carmicheal',$true,$false)
 CallBrand 'Stamp' @($mismatched,'pastel',$false,$false)
-$tray.Add($factoryStack)
-$tray.Add($mismatched)
 SetPerformance 240
 SetQuality 0
 PutInteger $cell 'power_source_item_energy' 100
-Check (!(PlanFields (ExtractPlan) 'PreserveIsotope') -and (PlanFields (ExtractPlan) 'ExtractionPerUnitUL') -eq 20) 'A machine without a saved setting defaults to normal extraction'
+Check ((ReadExtractionTooltip) -ceq '没有可提取同位素的物品' -and $extractButton.isDisabled) 'An empty tray shows its reason without a blank first line'
+$tray.Add($factoryStack)
+PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_POWER_BONUS_INT) 100
+Check (!(PlanFields (ExtractPlan) 'PreserveIsotope') -and (PlanFields (ExtractPlan) 'MedicineYieldUL') -eq 20) 'A machine without a saved setting defaults to normal extraction'
+Check ((ReadExtractionTooltip) -ceq "本批预计入库：卡迈克尔制药 60 µL。`n本批耗电 1 kJ。" -and !$extractButton.isDisabled) 'Normal extraction shows exactly the batch deposit and power'
 $toggle.Invoke($logic,@($true))
+Check ((ReadExtractionTooltip) -ceq "本批预计入库：卡迈克尔制药 45 µL。`n本批耗电 1 kJ。" -and !$extractButton.isDisabled) 'Smart extraction updates the same two lines to the net deposit'
+$tray.Add($mismatched)
 foreach ($case in @(@(-50,0),@(0,0),@(4,0),@(5,1),@(24,4),@(25,5),@(74,14),@(75,15),@(120,15))) {
     PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_POWER_BONUS_INT) $case[0]
     $plan = ExtractPlan
-    Check ((PlanFields $plan 'ExtractionPerUnitUL') -eq $case[1]) "Smart yield at $($case[0])% efficiency is $($case[1]) µL per unit"
+    Check ((PlanFields $plan 'MedicineYieldUL') -eq $case[1]) "Smart yield at $($case[0])% efficiency is $($case[1]) µL per unit"
     if ($case[1] -eq 0) {
         Check ((PlanFields $plan 'Reason') -match '0 µL.*\+5%' -and !(Commit $plan) -and
             $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 100 -and (CallBrand 'CanExtract' @($factoryStack))) 'Zero yield blocks extraction before consuming energy or donors'
@@ -1233,7 +1406,7 @@ $plan = ExtractPlan
 Check ((PlanFields $plan 'Count') -eq 3 -and (PlanFields $plan 'BelowGate') -eq 2) 'Smart extraction keeps issuer performance gates independent of efficiency'
 SetPerformance 240
 $toggle.Invoke($logic,@($false))
-Check ((PlanFields (ExtractPlan) 'ExtractionPerUnitUL') -eq 20 -and (CallBrand 'CanExtract' @($factoryStack))) 'Toggling off immediately restores the ordinary yield without using a donor'
+Check ((PlanFields (ExtractPlan) 'MedicineYieldUL') -eq 20 -and (CallBrand 'CanExtract' @($factoryStack))) 'Toggling off immediately restores the ordinary yield without using a donor'
 $toggle.Invoke($logic,@($true))
 $plan = ExtractPlan
 $previewText = $machine.GetMethod('ExtractionAmounts',$static).Invoke($null,@($plan))
@@ -1261,6 +1434,254 @@ CallBrand 'Restore' @($loadedSmart)
 Check ((CallBrand 'Status' @($loadedSmart)).ToString() -ceq 'Correct' -and !(CallBrand 'CanExtract' @($loadedSmart))) 'A split and reloaded smart-extracted dose keeps its credentials and spent marker'
 $toggle.Invoke($logic,@($false))
 Check ((PlanFields (ExtractPlan) 'Count') -eq 0) 'Switching back to ordinary extraction cannot reprocess smart-extracted donors'
+
+& {
+    # Use the actual catalog factories so a host change to a food, seed or tool is observable.
+    function CatalogItem([type]$type,[string]$id,[int]$count=1) {
+        $directory=[Runtime.Serialization.FormatterServices]::GetUninitializedObject($type)
+        $type.GetProperty('factoryDictionary',$inst).SetValue($directory,[Collections.Generic.Dictionary[string,Func[GameItem]]]::new())
+        $null=$type.GetMethod('InitDirectory',$inst).Invoke($directory,@())
+        $item=$directory.Create($id)
+        $null=[GeneralHelper]::SetItemOwned($item)
+        $item.unitCount=$count
+        $item
+    }
+    function CanPlace($item) { $certifierAdapter.GetMethod('CanPlace',$static).Invoke($null,@($unit,$item)) }
+
+    $unit=Item 'PE_pharma_certifier'
+    $cell=Item 'battery'
+    $null=$cell.EnableTag('power_source_item')
+    PutInteger $cell 'power_source_item_max_energy' 100
+    PutInteger $cell 'power_source_item_energy' 100
+    $logic=[Runtime.Serialization.FormatterServices]::GetUninitializedObject($machine)
+    $tray=[Collections.Generic.List[GameItem]]::new()
+    $grid=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([GameGridInventory])
+    [GameGridInventory].GetField('items',$inst).SetValue($grid,$tray)
+    $machine.GetField('machine',$inst).SetValue($logic,$unit)
+    $machine.GetField('battery',$inst).SetValue($logic,(Slot $cell))
+    $machine.GetField('plate',$inst).SetValue($logic,(Slot (Item 'PE_carmicheal_certificate_master')))
+    $machine.GetField('chip',$inst).SetValue($logic,(Slot $null))
+    $machine.GetField('drugs',$inst).SetValue($logic,$grid)
+    $scanner=CatalogItem ([MedsItemDirectory]) 'chem_scanner' 2
+    $pouch=CatalogItem ([FoodItemDirectory]) 'galaxy_blend' 3
+    $fruit=CatalogItem ([HydroponicDirectory]) 'nutrifruit'
+    $seed=CatalogItem ([HydroponicDirectory]) 'nutrifruit_seed'
+    $fake=Item 'large_purple_injector'
+    $null=$fake.EnableTag('ISSUE_COLOR')
+    CallBrand 'Factory' @($fake)
+    $scannerValue=$scanner.unitValue
+    $scannerUse=$scanner.onItemTargetItemFunc
+    Check ($scanner.GetGameItemType().Count -eq 0 -and (CanPlace $scanner) -and (HighlightAt $scanner 50)) 'Native catalog spectrometer with no item type is an eligible Carmicheal tool'
+    $scanner.uniqueId=8198
+    [ContrabandHelper]::InitContrabandItem($scanner,2)
+    PutInteger $scanner 'external_tool_state' 73
+    $external=[ItemFeature]::new('external_tool_feature')
+    $scanner.itemFeatures.Add($external)
+    Check ($scannerUse -and (CanPlace $scanner) -and (CanPlace $pouch) -and !(CanPlace $fruit) -and !(CanPlace $seed)) 'The tray accepts the native Carmicheal scanner and Pastel pouch, excluding the branded fresh crop and seed'
+    Check (!(HighlightAt $fake 240) -and !(HighlightAt $fruit 240) -and !(HighlightAt $seed 240)) 'Counterfeit medicine, Nutrifruit and seed never supply isotope'
+    $looseFood=Item 'unpackaged_processed_food'
+    $looseFood.EnableManufacturer('pastel')
+    $looseFood.SetGameItemType('PROCESSED_FOOD')
+    $looseFood.SetGameItemType('FOOD')
+    Check (!(CanPlace $looseFood)) 'A processed-food tag alone does not establish a packaged product'
+    $tray.Add($scanner)
+    $tray.Add($pouch)
+    SetPerformance 49
+    Check ((PlanFields (ExtractPlan) 'Count') -eq 0 -and !(HighlightAt $scanner 49) -and !(HighlightAt $pouch 119)) 'Branded nonmedicines use the same two issuer performance gates'
+    SetPerformance 50
+    Check ((PlanFields (ExtractPlan) 'Count') -eq 2 -and (HighlightAt $scanner 50) -and (HighlightAt $pouch 120)) 'Only the two Carmicheal tool units are unlocked at 50% performance'
+    SetPerformance 120
+    SetQuality 240
+    Check ((PlanFields (CertPlan 0) 'Count') -eq 0 -and !(NeedsCert $scanner) -and !(NeedsCert $pouch)) 'Donor-only goods contribute no certification work or incomplete-drug indicator'
+    $original=Item 'pink_injector'
+    CallBrand 'Restore' @($original)
+    $tray.Add($original)
+    foreach($excluded in $fruit,$seed,$fake) { $tray.Add($excluded) }
+    $proposal=ExtractPlan
+    $gain=PlanFields $proposal 'ExtractedUL'
+    Check ((PlanFields $proposal 'Count') -eq 6 -and $gain.Count -eq 2 -and
+        $gain['carmicheal'] -eq 26 -and $gain['pastel'] -eq 9) 'Mixed preview counts one original at 20 µL and each tool/pouch unit at 3 µL by its actual issuer'
+    $spent='PE_PHARMA_EXTRACTED_V2'
+    $replacement=CatalogItem ([FoodItemDirectory]) 'galaxy_blend' 3
+    $tray[1]=$replacement
+    Check (!(Commit $proposal) -and !$pouch.IsTag($spent) -and !$replacement.IsTag($spent) -and
+        (Stock $unit 'carmicheal') -eq 0 -and (Stock $unit 'pastel') -eq 0) 'Replacing a pouch stack with identical SKU and count invalidates the old extraction plan'
+    $tray[1]=$pouch
+    # Fail the final debit after the real transaction has marked donors and credited stock.
+    try {
+        [IsotopeDebitProbe]::Decline=$true
+        Check (!(Commit $proposal) -and [IsotopeDebitProbe]::Attempts -eq 1 -and
+            !$scanner.state.dict.ContainsKey($spent) -and !$scanner.modifiedState.dict.ContainsKey($spent) -and !$pouch.IsTag($spent) -and
+            (CallBrand 'CanExtract' @($original)) -and $scanner.itemFeatures.Contains($external) -and
+            (Stock $unit 'carmicheal') -eq 0 -and (Stock $unit 'pastel') -eq 0 -and $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 100) 'A refused final debit rolls back both brand balances, donor marks and the original medicine credentials'
+    } finally { [IsotopeDebitProbe]::Decline=$false }
+    PutInteger $cell 'power_source_item_energy' 0
+    Check (!(Commit $proposal) -and !$scanner.IsTag($spent) -and !$pouch.IsTag($spent) -and !$original.IsTag($spent) -and
+        (Stock $unit 'pastel') -eq 0 -and (Stock $unit 'carmicheal') -eq 0) 'Payment failure preserves all mixed donors and both stocks'
+    PutInteger $cell 'power_source_item_energy' 100
+    $null=$unit.ModifyTag('PE_CERTIFIER_PASTEL_UL',[Action[TagState]]{param($tag) $null=$tag.Enable().SetLong([long]::MaxValue-8)})
+    Check ((PlanFields (ExtractPlan) 'Issue').ToString() -ceq 'StockFull' -and !(Commit $proposal) -and
+        !$scanner.IsTag($spent) -and !$pouch.IsTag($spent) -and !$original.IsTag($spent) -and (Stock $unit 'carmicheal') -eq 0 -and
+        (Stock $unit 'pastel') -eq ([long]::MaxValue-8) -and $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 100) 'Overflow in just one target stock prevents all marks, credits and power charges'
+    $null=$unit.ModifyTag('PE_CERTIFIER_PASTEL_UL',[Action[TagState]]{param($tag) $null=$tag.Enable().SetLong(0)})
+    $proposal=ExtractPlan
+    Check ((Commit $proposal) -and !(Commit $proposal) -and (Stock $unit 'carmicheal') -eq 26 -and (Stock $unit 'pastel') -eq 9 -and
+        $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 88) 'Replaying a paid mixed plan cannot credit or debit a second time'
+    Check ($scanner.IsTag($spent) -and $pouch.IsTag($spent) -and $original.IsTag($spent) -and
+        !$fruit.IsTag($spent) -and !$seed.IsTag($spent) -and !$fake.IsTag($spent) -and !(HighlightAt $scanner 240)) 'Only units actually credited receive the spent marker'
+    Check ($scanner.uniqueId -eq 8198 -and $scanner.unitCount -eq 2 -and $pouch.unitCount -eq 3 -and
+        $scanner.unitValue -eq $scannerValue -and $scanner.GetTagReadonly('manufacturer').GetString() -ceq 'carmicheal' -and
+        $scanner.GetTagReadonly('CONTRABAND_LEVEL').GetInt() -eq 2 -and $scanner.GetTagReadonly('external_tool_state').GetInt() -eq 73 -and
+        $scanner.itemFeatures.Contains($external) -and [object]::ReferenceEquals($scannerUse,$scanner.onItemTargetItemFunc) -and
+        !$scanner.IsTag('PE_PHARMA_ORIGIN_V2') -and !$pouch.IsTag('PE_PHARMA_BRAND_STAMP')) 'Extraction retains the actual tool, its action, price, brand and independent legal state without issuing drug credentials'
+    Check (!(CallStacking 'CanStack' @($pouch,$replacement))) 'Fresh and already-extracted pouches cannot merge'
+    CallStacking 'Split' @($pouch,$replacement)
+    $savedPouch=[SaveItemNode]::new()
+    $savedPouch.itemState=$replacement.state.Clone()
+    $savedPouch.OnBeforeSerialize()
+    $savedPouch.OnAfterDeserialize()
+    $restoredPouch=CatalogItem ([FoodItemDirectory]) 'galaxy_blend'
+    $restoredPouch.state=$savedPouch.itemState
+    Check ($restoredPouch.state.IsTag($spent) -and !(HighlightAt $restoredPouch 240) -and
+        (CallStacking 'CanStack' @($restoredPouch,$pouch))) 'A split and reloaded pouch retains the single-use extraction state'
+
+    $tray.Clear()
+    $original=Item 'pink_injector'
+    CallBrand 'Restore' @($original)
+    $case=Item 'branded_storage_case'
+    $case.EnableManufacturer('carmicheal')
+    $null=$case.EnableTag('CONTAINER_TAG')
+    $inside=CatalogItem ([FoodItemDirectory]) 'galaxy_blend' 4
+    $contents=Slot $inside
+    ContainerContent $case $contents
+    $tray.Add($original)
+    $tray.Add($case)
+    $toggle.Invoke($logic,@($true))
+    $smart=ExtractPlan
+    $gain=PlanFields $smart 'ExtractedUL'
+    Check ((PlanFields $smart 'MedicineYieldUL') -eq 0 -and (PlanFields $smart 'Count') -eq 1 -and
+        $gain.Count -eq 1 -and $gain['carmicheal'] -eq 3 -and (HighlightAt $case 120 0) -and !(HighlightAt $original 120 0)) 'With no smart drug yield only the branded case is eligible and highlighted'
+    Check ((Commit $smart) -and $case.IsTag($spent) -and !$original.IsTag($spent) -and !$inside.IsTag($spent) -and
+        [object]::ReferenceEquals($contents.childItem,$inside) -and $inside.unitCount -eq 4 -and
+        (Stock $unit 'carmicheal') -eq 29 -and (Stock $unit 'pastel') -eq 9) 'Smart extraction spends just the case; its contents and the original drug remain untouched'
+
+    $directory=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([ModItemDirectory])
+    [ModItemDirectory].GetProperty('factoryDictionary',$inst).SetValue($directory,[Collections.Generic.Dictionary[string,Func[GameItem]]]::new())
+    [ModHook].GetField('OnModItemDirectoryInit',$static).GetValue($null).Invoke($directory)
+    $ashvin=$directory.Create('PE_ashvins_certificate_master')
+    $null=[GeneralHelper]::SetItemOwned($ashvin)
+    Check ($ashvin.shape.width -eq 3 -and $ashvin.shape.height -eq 3 -and $ashvin.unitValue -eq 1000 -and
+        $ashvin.name -ceq '阿什文医疗母版' -and $ashvin.spritePath -ceq 'pe_ashvins_master_plate' -and
+        $ashvin.GetTagReadonly('manufacturer').GetString() -ceq 'ashvins' -and $ashvin.IsTag('PE_PHARMA_CERTIFICATE_TEMPLATE')) 'The registered Ashvin Medical plate has the requested art, footprint, price and native issuer'
+    $tray.Clear()
+    $externalPlate=Item 'test_external_ashvins_master'
+    $externalPlate.EnableManufacturer('ashvins')
+    $null=$externalPlate.EnableTag('PE_PHARMA_CERTIFICATE_TEMPLATE')
+    $masters=@($directory.Create('PE_carmicheal_certificate_master'),$ashvin,$directory.Create('PE_pastel_certificate_master'),$externalPlate)
+    foreach ($masterPlate in $masters) {
+        $null=[GeneralHelper]::SetItemOwned($masterPlate)
+        Check (!(CanPlace $masterPlate) -and !(HighlightAt $masterPlate 240)) "Master plate $($masterPlate.identifier) is excluded from the donor tray and highlight"
+        $tray.Add($masterPlate) # An existing save can already have plates in the tray.
+    }
+    SetPerformance 240
+    PutInteger $cell 'power_source_item_energy' 100
+    foreach ($smartMode in $false,$true) {
+        $toggle.Invoke($logic,@($smartMode))
+        $plan=ExtractPlan
+        Check ((PlanFields $plan 'Issue').ToString() -ceq 'NoDonors' -and !(Commit $plan) -and
+            $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 100) "A tray of master plates cannot start extraction or draw power (smart=$smartMode)"
+    }
+    $ashvinTool=Item 'test_ashvins_tool'
+    $ashvinTool.EnableManufacturer('ashvins')
+    $ashvinTool.SetGameItemType('TOOL')
+    $tray.Add($ashvinTool)
+    SetPerformance 79
+    Check (!(HighlightAt $ashvinTool 79) -and (PlanFields (ExtractPlan) 'Count') -eq 0) 'Ashvin extraction stays locked one point below its Performance requirement'
+    SetPerformance 80
+    $null=$unit.state.GetTag('PE_CERTIFIER_ISSUER_UL_ashvins').Enable().SetLong(17)
+    Check ((CanPlace $ashvinTool) -and (HighlightAt $ashvinTool 80) -and (Commit (ExtractPlan)) -and
+        $ashvinTool.IsTag($spent) -and (Stock $unit 'ashvins') -eq 20 -and
+        @($masters | Where-Object { $_.IsTag($spent) }).Count -eq 0) 'At +80% only the branded tool supplies 3 µL in a mixed tray and all master plates stay unmarked'
+    $tray.Clear()
+    $machine.GetField('plate',$inst).SetValue($logic,(Slot $ashvin))
+    $chip=Item 'PE_network_registration_chip'
+    $supplies.GetMethod('SetCount',$static).Invoke($null,@($chip,[long]1))
+    $machine.GetField('chip',$inst).SetValue($logic,(Slot $chip))
+    $dose=Item 'pink_injector'
+    CallBrand 'MarkOutput' @($dose)
+    $tray.Add($dose)
+    Check ((Commit (CertPlan 3)) -and ($dose.GetTagReadonly('manufacturer').GetString() -ceq 'ashvins') -and
+        (CallItemAdapter 'Credential' @($dose,'PE_PHARMA_BRAND_STAMP')) -ceq 'ashvins' -and
+        (CallItemAdapter 'Credential' @($dose,'PE_PHARMA_ISOTOPE_V2')) -ceq 'ashvins' -and
+        (CallItemAdapter 'Credential' @($dose,'PE_PHARMA_NETWORK_V2')) -ceq 'ashvins' -and
+        (CallBrand 'Status' @($dose)).ToString() -ceq 'Wrong') 'Ashvin full certification writes all three credentials and preserves the original patent check'
+    Check ((Stock $unit 'ashvins') -eq 0 -and (Stock $unit 'carmicheal') -eq 29 -and (Stock $unit 'pastel') -eq 9 -and
+        $chip.GetTagReadonly('PE_REGISTRATION_CHARGES').GetLong() -eq 0 -and $ashvin.unitCount -eq 1) 'Certification spends only Ashvin isotope and one registration charge, retaining the master plate'
+    $blood=CatalogItem ([MedsItemDirectory]) 'blue_blood_bag'
+    $white=CatalogItem ([MedsItemDirectory]) 'pure_white_injector'
+    foreach ($sample in $blood,$white) { CallBrand 'Factory' @($sample) }
+    Check (!(CallBrand 'CanExtract' @($blood)) -and !(CallItemAdapter 'HasCredential' @($blood,'PE_PHARMA_ISOTOPE_V2')) -and
+        (CallBrand 'Status' @($blood)).ToString() -ceq 'Correct' -and (CallBrand 'CanExtract' @($white))) 'Retail Blue Blood is certified without any isotope; retail Naloxgone contains the Carmicheal isotope'
+    foreach ($sample in $blood,$white) { CallBrand 'MarkOutput' @($sample) }
+    Check ($blood.GetTagReadonly('CONTRABAND_LEVEL').GetInt() -eq 3 -and $white.GetTagReadonly('CONTRABAND_LEVEL').GetInt() -eq 1) 'Crafted bags are high contraband and crafted white injectors are low contraband'
+    $tray.Clear()
+    $tray.Add($blood)
+    SetQuality 49
+    Check ((PlanFields (CertPlan 3) 'BelowGate') -eq 1) 'Blue Blood is below its certification gate at +49% Quality'
+    SetQuality 50
+    $supplies.GetMethod('SetCount',$static).Invoke($null,@($chip,[long]2))
+    $machine.GetField('plate',$inst).SetValue($logic,(Slot (Item 'PE_pastel_certificate_master')))
+    Check (Commit (CertPlan 2)) 'A wrong-brand registration can be put on Blue Blood'
+    $machine.GetField('plate',$inst).SetValue($logic,(Slot $ashvin))
+    Check ((Commit (CertPlan 0)) -and (CallBrand 'Status' @($blood)).ToString() -ceq 'Flawed' -and
+        (HeaderLabel $blood) -ceq '联网登记厂牌不符') 'An Ashvin stamp alone cannot validate a Pastel registry entry'
+    Check ((Commit (CertPlan 3)) -and (CallBrand 'Status' @($blood)).ToString() -ceq 'Correct' -and
+        (CallItemAdapter 'Credential' @($blood,'PE_PHARMA_NETWORK_V2')) -ceq 'ashvins' -and
+        !(CallItemAdapter 'HasCredential' @($blood,'PE_PHARMA_ISOTOPE_V2')) -and !(HighlightAt $blood 120) -and
+        (Stock $unit 'ashvins') -eq 0 -and $chip.GetTagReadonly('PE_REGISTRATION_CHARGES').GetLong() -eq 0) 'Full certification replaces the foreign registry with one Ashvin charge and zero isotope'
+    $tray.Clear()
+    $tray.Add($white)
+    SetQuality 0
+    $machine.GetField('plate',$inst).SetValue($logic,(Slot (Item 'PE_carmicheal_certificate_master')))
+    $machine.GetField('chip',$inst).SetValue($logic,(Slot $null))
+    $null=$unit.state.GetTag('PE_CERTIFIER_CARMICHEAL_UL').Enable().SetLong(0)
+    foreach ($mode in 0,3) {
+        $plan=CertPlan $mode
+        Check ((PlanFields $plan 'Count') -eq 1 -and (PlanFields $plan 'IsotopeCost') -eq 0 -and !(PlanFields $plan 'Network') -and
+            (Commit $plan) -and (CallBrand 'Status' @($white)).ToString() -ceq 'Correct' -and (HeaderLabel $white) -ceq '完整认证' -and
+            !(CallItemAdapter 'HasCredential' @($white,'PE_PHARMA_ISOTOPE_V2')) -and !(CallItemAdapter 'HasCredential' @($white,'PE_PHARMA_NETWORK_V2')) -and
+            !(PlanFields (CertPlan 3) 'Count') -and !$inspect.Invoke($null,@($upperChem,(CallBrand 'Status' @($white))))) "Naloxgone mode $mode needs only the Carmicheal stamp and stays certified on repeat inspection"
+        CallBrand 'RemovePrint' @($white)
+        Check ((CallBrand 'Status' @($white)).ToString() -ceq 'Pending') 'Removing the stamp leaves Naloxgone uncertified'
+    }
+    CallBrand 'Stamp' @($white,'pastel',$false,$false)
+    Check ((CallBrand 'Status' @($white)).ToString() -ceq 'Wrong' -and $inspect.Invoke($null,@($plainBuyer,(CallBrand 'Status' @($white))))) 'A wrong plate remains detectable on Naloxgone'
+    CallItemAdapter 'Set' @($white,'PE_PHARMA_BRAND_STAMP','carmicheal')
+    CallItemAdapter 'Set' @($white,'PE_PHARMA_ISOTOPE_V2','pastel')
+    $legacyWhite=[SaveItemNode]::new()
+    $legacyWhite.itemState=$white.state.Clone()
+    $legacyWhite.OnBeforeSerialize()
+    $legacyWhite.OnAfterDeserialize()
+    $loadedWhite=Item 'pure_white_injector'
+    $loadedWhite.state=$legacyWhite.itemState
+    $loadedWhite.AddItemFeature([ItemFeature]::new('PE_PHARMA_BRAND_AUTHENTICITY'))
+    $loadedWhite.itemFeatures[-1].identifier='PE_PHARMA_WRONG_ISOTOPE'
+    CallBrand 'Restore' @($loadedWhite)
+    Check ((HeaderLabel $loadedWhite) -ceq '完整认证' -and !$loadedWhite.FindItemFeatureByID('PE_PHARMA_WRONG_ISOTOPE') -and
+        (CallItemAdapter 'Field' @($loadedWhite,'PE_PHARMA_ISOTOPE_V2')) -ceq 'pastel' -and !(CallBrand 'Original' @($loadedWhite))) 'Reloading a previously defective white injector regrades its correct stamp and preserves its stored isotope and origin'
+    CallBrand 'MarkOutput' @($white)
+    $pinkBatch=Item 'pink_injector'
+    CallBrand 'MarkOutput' @($pinkBatch)
+    $tray.Add($pinkBatch)
+    SetQuality 25
+    $plan=CertPlan 3
+    Check ((PlanFields $plan 'Count') -eq 2 -and (PlanFields $plan 'IrradiatedUnits') -eq 1 -and
+        (PlanFields $plan 'IsotopeCost') -eq (PlanFields $plan 'UnitIsotopeUL') -and !(Commit $plan)) 'A mixed Naloxgone and Oxymo batch needs isotope only for Oxymo'
+    $null=$unit.state.GetTag('PE_CERTIFIER_CARMICHEAL_UL').Enable().SetLong([long](PlanFields $plan 'IsotopeCost'))
+    Check ((Commit (CertPlan 3)) -and (Stock $unit 'carmicheal') -eq 0 -and (HeaderLabel $white) -ceq '完整认证' -and
+        (HeaderLabel $pinkBatch) -ceq '完整认证' -and !(CallItemAdapter 'HasCredential' @($white,'PE_PHARMA_ISOTOPE_V2')) -and
+        (CallItemAdapter 'HasCredential' @($pinkBatch,'PE_PHARMA_ISOTOPE_V2'))) 'Mixed full certification charges exactly one dose and leaves both correctly certified'
+}
 
 # Exercise the same batch planner used by the component links and by the Start button.
 $sourceBottle = Item 'test_feed'
@@ -1374,6 +1795,26 @@ try {
     $centrifuge.GetField('input',$inst).SetValue($spin,(Slot $sourceBottle))
     PutInteger $cell 'power_source_item_energy' 100
     Check (((SpinForecast) -replace '<[^>]+>','') -match '此次离心可获得淀粉的量：3.777 mL') 'A newly inserted bottle starts on its default component'
+    $previousFactors=$factorSnapshot.GetValue($null)
+    try {
+        Use-TestModuleFactors 0.5 2 0.2
+        $spinItem=$centrifuge.GetField('machine',$inst).GetValue($spin)
+        PutInteger $spinItem ([ModuleHelper]::TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT) 80
+        PutInteger $spinItem ([ModuleHelper]::TOTAL_PERCENTAGE_POWER_BONUS_INT) 20
+        PutInteger $spinItem ([ModuleHelper]::TOTAL_PERCENTAGE_QUALITY_BONUS_INT) 50
+        $r=$centrifuge.GetMethod('ReadRatings',$inst).Invoke($spin,@())
+        $first.particleSize=170
+        $other.particleSize=160
+        PutInteger $sourceBottle $first.currentPart 30000
+        PutInteger $targetBottle 'LIQUID_CONTAINER_CAPACITY' 50000
+        $beforeTarget=[WaterHelper]::GetTotalVolume($targetBottle)
+        $null=SpinForecast
+        StartSpin
+        Check ((PlanFields $r 'Limit') -eq 28000 -and (PlanFields $r 'Threshold') -eq 170 -and
+            [WaterHelper]::GetTotalVolume($targetBottle) -eq ($beforeTarget+28000) -and
+            $sourceBottle.GetTagReadonly($first.currentPart).GetInt() -eq 2000 -and
+            $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 92) 'Scaled centrifuge accepts size 170, transfers its 28 mL limit and pays 8 kJ'
+    } finally { $factorSnapshot.SetValue($null,$previousFactors) }
 } finally {
     $null=[Liquid]::Liquids.Remove($first)
     $null=[Liquid]::Liquids.Remove($other)
@@ -1453,8 +1894,52 @@ foreach ($id in 'large_purple_injector','pink_injector','black_injector','salve'
     Check ($gradeBuyer.IsClientBuyingThisItem($actual)) "$id passes the same buyer with a 95% dose"
     $wanted='different_medicine'
     $actual.RemoveFeatureByCategory('CATEGORY_CHEMICAL_PURITY')
-    Check (!$testBuyer.IsClientBuyingThisItem($actual)) "$id awaiting grade projection is safely refused"
+    $offered.Clear()
+    Check (!$testBuyer.IsClientBuyingThisItem($actual) -and $offered.Count -eq 1 -and
+        [ChemicalProductHelper]::GetChemicalFeature($actual).realCondition.identifier -ceq 'pharma_grade') "$id repairs a missing grade and still respects a buyer's refusal"
 }
+
+# Slot 1 #150313 returned to inventory with measured contents but without its saved grade.
+$returnedBlack=Item 'black_injector'
+$returnedBlack.SetGameItemType('MEDICAL')
+$returnedBlack.unitValue=350
+CallBrand 'Factory' @($returnedBlack)
+$null=$returnedBlack.EnableTag('CHEM_ITEM_TAG')
+$sampleParts=[ordered]@{synaprest=3141;chemical_contaminant=432;physical_contaminant=255;starch=172}
+foreach ($part in $sampleParts.GetEnumerator()) {
+    [ChemicalHelper]::SetChemContentUL($returnedBlack,$part.Key,$part.Value)
+}
+[ChemicalProductHelper]::InitChemicalProduct($returnedBlack,'synaprest')
+$returnedBlack.RemoveFeatureByCategory('CATEGORY_CHEMICAL_PURITY')
+$medicalBuyer=[StoreClient]::new()
+$medicalBuyer.clientFaction='FACTION_UPPER_LEVEL'
+$medicalBuyer.clientIntent=[StoreClient+ClientIntent]::BUY
+$medicalBuyer.CanExposeChem=$true
+$medicalBuyer.clientBuyingTagList.Add('MEDICAL')
+[StoreClient].GetField('clientBudget',$inst).SetValue($medicalBuyer,1)
+Check ($medicalBuyer.IsClientBuyingThisItem($returnedBlack) -and $returnedBlack.unitValue -eq 350 -and
+    [Math]::Abs([ChemicalProductHelper]::GetPurity($returnedBlack)-78.525) -lt 1e-8 -and
+    [ChemicalProductHelper]::GetChemicalFeature($returnedBlack).realCondition.identifier -ceq 'street_standard') 'The #150313 mixture regains its measured grade at the counter, independently of the medical buyer budget'
+foreach ($part in $sampleParts.GetEnumerator()) {
+    Check ($returnedBlack.GetTagReadonly('CURRENT_PART_'+$part.Key.ToUpperInvariant()).GetInt() -eq $part.Value) "Grading a late dose retains its $($part.Key) microlitres"
+}
+$repaired=[ChemicalProductHelper]::GetChemicalFeature($returnedBlack)
+$printed=[ItemConditionList]::CreateLabPure()
+$repaired.SetConditions($printed,$repaired.realCondition)
+$repaired.SetExposed($true)
+$repaired.isDisabled=$true
+Check ($medicalBuyer.IsClientBuyingThisItem($returnedBlack) -and
+    [object]::ReferenceEquals($repaired,[ChemicalProductHelper]::GetChemicalFeature($returnedBlack)) -and
+    [object]::ReferenceEquals($printed,$repaired.fakeCondition) -and $repaired.IsExposed() -and $repaired.isDisabled) 'Repeated inspection leaves a complete relabeled, exposed, disabled grade intact'
+$repaired.realCondition=$null
+Check ($medicalBuyer.IsClientBuyingThisItem($returnedBlack) -and $repaired.realCondition.identifier -ceq 'street_standard' -and
+    [object]::ReferenceEquals($printed,$repaired.fakeCondition) -and !$repaired.isFeatureMatch -and $repaired.IsExposed() -and $repaired.isDisabled) 'Reconstructing only a missing real condition retains the printed grade and inspection state'
+$returnedBlack.RemoveFeatureByCategory('CATEGORY_CHEMICAL_PURITY')
+[ChemicalHelper]::RemoveAllLiquid($returnedBlack)
+Check (!$medicalBuyer.IsClientBuyingThisItem($returnedBlack) -and !$returnedBlack.FindItemFeatureByCategory('CATEGORY_CHEMICAL_PURITY') -and
+    [ChemicalHelper]::GetTotalVolume($returnedBlack) -eq 0) 'An empty dose cannot obtain a grade at the counter from a cached numeric purity'
+[ChemicalHelper]::SetChemContentUL($returnedBlack,'starch',4000)
+Check (!$medicalBuyer.IsClientBuyingThisItem($returnedBlack) -and [ChemicalProductHelper]::GetChemicalFeature($returnedBlack).realCondition.identifier -ceq 'starch_grade') 'A real zero-percent mixture is graded and rejected by the native medical order'
 $customBuyer=[StoreClient]::new()
 $customBuyer.clientIntent='BUY'
 $customBuyer.clientBuyingIdList.Add('pink_injector')
@@ -1986,29 +2471,122 @@ foreach ($case in @(
 $patchedWaterResult = Read-PureWaterAfterPour
 Check (($patchedWaterResult -join '|') -ceq ($vanillaWaterResult -join '|')) 'The medicine callbacks preserve the vanilla pure-water condition, label, price and exposure'
 
-# Exercise the same non-default settings through the button, module hover and paid transaction.
-$settings = $mod.GetType('MedicineCraftingbyKuon.Settings')
-$current = $settings.GetField('Current',$static)
-$previousBalance = $current.GetValue($null)
+# Exercise the first paid batch through real package lookup and delayed loader registration.
+$originalFolder=$package.FolderPath
+$balanceDir=[IO.Directory]::CreateTempSubdirectory('medicine-balance-')
+$balanceFile=Join-Path $balanceDir.FullName 'Balance.json'
+$packages=[ModLoader].GetField('mods',$static).GetValue($null)
 try {
-    $custom = '{"Certifier":{"IrradiationUL":29,"ExtractionUL":31},"Trade":{"AnalyzerPricePercent":83},"Drugs":{"Immunivax":{"DoseUL":7000}}}'
-    $current.SetValue($null,$settings.GetMethod('Read',$static).Invoke($null,@($custom)))
-    $tray.Clear()
-    $dose = Item 'black_injector'
-    CallBrand 'MarkOutput' @($dose)
-    $tray.Add($dose)
+    $package.FolderPath=$balanceDir.FullName
     $template = Item 'PE_pastel_certificate_master'
     $machine.GetField('plate',$inst).SetValue($logic,(Slot $template))
     $machine.GetField('battery',$inst).SetValue($logic,(Slot $cell))
     SetQuality 200
+    foreach ($case in @(
+        @{name='custom'; file='{"Certifier":{"BatchPowerKJ":20,"IrradiationUL":29,"ExtractionUL":31}}'; power=8; isotope=17; change='−41.38%'},
+        @{name='missing'; file=$null; power=5; isotope=8; change='−60%'},
+        @{name='invalid'; file='{"Certifier":{"BatchPowerKJ":20,"EfficiencyStep":0}}'; power=5; isotope=8; change='−60%'}
+    )) {
+        $entry.OnDisable()
+        if ($null -eq $case.file) { [IO.File]::Delete($balanceFile) } else { [IO.File]::WriteAllText($balanceFile,$case.file) }
+        $null=$packages.Remove($package)
+        $entry.OnEnable()
+        $packages.Add($package)
+        $tray.Clear()
+        $dose=Item 'black_injector'
+        CallBrand 'MarkOutput' @($dose)
+        $tray.Add($dose)
+        PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_POWER_BONUS_INT) 64
+        PutInteger $cell 'power_source_item_energy' 100
+        $null=$unit.ModifyTag('PE_CERTIFIER_PASTEL_UL',[Action[TagState]]{ param($t) $null=$t.Enable().SetLong(100) })
+        $plan=CertPlan 1
+        $setButton.Invoke($null,@($registryButton,(Tip 1 $plan),$plan))
+        Check (!$registryButton.isDisabled -and $registryButton.description.Contains("本批耗电 $($case.power) kJ") -and
+            (BonusRows $unit).Contains("每批认证耗电 $($case.power) kJ，每晚破解耗电 −60%，辐照每件消耗同位素 $($case.change)") -and
+            (PlanFields $plan 'UnitIsotopeUL') -eq $case.isotope) "$($case.name) balance: first button and module hover quote $($case.power) kJ"
+        Check ((Commit $plan) -and (Stock $unit 'pastel') -eq (100-$case.isotope) -and
+            $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq (100-$case.power)) "$($case.name) balance: first batch debits $($case.power) kJ and $($case.isotope) uL"
+    }
+    $entry.OnDisable()
+    [IO.File]::WriteAllText($balanceFile,'{"Certifier":{"ExtractionUL":2147483647,"IrradiationUL":2147483647}}')
+    $entry.OnEnable()
+    $tray.Clear()
+    foreach ($i in 1..3) {
+        $dose=Item 'black_injector'
+        $dose.unitCount=[int]::MaxValue
+        CallBrand 'MarkOutput' @($dose)
+        $tray.Add($dose)
+    }
+    PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_POWER_BONUS_INT) 0
     PutInteger $cell 'power_source_item_energy' 100
-    PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_POWER_BONUS_INT) 10
-    $null = $unit.ModifyTag('PE_CERTIFIER_PASTEL_UL',[Action[TagState]]{ param($t) $null = $t.Enable().SetLong(100) })
-    $plan = CertPlan 1
-    Check ((PlanFields $plan 'UnitIsotopeUL') -eq 27 -and (Tip 1 $plan).Contains('27') -and (BonusRows $unit).Contains('29→27')) 'Custom irradiation agrees in the button and module hover'
-    Check ((Commit $plan) -and (Stock $unit 'pastel') -eq 73 -and $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 89) 'Paid batch debits the displayed custom isotope and power amounts'
-} finally { $current.SetValue($null,$previousBalance) }
+    $machine.GetField('chip',$inst).SetValue($logic,(Slot $testChip))
+    $supplies.GetMethod('SetCount',$static).Invoke($null,@($testChip,[long]5))
+    $null=$unit.ModifyTag('PE_CERTIFIER_PASTEL_UL',[Action[TagState]]{param($t) $null=$t.Enable().SetLong(0L)})
+    $oversize=CertPlan 3
+    Check ((PlanFields $oversize 'Issue').ToString() -eq 'BatchTooLarge' -and (Tip 3 $oversize).Contains('13835058042397261827') -and
+        !(Commit $oversize) -and (Stock $unit 'pastel') -eq 0 -and (ScreenReading $testChip) -eq '05' -and
+        $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 100 -and
+        @($tray | Where-Object { (CallBrand 'Status' @($_.PSObject.BaseObject)).ToString() -ne 'Pending' }).Count -eq 0) 'Oversized batch quotes the exact cost and leaves all doses, stock, power and registry charges intact'
+    $tray[2].unitCount=1
+    $null=$unit.ModifyTag('PE_CERTIFIER_PASTEL_UL',[Action[TagState]]{param($t) $null=$t.Enable().SetLong([long]::MaxValue)})
+    $previousQuote=CertPlan 3
+    $tray[2].unitCount=[int]::MaxValue
+    Check ((PlanFields $previousQuote 'Issue').ToString() -eq 'None' -and !(Commit $previousQuote) -and
+        (Stock $unit 'pastel') -eq [long]::MaxValue -and (ScreenReading $testChip) -eq '05' -and
+        $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 100 -and
+        @($tray | Where-Object { (CallBrand 'Status' @($_.PSObject.BaseObject)).ToString() -ne 'Pending' }).Count -eq 0) 'Commit rejects a previously payable quote if a stack grows beyond reservoir capacity'
+    $tray.RemoveAt(2)
+    $payable=[long](2d * [int]::MaxValue * [int]::MaxValue)
+    $null=$unit.ModifyTag('PE_CERTIFIER_PASTEL_UL',[Action[TagState]]{param($t) $null=$t.Enable().SetLong($payable)})
+    Check ((Commit (CertPlan 1)) -and (Stock $unit 'pastel') -eq 0) 'A payable large batch debits its exact 64-bit cost'
+} finally {
+    $package.FolderPath=$originalFolder
+    if (!$packages.Contains($package)) { $packages.Add($package) }
+    $entry.OnDisable()
+    $entry.OnEnable()
+    [IO.File]::Delete($balanceFile)
+    $balanceDir.Delete()
+}
 
+
+# Nondefault factors share the same native module tags across previews, gates and commits.
+$previousFactors=$factorSnapshot.GetValue($null)
+try {
+    $tray.Clear()
+    $dose=Item 'black_injector'
+    CallBrand 'MarkOutput' @($dose)
+    $tray.Add($dose)
+    SetPerformance 80
+    SetQuality 499
+    PutInteger $unit ([ModuleHelper]::TOTAL_PERCENTAGE_POWER_BONUS_INT) 20
+    PutInteger $cell 'power_source_item_energy' 100
+    $null=$unit.ModifyTag('PE_CERTIFIER_PASTEL_UL',[Action[TagState]]{param($t) $null=$t.Enable().SetLong(100)})
+    $beforeApply=CertPlan 1
+    Use-TestModuleFactors 0.5 2 0.2
+    Check (!(Commit $beforeApply) -and (PlanFields (CertPlan 1) 'Count') -eq 0 -and
+        (CapabilityText 499 80).Contains('还差 1% 质量') -and (CapabilityText 499 80).Contains('还差 20% 性能')) 'Changing multipliers rejects a stale certification quote and exposes the exact raw gate gaps'
+    SetQuality 500
+    $night=$machine.GetMethod('NightRatings',$inst).Invoke($logic,@())
+    $plan=CertPlan 1
+    Check ((PlanFields $night 'NightGain') -eq 90 -and (PlanFields $night 'NightPower') -eq 6 -and
+        (BonusRows $unit).Contains('每晚破解进度积攒 +40 点') -and (BonusRows $unit).Contains('每批认证耗电 8 kJ，每晚破解耗电 −40%，辐照每件消耗同位素 −40%') -and
+        (Commit $plan) -and (Stock $unit 'pastel') -eq 88 -and $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 92) 'Scaled certifier accepts 500% installed quality, pays 8 kJ and 12 uL, and quotes 90 nightly points'
+    $nightChip=Item 'PE_network_registration_chip'
+    $machine.GetField('chip',$inst).SetValue($logic,(Slot $nightChip))
+    $machine.GetField('modules',$inst).SetValue($logic,$emptyBay)
+    $machine.GetMethod('Night',$inst).Invoke($logic,@())
+    Check ($nightChip.GetTagReadonly('PE_REGISTRATION_PROGRESS').GetInt() -eq 90 -and
+        $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 86) 'The installed chip actually receives 90 points and the battery pays the quoted 6 kJ overnight'
+    $tray.Clear()
+    $donor=Item 'marked_tool'
+    $donor.SetGameItemType([TypeHelper]::TOOL)
+    $donor.EnableManufacturer('carmicheal')
+    $tray.Add($donor)
+    SetPerformance 99
+    Check (!(HighlightAt $donor 99) -and (PlanFields (ExtractPlan) 'BelowGate') -eq 1) 'At half performance, 99% stays below the 50% extraction gate in both tray and highlight'
+    SetPerformance 100
+    Check ((HighlightAt $donor 100) -and (Commit (ExtractPlan))) 'At exactly 100% installed performance both the highlight and the extraction succeed'
+} finally { $factorSnapshot.SetValue($null,$previousFactors) }
 
 # The native quote and BuyItem share the discounted final amount; purchase clears just the temporary offer.
 $chemistPrice = $mod.GetType('MedicineCraftingbyKuon.ChemistOfferPrice',$true)

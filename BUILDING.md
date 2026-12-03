@@ -51,6 +51,10 @@ pwsh -NoProfile -File ./tests/CertificationDisplayAndDose.ps1 -GameRoot $env:PRO
 pwsh -NoProfile -File ./tests/WaterQuality.ps1 -GameRoot $env:PROBABLY_STOLEN_DIR -ModFolder $package
 ```
 
+非药品同位素供体的堆叠与跨进程回读，另用 `pwsh -NoProfile -File ./tests/BrandedDonorStacking.ps1 -GameRoot $env:PROBABLY_STOLEN_DIR -ModFolder $package` 核对。
+
+认证回归还覆盖辐照所需同位素超过 64 位库存容量、报价后堆叠数量增加、以及可正常结算的大批次。三语指南测试在同一窗口往返切换语言，逐一核对配方正文、药名和附录的字号。旧档退役测试在独立进程中回读 C1、原版替代封面和其他 MOD 的封面，检查宿主实际选中的精灵图。
+
 测试通过时各项会输出 `OK` 并以状态码 0 结束。实机验证时可在游戏中打开物品指南、查看机器动画并完成一笔认证药交易。
 
 ### 独立规则与官方扫描验收
@@ -88,7 +92,7 @@ dotnet run --project ./tests/CoreRules/CoreRules.csproj -c Release
 
 [LegacyConfig](src/Compatibility/LegacyConfig/) 单独提供旧机器动画选项和废弃配置格式提示。退役时在临时工程分别去掉旧档、旧配置和两者，重新构建并用正常保存过的文件回读。仍有未转换旧槽的玩家须能取得最后一个过渡版本。
 
-公开接口 `Entry.TryGetCraftingBlockReason(string itemId, out string reason)` 返回是否为本 MOD 管理的制作项目。已管理且可制作时原因是 null；被阻断时给出当前语言的原因。未知货号和退役货号均返回 false。原来的 `IsRecipeUnlocked`、`LockedReason` 已移除。五种药的手册页开放等级不参与制作判定。
+公开接口 `Entry.TryGetCraftingBlockReason(string itemId, out string reason)` 返回是否为本 MOD 管理的制作项目。已管理且可制作时原因是 null；被阻断时给出当前语言的原因。未知货号和退役货号均返回 false。原来的 `IsRecipeUnlocked`、`LockedReason` 已移除。七种药的手册页开放等级不参与制作判定。
 
 运行下面的命令并传入保留原状的历史槽位。本机使用 11 月 28 日的旧槽；索赔阳性由 2026.11.29.2 工坊包的旧索赔写入器生成。更新工坊订阅前可保留该包的独立副本，用 `-PublishedModFolder` 指定。脚本只在临时目录操作存档副本，分别构建三个退役变体，并核对源存档哈希。托管进程直接执行 Rev13 保存方法，Unity 图形、库存内层 JSON 原生服务和其他未参与验收的场景服务使用替身。
 
@@ -99,5 +103,9 @@ pwsh -NoProfile -File ./tests/LegacySaveRetirement.ps1 -GameRoot $env:PROBABLY_S
 ```
 
 ### 调平衡数值
+
+`2026.12.01.8` 通过原生 `ModConfig` 保存 `module_performance_factor`、`module_efficiency_factor`、`module_quality_factor`。三项跨槽生效，按百分之一倍调节。游戏内「应用」后刷新可见的机器窗口、库存高亮和指南。耗电、进度和液量按整数单位结算，门槛提示按当前倍率向上换算为所需的整数模组加成。[设置接入](src/Runtime/MachineModuleSettings.cs) · [机器结算](src/Core/MachineRatings.cs)
+
+从 `2026.12.01.7` 起，每次启用只读取一次安装目录的 `Balance.json`。若加载器尚未登记当前模组，保留待读取状态；登记后，首次使用数值或收到本模组资源回调时读取。档案切换、语言变化和重复资源回调共用同一份配置。要采用修改后的文件，重新启用模组或重启游戏。文件缺失与校验失败在日志里分别说明。
 
 `src/Balance.json` 是出厂数值，也是安装包中可编辑的配置。药品按药品族命名，两种药片共用一组数值；药品身份、母版、液体和存档键由 `src/Core/MedicineCatalog.cs` 定义。反应产量在 `Core/ReactionRules.cs` 显式定义。芯片基础进度及每点性能增量分别由 `Certifier.BaseNightGain`、`Certifier.NightGainPerPerformance` 调整。温度单位为摄氏度，体积单位为 µL，功耗单位为 kJ。省略的数值继承出厂值，配置损坏或参数互相冲突时整份回退。未知字段在日志中按完整路径提示，其他合法覆盖仍然生效。Revision 18 已停止支持，游戏提示并使用出厂值，原文件保留。加载配置不会写回文件。

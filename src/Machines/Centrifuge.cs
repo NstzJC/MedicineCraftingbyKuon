@@ -94,7 +94,7 @@ namespace MedicineCraftingbyKuon
         }
 
         internal static CentrifugeRatings Ratings(int performance, int quality, int efficiency) =>
-            new CentrifugeRatings(Settings.Current.Centrifuge, performance, quality, efficiency);
+            new CentrifugeRatings(Settings.Current.Centrifuge, performance, quality, efficiency, MachineModuleSettings.Current);
 
         internal static string ModuleEffect(string tag, int bonus)
         {

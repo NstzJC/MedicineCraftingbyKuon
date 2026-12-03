@@ -11,6 +11,18 @@ $expected.Add([IO.Path]::GetFileName($build.Properties.TargetPath), $build.Prope
 
 $dir = (Resolve-Path -LiteralPath (Join-Path $Package 'content')).Path
 $files = @(Get-ChildItem -LiteralPath $dir -Recurse -File -Force | Sort-Object FullName)
+$book = Get-Content -LiteralPath (Join-Path $dir 'Books/certification_guide.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($book.item.sprite -cne 'guide_cover' -or !(Test-Path -LiteralPath (Join-Path $dir 'Textures/Items/guide_cover.png') -PathType Leaf)) {
+    throw 'The guide item must reference its packaged cover by its bare item texture key'
+}
+$sprites = Get-ChildItem -File -LiteralPath (Join-Path $dir 'Textures/Items'), (Join-Path $dir 'Textures/Paper') |
+    Where-Object Extension -in '.png','.jpg','.jpeg' | ForEach-Object BaseName
+$elements = @($book.chrome) + @($book.templates.elements) + @($book.pages.elements)
+foreach ($key in @($book.background) + @($elements.sprite) + @($elements.hoverSprite)) {
+    if ($key -clike 'MedicineCraftingbyKuon:*' -and $sprites -cnotcontains $key.Split(':')[1]) {
+        throw "Guide references a missing packaged sprite: $key"
+    }
+}
 if ($files.Count -ne $expected.Count) { throw "Expected $($expected.Count) files under content, found $($files.Count)" }
 foreach ($file in $files) {
     $key = [IO.Path]::GetRelativePath($dir, $file.FullName).Replace('\','/')

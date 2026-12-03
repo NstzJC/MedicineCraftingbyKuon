@@ -16,6 +16,23 @@ public static class InventoryJsonFixture
         return () => make(id, slots);
     }
     public static Func<GameItem> Certifier, Centrifuge;
+    // Pixel rows from the packaged PNG, in top-down order. Unity samples from the bottom.
+    public static int CoverWidth;
+    public static byte[] CoverAlpha;
+    public static UnityEngine.Sprite VanillaManual;
+    public static UnityEngine.Sprite LoadCoverAtlas(string atlas, string key)
+    {
+        return atlas == "Items/items_misc" && key == "manual1" ? VanillaManual : null;
+    }
+    public static UnityEngine.Rect CoverRect(UnityEngine.Sprite sprite)
+    {
+        return new UnityEngine.Rect(0, 0, CoverWidth, CoverAlpha.Length / CoverWidth);
+    }
+    public static UnityEngine.Color CoverPixel(UnityEngine.Sprite sprite, int x, int y)
+    {
+        int row = CoverAlpha.Length / CoverWidth - 1 - y;
+        return new UnityEngine.Color(0, 0, 0, CoverAlpha[row * CoverWidth + x] / 255f);
+    }
     public static bool CertifierSurface(ref GameItem __result) { __result=Certifier(); return false; }
     public static bool CentrifugeSurface(ref GameItem __result) { __result=Centrifuge(); return false; }
     public static void SetSlots(PixelWindow window, List<GraphNodeStorage> slots) { windows[window] = slots; }

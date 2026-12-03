@@ -17,6 +17,7 @@ namespace MedicineCraftingbyKuon
             if (state == null || EmporiumEntry.Instance?.frontInvinvElement == null) return;
             StockMachines(state, playerItems);
             StockChip(state);
+            StockPlates(playerItems);
         }
 
         internal static void Arrived(string location)
@@ -31,7 +32,7 @@ namespace MedicineCraftingbyKuon
             if (state == null) return;
             DoctorGuidePending = state.CertificationGuideDelivered &&
                 ShouldStockGuide(ChemistUpgrades.Tier, playerItems ?? OwnedItems(), EmporiumEntry.Instance.frontInvinvElement.childItems);
-            RestockDoctor(state);
+            RestockDoctor(state, playerItems);
         }
 
         private static void ResumeDoctorStock()
@@ -66,7 +67,7 @@ namespace MedicineCraftingbyKuon
             if (changed) Save(state);
         }
 
-        private static void RestockDoctor(SupplyReceipt state)
+        private static void RestockDoctor(SupplyReceipt state, List<GameItem> playerItems = null)
         {
             bool guidePending = DoctorGuidePending;
             CancelRetry();
@@ -77,6 +78,28 @@ namespace MedicineCraftingbyKuon
             {
                 TryOfferItem(MedicineCatalog.GuideItem, out DoctorGuidePending);
                 if (DoctorGuidePending) RetryWhenSpaceOpens(ResumeDoctorStock);
+            }
+            StockPlates(playerItems);
+        }
+
+        private static void StockPlates(List<GameItem> playerItems)
+        {
+            int tier = ChemistUpgrades.Tier;
+            if (!MedicineCatalog.Issuers.Any(issuer => issuer.ChemistTier <= tier)) return;
+            var counter = EmporiumEntry.Instance.frontInvinvElement;
+            var present = new HashSet<string>(OwnedStockItems(playerItems).Select(CompanyPlates.Company));
+            foreach (var item in counter.childItems)
+                if (item != null && !GeneralHelper.IsDisplayOnly(item)) present.Add(CompanyPlates.Company(item));
+
+            foreach (var issuer in MedicineCatalog.Issuers)
+            {
+                if (tier < issuer.ChemistTier || present.Contains(issuer.Id)) continue;
+                if (!HasCounterSpace(counter, CompanyPlates.PlateCells, CompanyPlates.PlateCells))
+                {
+                    RetryWhenSpaceOpens(ResumeDoctorStock);
+                    return;
+                }
+                PlayerStore.Instance.TryAddDirectSellingItemToTable(issuer.Plate);
             }
         }
 

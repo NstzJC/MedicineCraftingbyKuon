@@ -7,20 +7,77 @@
     "changenote"      "@VERSION@
 
 简体中文
-• 更新了旧存档中药品认证机和母版的标识。升级前备份，每个槽位载入后正常保存一次。
-• 旧配方笔记合换一本指南；停产试剂瓶保留瓶中实物。可核实的旧专属索赔会清理，不执行退款。五种配方从开局可做，换语言保留验货状态。
-• 开发接口改为 Entry.TryGetCraftingBlockReason，旧查询名称和旧紫针查询别名已移除。
-• 机器动画仍有四种模式，在设置面板应用时会保存为稳定标识。旧版 Balance.json 已停止支持，原文件会保留供对照。
+• 精简噬菌霉素片、南丁格尔软膏、免疫宁和塞纳普斯的配方页。噬菌霉素分别列出萃取液和微生物催化剂的最低用量，专利药注明所需认证。
+• 机身模组倍率可直接输入。三个信息图标按当前倍率预览 +50% 模组加成的实际效果。市售纯度设置也说明了受影响的药品范围。
+• 更新“蓝血”、纳洛通和奥克西莫的配方页。瓶内的“蓝血”与手册使用同一名称。纳洛通盖上卡迈克尔厂标即为完整认证，奥克西莫仍需本厂同位素。
+• 手册设备页新增六种常见物质的分离质量门槛，并收录药品出售说明。认证机段落标出了三家厂牌的同位素提取门槛。三家厂牌现在各占一页。
+• 新增「市售药品标准」设置，默认街头标准，也可选近药用级或药用级。模组管理的普通药品按所选档配制和定价；已有药品保留实际纯度。
+• 博士按厂牌补售你缺少的认证母版。退休化学家 II、III、IV 级分别解锁卡迈克尔、阿什文和帕斯泰尔。已持有的厂牌停止供货，遗失后可补买。
+• 手册「同位素与联网登记」改用退休化学家的口吻讲解买家验货、智能提取和联网登记，删去了页末的批次扣费说明。
+• 认证机的提取按钮现在显示本批各厂牌预计入库的同位素量和耗电。
+• 加入蓝血和纳洛通注射器的制作与认证。化学家 II 级指南收录纳洛通，III 级收录蓝血。蓝血使用阿什文医疗厂标与联网登记，免辐照。
+• 退休化学家 III 级起出售阿什文医疗母版，基础售价 1000。母版占 3×3 格，可重复认证。提取阿什文同位素需要性能 +80%。
+• 指南更新了成型机和认证机的说明。两位数页码能单行显示。
+• 指南读档可识别替换的原版和其他模组封面，切回中文会恢复配方与说明页字号。认证机遇到超过库存上限的辐照批次会提示分批处理。
+• 打开手册时升级化学家或切换语言，会保留正在阅读的主题。
+• 指南换上了松柏绿胶囊认证章封面。背包里的书身高 38 像素，占 2×3 格。
+• 在模组设置中可分别调节性能、效率和质量对认证机与离心机的影响，范围 0.2～2.0 倍。按「应用」即可生效。
+• 修复启动时可能忽略 Balance.json 的问题。游戏登记模组后，首次机器操作、报价和配方即使用文件中的有效设置。
+• 药品认证机的性能提示显示每晚额外积攒的破解点数。效率提示显示每批认证耗电，以及夜间破解耗电和单件辐照同位素用量的实际变化。
+• 玩家没有网络入侵芯片时，超科技走私贩每趟最多带一枚。已经持有时只带其他货物，装在认证机里的芯片也算持有。
+• 卡迈克尔与帕斯泰尔的厂牌物品也能提供同位素。合格非药品每件固定 3 µL，两种提取模式同量，提取后保留物品。食品限包装食品，母版、散装营养果和种子不可提取。
+• 卡迈克尔母版禁用联网登记按钮，完整认证无需芯片。帕斯泰尔药品仍需联网登记。
+• 修复部分旧档自制免疫宁盖章后仍显示中级违禁的问题。载入旧档时会识别本模组旧版本制作的针剂。
+• 修复部分药品虽有实际成分，却因缺少纯度等级遭买家拒收的问题。
+• 恢复指南中两张企业母版插图和两处认证机插图。
 
 English
-• Updated the saved IDs of the Medicine Certifier and the Carmicheal Master Plate. Back up your saves, then load and save each slot once.
-• Old recipe notes exchange for one guide. Discontinued reagent bottles keep their contents. Identifiable retired claims are cleared without refunds. Inspection history survives language changes.
-• The public recipe API is now Entry.TryGetCraftingBlockReason. The previous methods and legacy injector query alias have been removed.
-• Machine animations retain four modes. Applying the settings stores a stable ID. Older Balance.json configurations are kept for reference and use the current defaults.
+• Shortened the Phagimycin, Nightingale Salve, Immunivax and Synaprest recipes. The Phagimycin page lists the minimum extract and microbial catalyst volumes separately. Each patent medicine lists its required credentials.
+• Type machine module multipliers directly or use the sliders. Each info icon previews the effect of a +50% module bonus. The retail purity setting now identifies the medicines it affects.
+• Revised the “Blue Blood”, Naloxgone and Oxymo recipe pages. The liquid is now called “Blue Blood” in both the bottle and the guide. The Carmicheal stamp fully certifies Naloxgone. Oxymo also needs the Carmicheal isotope.
+• The equipment page lists the Quality needed to separate six common substances, the Performance needed to extract each brand’s isotopes, and the rules for selling medicine. Each brand now has its own page.
+• Choose the standard grade for retail medicines in Mod Settings. Street Standard is the default. Near Pharma and Pharma Grade are also available. The setting determines the purity of new stock and the price baseline for supported medicines. Existing doses keep their composition.
+• Dr. Jackson sells master plates for brands you are missing. Retired Chemist tiers II, III and IV unlock Carmicheal, Ashvin and Pastel respectively. Lost plates can be bought again.
+• In the guide’s isotope and registry section, the retired chemist now explains how buyers check a dose, how Smart Extraction works and what the registry chip does. The old batch-cost paragraph has been removed.
+• The extraction button now shows the isotope yield by brand and the power needed for the batch.
+• Craft and certify Naloxgone Injectors and Blue Blood. Their guide pages unlock at Chemist Tiers II and III respectively. Blue Blood needs the Ashvin stamp and online registration.
+• From Tier III the Retired Chemist sells the reusable 3×3 Ashvin Medical Master Plate for a base price of 1000. Extracting Ashvin isotopes requires +80% Performance.
+• The guide has new descriptions for the Finisher and Certifier. Double-digit page numbers fit on one line.
+• The guide restores custom cover art on load and its original type sizes when switching back to Chinese. The certifier now asks you to split batches that exceed reservoir capacity.
+• The guide keeps your place when you upgrade the chemist or change languages.
+• The guide now has a pine-green cover with a capsule certification seal. The book is 38 pixels tall in the inventory and occupies 2×3 cells.
+• Three settings scale Performance, Efficiency and Quality module bonuses on both machines from 0.2× to 2.0×. Changes take effect on Apply.
+• Fixed Balance.json overrides being missed at startup. The first machine operation, price quote and recipe now use the configured values once the game registers the mod.
+• The Medicine Certifier tooltip shows the change in nightly cracking points, power per certification batch, and the percentage changes in nightly power and isotope use per irradiated dose.
+• The Hypertech Smuggler may bring one Network Intrusion Chip per visit if you own none. A chip installed in your certifier counts as yours.
+• Carmicheal and Pastel goods can now supply isotopes. Each eligible non-medicine item yields 3 µL once in either mode and remains usable. Foods must be packaged. Master plates, fresh Nutrifruit and seeds are excluded.
+• The Carmicheal plate disables online registration, and full certification works without a chip. Pastel still requires registration.
+• Fixed older crafted Immunivax injectors retaining medium contraband status after stamping. The mod recognises its legacy injectors when a save loads.
+• Fixed buyers rejecting some medicines with a known composition because the purity grade was missing.
+• Restored both master plate illustrations and both Medicine Certifier illustrations in the guide.
 
 Русский
-• Обновлены идентификаторы сертификационной машины и матрицы Carmicheal. Создайте резервную копию, затем загрузите и сохраните каждый слот.
-• Старые записи обмениваются на один справочник. Содержимое старых флаконов сохраняется. Подтверждённые старые претензии удаляются без возврата денег.
-• Для проверки рецепта используется Entry.TryGetCraftingBlockReason. Старые методы и прежнее обозначение инъектора для запросов удалены.
-• Четыре режима анимации сохраняются под постоянными идентификаторами при применении настроек. Для старого Balance.json используются новые значения по умолчанию. Исходный файл сохраняется."
+• Сокращены рецепты фагимицина, Сестринской мази, Иммунивакса и Синапреста. Для фагимицина отдельно указаны минимальные объёмы экстракта и микробов-катализаторов. Для патентованных препаратов перечислены нужные виды сертификации.
+• Множители модулей можно вводить вручную. Подсказки показывают эффект бонуса +50% при выбранном множителе. В настройке розничной чистоты уточнено, на какие препараты она влияет.
+• Обновлены рецепты «Голубой крови», Налоксгона и Оксимора. И во флаконе, и в справочнике жидкость называется «Голубая кровь». Для полной сертификации Налоксгона достаточно клейма Carmicheal. Для Оксимора нужен также фирменный изотоп.
+• На странице оборудования указаны нужное качество для разделения шести веществ, требования к производительности для извлечения изотопов каждой фирмы и условия продажи лекарств. У каждой фирмы теперь своя страница.
+• В настройках можно выбрать базовую чистоту лекарств. По умолчанию действует уличный стандарт. Доступны также два более высоких класса чистоты. Настройка задаёт чистоту новых партий и базовую цену поддерживаемых препаратов. Состав имеющихся доз сохраняется.
+• Доктор Джексон продаёт недостающие матрицы. На II, III и IV уровнях связи с химиком открываются матрицы Carmicheal, Ashvin и Pastel соответственно. Потерянную матрицу можно купить снова.
+• В разделе об изотопах и регистрации химик рассказывает, как покупатели проверяют лекарства, зачем нужно умное извлечение и как работает чип регистрации. Убран прежний абзац о расходах на партию.
+• Подсказка кнопки извлечения теперь показывает выход изотопов по производителям и расход энергии на партию.
+• Добавлены рецепты и сертификация налоксгона и голубой крови. Страницы справочника открываются на II и III уровнях химика соответственно. Для голубой крови нужны клеймо Ashvin и онлайн-регистрация.
+• С III уровня химик продаёт многоразовую матрицу Ashvin Medical размером 3×3 клетки. Базовая цена — 1000. Для извлечения изотопов Ashvin требуется +80% производительности.
+• Обновлены описания упаковщика и сертификационного аппарата. Двузначные номера страниц помещаются в одну строку.
+• При загрузке справочник сохраняет выбранную обложку. При возврате к китайскому языку восстанавливается размер шрифта. Если изотопа для партии нужно больше, чем вмещает резервуар, аппарат предложит разделить партию.
+• При повышении уровня химика или смене языка в справочнике сохраняется открытая тема.
+• У справочника теперь тёмно-зелёная обложка с капсулой на сертификационной печати. В инвентаре высота обложки составляет 38 пикселей, а книга занимает 2×3 клетки.
+• В настройках мода можно менять влияние производительности, эффективности и качества модулей на оба аппарата от 0,2× до 2,0×. Изменения вступают в силу при нажатии «Применить».
+• Исправлена загрузка Balance.json при запуске. Как только игра зарегистрирует мод, настройки из файла применяются уже к первой операции аппарата, расчёту цены и рецептам.
+• В подсказке сертификационного аппарата теперь видны изменение очков ночного взлома, энергия на партию и процентные изменения расхода энергии за ночь и изотопа на облучение одной дозы.
+• Контрабандист гипертеха может привезти один чип для взлома сети за визит, только если у вас ещё нет такого чипа. Чип в сертификационном аппарате тоже учитывается.
+• Из фирменных товаров Carmicheal и Pastel теперь можно извлекать изотопы. Каждый подходящий предмет даёт 3 мкл один раз в любом режиме и остаётся пригодным к использованию. Из еды подходит только упакованная продукция. Матрицы, свежие питательные плоды и семена не подходят.
+• Матрица Carmicheal отключает онлайн-регистрацию, полная сертификация работает без чипа. Для Pastel запись в реестре по-прежнему нужна.
+• Исправлена ошибка, из-за которой самодельные инъекторы Иммунивакса из старых сохранений считались контрабандой среднего уровня даже после нанесения клейма.
+• Исправлен отказ покупателей принимать некоторые лекарства с известным составом из-за отсутствующей категории чистоты.
+• В справочнике восстановлены оба изображения матриц и две иллюстрации сертификационного аппарата."
 }

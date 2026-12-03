@@ -38,7 +38,7 @@ function Build-Retired([string]$name,[string[]]$removed) {
     return $pkg
 }
 function Run-Native([string]$package,[string]$scenario) {
-    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'ManagedSlotProbe.ps1') -GameRoot $game -ModFolder $package -PrivateRoot $work -Scenario $scenario
+    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'ManagedSlotProbe.ps1') -GameRoot $game -ModFolder $package -PrivateRoot $work -Scenario $scenario @args
     if($LASTEXITCODE){throw "Managed host $scenario failed on $package"}
 }
 function Run-Nodes([string]$mode,[string]$file,[string]$package,[bool]$withSaves) {
@@ -60,6 +60,9 @@ try {
     Run-Native $candidate Historical
     $canonical=Join-Path $work 'historical-canonical.es3'
     Copy-Item -LiteralPath $private -Destination $canonical
+    Run-Native $candidate Historical -SaveNextGuideCover Vanilla
+    Run-Native $candidate Historical -ExpectedGuideCover Vanilla -SaveNextGuideCover Foreign
+    Run-Native $candidate Historical -ExpectedGuideCover Foreign
     foreach($package in $variants.Values) {
         Copy-Item -LiteralPath $canonical -Destination $private -Force
         Run-Native $package Historical

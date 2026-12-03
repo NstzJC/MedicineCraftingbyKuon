@@ -199,63 +199,7 @@ foreach ($machineSeed in 0x435446,0x434552) {
     }
     Check ($sales -gt 0 -and $sales -lt 50) "Owned machine supply is occasional and deterministic ($machineSeed)"
 }
-$guideType = $mod.GetType("$id.PharmaGuide")
-$edition = $guideType.GetMethod('Edition',$static)
 $guide = [ModHelper]::ParsePaperBook((Get-Content -LiteralPath (Join-Path $ModFolder 'Books/certification_guide.json') -Raw -Encoding UTF8))
-$ii = $edition.Invoke($null,@($guide,2))
-$iii = $edition.Invoke($null,@($ii,3))
-$iv = $edition.Invoke($null,@($iii,4))
-$expected = @('噬菌霉素片','奥克西莫','南丁格尔软膏','免疫宁','塞纳普斯')
-$appendix = @('专利药与厂牌','同位素与联网登记','分离、成型与认证')
-foreach ($pair in @(@($ii,2),@($iii,4),@($iv,5))) {
-    $book,$n = $pair
-    Check (($book.pages.name -join '|') -ceq (($expected[0..($n-1)] + $appendix) -join '|')) "Guide has the correct $n recipes followed by its reference pages"
-}
-$catalog = $mod.GetType("$id.RecipeSpec")
-$salve = $catalog.GetMethod('Find',$static).Invoke($null,@('salve'))
-$salveName = $salve.GetType().GetProperty('IngredientName',[Reflection.BindingFlags]'Instance,NonPublic,Public').GetValue($salve)
-Check ($salve.Ingredient -ceq 'pe_salve' -and $salveName -ceq '南丁格尔软膏' -and
-    $iii.pages[2].slots['reaction'].Contains($salveName) -and $iii.pages[2].slots['forming'].Contains($salveName)) 'The existing salve ingredient and both manufacturing steps share the full product name'
-Check ($iii.pages[3].slots['reaction'] -match '伊缪宁维克' -and $iii.pages[3].slots['forming'] -match '4 mL' -and
-    (($iii.pages[3].slots.Values -join '') -notmatch '商购|出售|补购')) 'The tier III Immunivax page teaches synthesis and dosing without promising a vendor supply'
-Check ($guide.pages.Count -eq 3 -and [object]::ReferenceEquals($iv,$edition.Invoke($null,@($iv,4)))) 'Building editions preserves the registered book and repeating a refresh is stable'
-Check (($edition.Invoke($null,@($iv,2)).pages.name -join '|') -ceq ($ii.pages.name -join '|')) 'Switching to a lower-tier save removes higher-tier pages'
-$ui = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([PaperUI])
-$layout = $iv.GetTemplate('medicine_recipe')
-foreach ($recipe in $iv.pages | Where-Object template -ceq 'medicine_recipe') {
-    $elements = @($layout.elements) + @($recipe.elements)
-    foreach ($element in $elements | Where-Object slot) {
-        $value = if ($element.IsImage) { $ui.ResolveSpriteKey($element,$recipe) } else { $ui.ResolveText($element,$recipe) }
-        Check (![string]::IsNullOrWhiteSpace($value) -and $value -ceq $recipe.slots[$element.slot]) "Native reader resolves $($recipe.name) / $($element.slot)"
-    }
-    $certElements = @($elements | Where-Object id -like 'certification_*')
-    Check ($recipe.slots['forming'] -notmatch '母版|认证') "$($recipe.name) keeps certification out of forming instructions"
-    if ($recipe.name -eq '南丁格尔软膏') {
-        Check ($certElements.Count -eq 0) 'The salve has no empty certification section'
-    } else {
-        $plateName = if ($recipe.name -eq '塞纳普斯') { '帕斯泰尔母版' } else { '卡迈克尔母版' }
-        Check ($certElements.Count -eq 2 -and $certElements[0].text -ceq '产品认证' -and
-            $recipe.slots['certification'] -ceq "可在药品认证机中使用${plateName}认证。") "$($recipe.name) names its in-game plate in the product certification section"
-    }
-    $icon = $elements | Where-Object id -ceq 'product'
-    $name = $elements | Where-Object id -ceq 'product_name'
-    $ratio = if ($recipe.name -in '奥克西莫','免疫宁','塞纳普斯') { 4 } else { 1 }
-    Check ($icon.fit -ceq 'fit' -and $icon.w -eq ($ratio * $icon.h) -and $icon.x+$icon.w -lt $name.x -and
-        $icon.y+$icon.h/2 -eq $name.y+$name.h/2) "$($recipe.name) has the proper icon aspect and shares its title centerline"
-}
-$issuers = $iv.pages | Where-Object name -ceq '专利药与厂牌'
-$columns = @($issuers.elements | Where-Object id -like '*_quality')
-Check ($columns.Count -eq 2 -and $columns[0].align -ceq 'right' -and $columns[1].align -ceq 'right' -and
-    $columns[0].x+$columns[0].w -eq $columns[1].x+$columns[1].w -and
-    (($columns | ForEach-Object { $ui.ResolveText($_,$issuers) }) -join "`n") -ceq "+0%`n+25%`n+50%`n+100%") 'All four issuer thresholds share the same right edge'
-foreach ($company in 'carmicheal','pastel') {
-    $art = $issuers.elements | Where-Object id -ceq "${company}_art"
-    $names = $issuers.elements | Where-Object id -ceq "${company}_use"
-    $values = $issuers.elements | Where-Object id -ceq "${company}_quality"
-    Check ($art.w -eq 48 -and $art.h -eq 48 -and $art.x+$art.w -lt $names.x -and $names.y -eq $values.y -and
-        $names.h -eq $values.h -and $names.valign -ceq $values.valign -and $names.fontSize -eq $values.fontSize) "$company seal and rows share a band without overlapping"
-}
-Check ($iv.pages[4].slots['materials'] -match '芬太、伊缪宁维克、微生物、梦魇菇萃取物' -and $iv.pages[4].slots['reaction'] -match '各消耗 1 mL，生成 2 mL') 'The Synaprest page gives all four reagents and their yield'
 $inst = [Reflection.BindingFlags]'Public,NonPublic,Instance'
 function New-TestItem([string]$identifier) {
     $item = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([GameItemElement])
@@ -276,9 +220,10 @@ Check ($motion.Invoke($null,@('PE_pharma_certifier')) -ceq 'pe_pharma_certifier'
     $motion.Invoke($null,@('PE_centrifuge')) -ceq 'pe_centrifuge') 'Machine types resolve to their packaged animation keys'
 Add-Type -AssemblyName System.Drawing
 $sizes = @{
+    guide_cover = @(32,48)
     pe_network_chip = @(32,32); pe_pharma_certifier = @(48,48); pe_pharma_certifier_cycle = @(384,288)
     pe_centrifuge = @(64,48); pe_centrifuge_cycle = @(512,336)
-    pe_carmicheal_master_plate = @(144,144); pe_pastel_master_plate = @(144,144)
+    pe_carmicheal_master_plate = @(144,144); pe_ashvins_master_plate = @(144,144); pe_pastel_master_plate = @(144,144)
 }
 foreach ($key in $sizes.Keys) {
     $stream = [IO.File]::OpenRead((Join-Path $ModFolder "Textures/Items/$key.png"))
@@ -286,6 +231,23 @@ foreach ($key in $sizes.Keys) {
     try {
         $png = [Drawing.Bitmap]::new($stream)
         Check ($png.Width -eq $sizes[$key][0] -and $png.Height -eq $sizes[$key][1]) "Readable texture with expected dimensions: $key"
+        if ($key -eq 'guide_cover') {
+            for ($y = 0; $y -lt $png.Height; $y++) {
+                $alpha = -join (0..($png.Width - 1) | ForEach-Object {
+                    switch ($png.GetPixel($_,$y).A) { 0 { '.' } 255 { '#' } default { '?' } }
+                })
+                if ($y -lt 5 -or $y -ge $png.Height - 5) {
+                    if ($alpha -notmatch '^\.+$') { throw "Unexpected cover pixel in transparent margin at row $y" }
+                    continue
+                }
+                if ($alpha -notmatch '^\.*#+\.*$') { throw "Gap or partial transparency in cover row $y" }
+            }
+            foreach ($x in 8,24) {
+                foreach ($y in 8,24,40) {
+                    if ($png.GetPixel($x,$y).A -ne 255) { throw "Empty guide inventory cell at ($x,$y)" }
+                }
+            }
+        }
     } finally {
         if ($png) { $png.Dispose() }
         $stream.Dispose()

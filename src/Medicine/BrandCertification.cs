@@ -29,7 +29,8 @@ namespace MedicineCraftingbyKuon
                 Array.IndexOf(InsInjectorHelper.RECALLED_PREFIX, number / 10000) < 0;
         }
         internal static bool Original(GameItem item) => Source(item) == MedicineOrigin.Original;
-        internal static bool CanExtract(GameItem item) => CanLoad(item) && Original(item) && !item.IsTag(SaveKeys.Extracted);
+        internal static bool CanExtract(GameItem item) => CanLoad(item) && CertificationRules.CanCarryIsotope(item.identifier) &&
+            Original(item) && !item.IsTag(SaveKeys.Extracted);
         internal static int Gate(string id) => MedicineCatalog.TryGetItem(id, out var item) ? Settings.Current.Drugs[item.Drug].CertificationQuality : 0;
         internal static Certification Status(GameItem item) => CertificationRules.Status(ReadCredentials(item));
 
@@ -78,7 +79,7 @@ namespace MedicineCraftingbyKuon
             if (Immunivax.IsCrafted(item) && !item.state.IsTag("INJECTOR_SERIAL"))
                 item.ModifyTag("INJECTOR_SERIAL", t => t.Enable().SetString(InsInjectorHelper.GenerateCorrectSerial()), true);
             Set(item, SaveKeys.Stamp, company);
-            if (isotope) Set(item, SaveKeys.Isotope, company);
+            if (isotope && CertificationRules.CanCarryIsotope(item.identifier)) Set(item, SaveKeys.Isotope, company);
             if (network) Set(item, SaveKeys.Network, company);
             Sync(item);
         }
@@ -184,7 +185,7 @@ namespace MedicineCraftingbyKuon
             string company = NativeCompany(item.identifier);
             Set(item, SaveKeys.Origin, source);
             Set(item, SaveKeys.Stamp, company);
-            Set(item, SaveKeys.Isotope, company);
+            if (CertificationRules.CanCarryIsotope(item.identifier)) Set(item, SaveKeys.Isotope, company);
             Set(item, SaveKeys.Network, company);
         }
 

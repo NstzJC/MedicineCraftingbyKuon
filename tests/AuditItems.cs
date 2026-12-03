@@ -141,7 +141,7 @@ public static partial class WaterQualityChecks
         var tailCall = new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(code[calls[0]]);
         code[calls[0]] = new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(WaterQualityChecks), nameof(AuditFallbackPreference)));
         code.Insert(calls[0], tailCall);
-        foreach (int n in accepts.Reverse())
+        foreach (int n in Enumerable.Reverse(accepts))
         {
             var first = new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(code[n]);
             code[n] = first;
@@ -655,6 +655,7 @@ public static partial class WaterQualityChecks
         scene.Patch(AccessTools.Method(typeof(RunStats), "OnItemSold"), prefix: skip);
         scene.Patch(AccessTools.Method(typeof(PixelElement), "SetRenderingParent"), prefix: skip);
         scene.Patch(AccessTools.Method(typeof(GameGridInventory), "Validate"), prefix: skip);
+        AuditPurityPrices(scene, player, saleShelf);
         scene.Patch(AccessTools.Method(typeof(GameItem), "GetNegociatedValue"),
             postfix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(AuditForeignPrice)));
         actual.unitValue = 100;

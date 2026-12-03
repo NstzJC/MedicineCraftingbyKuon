@@ -13,6 +13,7 @@ namespace MedicineCraftingbyKuon
 
         internal static void Reset()
         {
+            MedicinePurityPricing.Reset();
             savedFeatures = null;
             unreadable.Clear();
         }
@@ -124,6 +125,14 @@ namespace MedicineCraftingbyKuon
                 unreadable.Add(item);
                 return;
             }
+            // The save restores the atlas and key, but leaves the provider flag set by the book factory.
+            if (item.identifier == MedicineCatalog.GuideItem)
+            {
+                string atlas = item.spriteAtlasPath;
+                item.useSpriteFromMod = atlas == Entry.Id || !string.IsNullOrEmpty(atlas) &&
+                    ModLoader.Mods?.Exists(m => m?.Manifest?.ID == atlas) == true;
+                return;
+            }
             if (!ChemistryRegistry.CanUseDose(item) || Oxymo.HasOtherContents(item)) return;
             RefreshAppearance(item);
             if (item.identifier == MedicineCatalog.Black) SynaprestPurity.Bind(item);
@@ -135,15 +144,9 @@ namespace MedicineCraftingbyKuon
             else if (item.identifier == MedicineCatalog.Pink) Oxymo.RestoreGrade(item);
             else if (RecipeSpec.Find(item.identifier) is RecipeSpec spec) DoseComposition.RestoreComposition(item, spec);
             BrandCertification.Restore(item);
-            switch (item.identifier)
-            {
-                case MedicineCatalog.Certifier:
-                    CertificationSupplies.SetContraband(item, 2);
-                    break;
-                case MedicineCatalog.Chip:
-                case MedicineCatalog.CarmichealPlate:
-                case MedicineCatalog.PastelPlate: CertificationSupplies.SetContraband(item, 3); break;
-            }
+            if (item.identifier == MedicineCatalog.Certifier) CertificationSupplies.SetContraband(item, 2);
+            else if (item.identifier == MedicineCatalog.Chip || MedicineCatalog.TryGetIssuerByPlate(item.identifier, out _))
+                CertificationSupplies.SetContraband(item, 3);
             if (item.identifier == MedicineCatalog.Certifier || item.identifier == MedicineCatalog.Centrifuge)
             {
                 var modules = MachineHelper.GetModuleInv(item);
@@ -190,9 +193,10 @@ namespace MedicineCraftingbyKuon
                 case MedicineCatalog.Certifier: CertificateMachine.Appearance(item); break;
                 case MedicineCatalog.Centrifuge: Centrifuge.Appearance(item); break;
                 case MedicineCatalog.Chip: CertificationSupplies.ChipAppearance(item); break;
-                case MedicineCatalog.CarmichealPlate: CompanyPlates.Appearance(item, MedicineCatalog.Carmicheal); break;
-                case MedicineCatalog.PastelPlate: CompanyPlates.Appearance(item, MedicineCatalog.Pastel); break;
-                default: return;
+                default:
+                    if (!MedicineCatalog.TryGetIssuerByPlate(item.identifier, out var issuer)) return;
+                    CompanyPlates.Appearance(item, issuer.Id);
+                    break;
             }
             if (customName) item.name = name;
             if (!string.IsNullOrEmpty(atlas) && !string.IsNullOrEmpty(sprite) &&

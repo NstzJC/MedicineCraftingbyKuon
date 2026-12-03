@@ -38,12 +38,19 @@ namespace MedicineCraftingbyKuon
         private static readonly FieldInfo tabList = AccessTools.Field(typeof(MachineryTabs), "tabs");
         private static CertificateMachine focused;
         private static int performance;
+        private static int medicineYieldUL;
         private static double nextScan;
 
         internal static void Register(PixelWindow window, CertificateMachine host)
         {
             machines.Add(window, host);
             window.openCallback += Tick;
+        }
+
+        internal static void Invalidate()
+        {
+            nextScan = 0;
+            Tick();
         }
 
         internal static void Tick()
@@ -60,9 +67,11 @@ namespace MedicineCraftingbyKuon
                 return;
             }
             double now = Time.unscaledTimeAsDouble;
-            if (front == focused && current == performance && now < nextScan) return;
+            int yieldUL = front.MedicineYieldUL;
+            if (front == focused && current == performance && yieldUL == medicineYieldUL && now < nextScan) return;
             focused = front;
             performance = current;
+            medicineYieldUL = yieldUL;
             nextScan = now + 0.25;
             matches.Clear();
             shown.Clear();
@@ -98,7 +107,7 @@ namespace MedicineCraftingbyKuon
             matches[node] = HighlightKind.None;
             if (node is GameItem item)
             {
-                if (CertifierBatchAdapter.CanHighlight(item, performance)) hit |= HighlightKind.Donor;
+                if (CertifierBatchAdapter.CanHighlight(item, performance, medicineYieldUL)) hit |= HighlightKind.Donor;
                 if (CertifierBatchAdapter.NeedsCertificationHighlight(item)) hit |= HighlightKind.NeedsCert;
                 var inner = Scan(item.contentWindow);
                 if ((inner & (HighlightKind.Donor | HighlightKind.HasDonor)) != 0) hit |= HighlightKind.HasDonor;
@@ -184,7 +193,7 @@ namespace MedicineCraftingbyKuon
         {
             if (focused == null || view == null) return;
             var hit = HighlightKind.None;
-            if (CertifierBatchAdapter.CanHighlight(view, performance)) hit |= HighlightKind.Donor;
+            if (CertifierBatchAdapter.CanHighlight(view, performance, medicineYieldUL)) hit |= HighlightKind.Donor;
             if (CertifierBatchAdapter.NeedsCertificationHighlight(view)) hit |= HighlightKind.NeedsCert;
             if (matches.TryGetValue(view, out var prior))
                 hit |= prior & (HighlightKind.HasDonor | HighlightKind.HasNeedsCert);
@@ -231,7 +240,7 @@ namespace MedicineCraftingbyKuon
         {
             if (view.parentInventory == null || view.IsDestroyed()) return;
             if (focused != null && ReferenceEquals(view, focused.Machine)) { Remove(view); return; }
-            bool donor = CertifierBatchAdapter.CanHighlight(view, performance);
+            bool donor = CertifierBatchAdapter.CanHighlight(view, performance, medicineYieldUL);
             bool incomplete = CertifierBatchAdapter.NeedsCertificationHighlight(view);
             var effective = (donor ? HighlightKind.Donor : HighlightKind.None) |
                 (incomplete ? HighlightKind.NeedsCert : HighlightKind.None) |

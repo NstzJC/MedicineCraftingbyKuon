@@ -1,0 +1,80 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
+using HarmonyLib;
+
+namespace MedicineCraftingbyKuon
+{
+    internal static class GelProcessing
+    {
+        internal const int RoeML = 50, SkinML = 20, StabilizerRatio = 2, MinTemperature = 140, MaxTemperature = 160;
+
+        internal static bool Separate(GameItem bottle)
+        {
+            if (!Entry.Enabled || bottle?.state == null || !bottle.IsTag("LIQUID_CONTAINER_TAG")) return false;
+            int Read(string id) => bottle.state.dict.TryGetValue(Liquids.CurrentPart(id), out var t) ? t.GetInt() : 0;
+            int mash = Read(Liquids.GelMash);
+            if (mash < 2 || Read(Liquids.Stabilizer) < (long)mash * StabilizerRatio) return false;
+            double temp = bottle.GetTagReadonly("CONTAINER_TEMP_TAG").GetDouble();
+            if (!(temp >= MinTemperature && temp <= MaxTemperature)) return false;
+            int half = mash / 2, gel = Read(Liquids.ActiveGel), impurity = Read(Liquids.Impurity);
+            if (gel > int.MaxValue - half || impurity > int.MaxValue - half ||
+                !ChemistryRegistry.HasLiquid(Liquids.GelMash) || !ChemistryRegistry.HasLiquid(Liquids.ActiveGel) ||
+                !ChemistryRegistry.HasLiquid(Liquids.Stabilizer) || !ChemistryRegistry.HasLiquid(Liquids.Impurity)) return false;
+            // Leave an indivisible microlitre in the bottle for the next batch.
+            bottle.ModifyTag(Liquids.CurrentPart(Liquids.GelMash), t => t.Enable().SetInt(mash % 2), skipValidate: true);
+            bottle.ModifyTag(Liquids.CurrentPart(Liquids.ActiveGel), t => t.Enable().SetInt(gel + half), skipValidate: true);
+            bottle.ModifyTag(Liquids.CurrentPart(Liquids.Impurity), t => t.Enable().SetInt(impurity + half));
+            return true;
+        }
+    }
+
+    internal static class GelBlender
+    {
+        internal static MethodInfo ButtonAction()
+        {
+            var factory = AccessTools.Method(typeof(MachineBlender), nameof(MachineBlender.Blender));
+            var blend = AccessTools.Method(typeof(ChemicalHelper), nameof(ChemicalHelper.BlendInto));
+            return PatchProcessor.GetOriginalInstructions(factory).Where(i => i.opcode == OpCodes.Ldftn)
+                .Select(i => i.operand).OfType<MethodInfo>().Distinct()
+                .Single(action => PatchProcessor.GetOriginalInstructions(action).Any(i => i.Calls(blend)));
+        }
+
+        // The native button first tests BLENDABLE_TAG, then destroys the input stack in BlendInto.
+        // Adapt only these two calls so saved fish need no new tags or replacement medical callbacks.
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var code = instructions.ToList();
+            int tag = code.FindIndex(i => i.opcode == OpCodes.Ldstr && Equals(i.operand, "BLENDABLE_TAG"));
+            var blend = code.Single(i => i.Calls(AccessTools.Method(typeof(ChemicalHelper), nameof(ChemicalHelper.BlendInto))));
+            if (tag < 0 || tag + 1 >= code.Count || !code[tag + 1].Calls(AccessTools.Method(typeof(GameItem), nameof(GameItem.IsTag), new[] { typeof(string) })))
+                throw new InvalidOperationException("Missing blender ingredient check");
+            code[tag + 1].opcode = OpCodes.Call;
+            code[tag + 1].operand = AccessTools.Method(typeof(GelBlender), nameof(CanBlend));
+            blend.operand = AccessTools.Method(typeof(GelBlender), nameof(Blend));
+            return code;
+        }
+
+        private static int YieldML(GameItem item) => item.identifier switch {
+            "graft_tilapia_roe" => GelProcessing.RoeML, "tilapia_skin_graft" => GelProcessing.SkinML, _ => 0
+        };
+
+        private static bool CanBlend(GameItem item, string tag) => item.IsTag(tag) || Entry.Enabled && YieldML(item) > 0;
+
+        private static void Blend(GameItem item, GameItem bottle, int loss)
+        {
+            int ml = YieldML(item);
+            if (!Entry.Enabled || ml == 0) { ChemicalHelper.BlendInto(item, bottle, loss); return; }
+            if (item.unitCount <= 0 || !ChemistryRegistry.HasLiquid(Liquids.GelMash) || !ChemistryRegistry.CanReadContents(bottle)) return;
+            int perUnit = ml * 10 * (100 - Math.Max(0, Math.Min(100, loss)));
+            if (perUnit == 0) return;
+            int count = Math.Min(item.unitCount, WaterHelper.GetFreeCapacity(bottle) / perUnit);
+            if (count <= 0) return;
+            WaterHelper.AddLiquid(bottle, Liquids.GelMash, count * perUnit);
+            if (count == item.unitCount) item.Destroy();
+            else item.SetUnitCount(item.unitCount - count);
+        }
+    }
+}

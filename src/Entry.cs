@@ -29,6 +29,8 @@ namespace MedicineCraftingbyKuon
         {
             if (manifest != null) log = new ModLog(manifest);
             MachineMotion.Configure();
+            MachineModuleSettings.Configure();
+            MedicinePuritySettings.Configure();
         }
 
         public void OnEnable()
@@ -36,7 +38,9 @@ namespace MedicineCraftingbyKuon
             if (!Enabled)
             {
                 Enabled = true;
-                Settings.Load();
+                Settings.EnsureLoaded();
+                MachineModuleSettings.Read();
+                MedicinePuritySettings.Read();
                 MachineMotion.WatchConfig();
                 ModHook.OnModItemDirectoryInit += ItemFactories.Register;
                 ModHook.OnGameLoadedInit += ChemistUpgrades.RegisterUpgrades;
@@ -50,6 +54,8 @@ namespace MedicineCraftingbyKuon
                 ModHook.OnWakingUpLate += Progress.Opened;
                 ModHook.OnModAssetsLoaded += AssetsLoaded;
                 ModHook.OnModConfigApplied += MachineMotion.ConfigApplied;
+                ModHook.OnModConfigApplied += MachineModuleSettings.Applied;
+                ModHook.OnModConfigApplied += MedicinePuritySettings.Applied;
                 ModHook.OnCreateTooltipLate += ItemPresentation.Tooltip;
                 ModHook.OnPaperOpened += PharmaGuide.Opened;
                 ModHook.OnPlaceInventorInventoryItemEarly += DoctorStock.PlaceMachines;
@@ -64,6 +70,7 @@ namespace MedicineCraftingbyKuon
         public void OnDisable()
         {
             Enabled = false;
+            Settings.Reset();
             DoseActivationBindings.Reset();
             if (localizedManifest != null)
             {
@@ -93,6 +100,8 @@ namespace MedicineCraftingbyKuon
             ModHook.OnWakingUpLate -= Progress.Opened;
             ModHook.OnModAssetsLoaded -= AssetsLoaded;
             ModHook.OnModConfigApplied -= MachineMotion.ConfigApplied;
+            ModHook.OnModConfigApplied -= MachineModuleSettings.Applied;
+            ModHook.OnModConfigApplied -= MedicinePuritySettings.Applied;
             ModHook.OnCreateTooltipLate -= ItemPresentation.Tooltip;
             ModHook.OnPaperOpened -= PharmaGuide.Opened;
             ModHook.OnPlaceInventorInventoryItemEarly -= DoctorStock.PlaceMachines;
@@ -197,6 +206,7 @@ namespace MedicineCraftingbyKuon
         private void AssetsLoaded(LoadedMod mod)
         {
             if (!Enabled || mod?.Manifest?.ID != Id) return;
+            Settings.EnsureLoaded();
             bool firstAssets = localizedManifest == null;
             if (firstAssets)
             {

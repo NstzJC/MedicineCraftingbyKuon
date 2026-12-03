@@ -76,11 +76,15 @@ namespace MedicineCraftingbyKuon
             return true;
         }
 
+        internal static bool HasLiquid(string id) => ResolveLiquid(id, false) != null;
+
         internal static void PrepareDoseIngredients()
         {
             // A saved mixture can contain more than one mod ingredient. Register all
             // numeric part keys before vanilla adds volumes to reconstruct its purity.
             foreach (var spec in RecipeSpec.All) PrepareDoseIngredient(spec);
+            ResolveLiquid(Liquids.GelMash, true);
+            ResolveLiquid(Liquids.ActiveGel, true);
         }
 
         internal static void EnsureChemistrySynced()
@@ -88,6 +92,8 @@ namespace MedicineCraftingbyKuon
             var registry = ChemFinisherRecipe.chemFinisherRecipes;
             string locale = L.LocaleCode;
             bool refreshNames = syncedLocale != locale || syncedRecipes != registry;
+            NameIntermediate(Liquids.GelMash, L.T("liq_gel_mash", "活性凝胶糊"));
+            NameIntermediate(Liquids.ActiveGel, L.T("liq_active_gel", "活性凝胶"));
             foreach (var spec in RecipeSpec.All)
             {
                 var liquid = ResolveLiquid(spec.Ingredient, true);
@@ -124,6 +130,14 @@ namespace MedicineCraftingbyKuon
             if (refreshNames) RefreshFinisherNames();
             syncedRecipes = registry;
             syncedLocale = locale;
+        }
+
+        private static void NameIntermediate(string id, string name)
+        {
+            var liquid = ResolveLiquid(id, true);
+            if (liquid != null && ownedLiquids.ContainsKey(liquid) && (appliedLiquidNames.TryGetValue(liquid, out var previous)
+                ? liquid.displayName == previous : liquid.displayName == id))
+                appliedLiquidNames[liquid] = liquid.displayName = name;
         }
 
         internal static bool HasProductionDefinition(RecipeSpec spec) =>
@@ -303,7 +317,7 @@ namespace MedicineCraftingbyKuon
                     displayName = id,
                     part = "PART_" + id.ToUpperInvariant(),
                     currentPart = Liquids.CurrentPart(id),
-                    particleSize = 5,
+                    particleSize = id == Liquids.GelMash ? 200 : id == Liquids.ActiveGel ? 20 : 5,
                     baseMaxPurityFromMachine = 12,
                     basePurifierRemoveAmount = 4000,
                     filterMinimumPurity = 0.0,
@@ -311,7 +325,8 @@ namespace MedicineCraftingbyKuon
                     filterVolumeRemoved = 1000,
                     color = id switch {
                         Liquids.Oxymo => "9f526d", Liquids.Salve => "c69052",
-                        Liquids.Immunivax => "9b7bc1", _ => "a1ac8b"
+                        Liquids.Immunivax => "9b7bc1", Liquids.GelMash => "91a691", Liquids.ActiveGel => "77b9aa",
+                        Liquids.Biogel => "478bd2", Liquids.Naloxgone => "e1e7df", _ => "a1ac8b"
                     }
                 };
                 ownedLiquids.Add(liquid, id);

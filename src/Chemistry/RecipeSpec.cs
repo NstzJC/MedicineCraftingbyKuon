@@ -23,6 +23,7 @@ namespace MedicineCraftingbyKuon
         internal string Name => Id switch {
             MedicineCatalog.LoosePill => "无证噬菌霉素片", MedicineCatalog.LicensedPill => "正规药认证",
             MedicineCatalog.Pink => "奥克西莫", MedicineCatalog.Black => "黑针", MedicineCatalog.Salve => "南丁格尔软膏",
+            MedicineCatalog.White => "纳洛通注射器", MedicineCatalog.BlueBlood => "一袋“蓝血”",
             _ => "免疫宁注射器"
         };
 
@@ -41,6 +42,8 @@ namespace MedicineCraftingbyKuon
             Liquids.Immunivax => L.T("liq_immunivax", "伊缪宁维克"),
             Liquids.Synaprest => L.T("liq_synaprest", "塞纳普斯"),
             Liquids.Oxymo => L.T("liq_oxymo", "奥克西莫"),
+            Liquids.Biogel => L.T("liq_biogel", "“蓝血”"),
+            Liquids.Naloxgone => L.T("liq_naloxgone", "纳洛通"),
             _ => Liquid.GetLiquidFromId(Ingredient)?.displayName ?? Name
         };
     }

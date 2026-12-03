@@ -11,6 +11,8 @@ namespace MedicineCraftingbyKuon
         internal static string Change(decimal basis, decimal adjusted) => basis == adjusted
             ? adjusted.ToString("0.###", L.NumberCulture)
             : string.Format(L.NumberCulture, "{0:0.###}→{1:0.###}", basis, adjusted);
+        internal static string Signed(decimal value) => value.ToString("+0.##;−0.##;0", L.NumberCulture);
+        internal static string PercentChange(int basis, int adjusted) => Signed(100m * (adjusted - basis) / basis);
 
         // MachineryText sizes itself to the longest line. Wrap between names so a complex
         // mixture grows vertically instead of pushing the other panels off screen.
@@ -39,7 +41,7 @@ namespace MedicineCraftingbyKuon
             return result.Length == 0 ? L.T("none", "无") : result.ToString();
         }
 
-        internal static string Next(long gap, string verb, IEnumerable<string> names, int maxLineLength = 25)
+        internal static string Next(decimal gap, string verb, IEnumerable<string> names, int maxLineLength = 25)
         {
             string prefix = L.T("machine_need_quality", "还差 {0}% 质量即可{1}", gap, verb);
             return "\n" + Accent(prefix + Names(names, prefix.Length, maxLineLength));

@@ -32,9 +32,27 @@ public static class AddictionTreatmentProbe
     public static int Calls;
     public static void Treat() { Calls++; }
 }
+public static class IsotopeDebitProbe
+{
+    public static bool Decline;
+    public static int Attempts;
+    public static bool Reject() { if (!Decline) return false; Attempts++; return true; }
+}
 '@
 $bytes=[IO.MemoryStream]::new()
 try {
+    $draw=$module.GetType('PowerHelper').Methods | Where-Object Name -ceq 'DrawPowerSource'
+    $il=$draw.Body.GetILProcessor()
+    $first=$draw.Body.Instructions[0]
+    $il.InsertBefore($first,$il.Create([Mono.Cecil.Cil.OpCodes]::Call,$module.ImportReference([IsotopeDebitProbe].GetMethod('Reject'))))
+    $il.InsertBefore($first,$il.Create([Mono.Cecil.Cil.OpCodes]::Brfalse,$first))
+    $il.InsertBefore($first,$il.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0))
+    $il.InsertBefore($first,$il.Create([Mono.Cecil.Cil.OpCodes]::Ret))
+    # Button eligibility and hover text run in the host; drawing a button face needs Unity's canvas.
+    foreach ($paint in $module.GetType('MachineryButton').Methods | Where-Object Name -in 'OnDisable','OnDefocus','OnReset') {
+        $paint.Body = [Mono.Cecil.Cil.MethodBody]::new($paint)
+        $paint.Body.GetILProcessor().Emit([Mono.Cecil.Cil.OpCodes]::Ret)
+    }
     $warning=$module.GetType('Debug').Methods | Where-Object { $_.Name -eq 'LogWarning' -and $_.Parameters.Count -eq 1 }
     $warning.Body=[Mono.Cecil.Cil.MethodBody]::new($warning)
     $il=$warning.Body.GetILProcessor()

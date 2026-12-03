@@ -1,0 +1,5 @@
+# These files are copied verbatim into the mod package.
+/LICENSE text eol=lf
+/LICENSING.md text eol=lf
+/src/Books/*.json text eol=lf
+/src/Localization/*.csv text eol=crlf

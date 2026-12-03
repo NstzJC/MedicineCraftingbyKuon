@@ -15,7 +15,7 @@
     "nameLoc": "guide_item_name",
     "description": "退休化学家的制药手册。随化学家等级补入配方，附有专利药厂牌、认证方法和设备说明。",
     "descriptionLoc": "guide_item_desc",
-    "sprite": "items_misc/book2",
+    "sprite": "guide_cover",
     "value": 50,
     "important": true
   },
@@ -23,11 +23,27 @@
     {"type":"text","id":"book_title","text":"专利药制作及认证指南","loc":"guide_book_title","x":42,"y":12,"w":236,"h":22,"fontSize":15,"style":"title","align":"center","valign":"top"},
     {"type":"button","id":"close","action":"close","sprite":"MedicineCraftingbyKuon:guide_close","x":293,"y":3,"w":16,"h":16},
     {"type":"button","id":"zoom","action":"zoom","sprite":"MedicineCraftingbyKuon:guide_zoom","x":273,"y":3,"w":16,"h":16},
-    {"type":"button","id":"previous","action":"flip_left","sprite":"MedicineCraftingbyKuon:guide_previous","x":120,"y":378,"w":16,"h":16},
-    {"type":"button","id":"next","action":"flip_right","sprite":"MedicineCraftingbyKuon:guide_next","x":186,"y":378,"w":16,"h":16},
-    {"type":"text","id":"page_counter","action":"page_indicator","style":"page_number","align":"center","valign":"middle","x":139,"y":374,"w":44,"h":23,"fontSize":12}
+    {"type":"button","id":"previous","action":"flip_left","sprite":"MedicineCraftingbyKuon:guide_previous","x":81,"y":378,"w":16,"h":16},
+    {"type":"button","id":"next","action":"flip_right","sprite":"MedicineCraftingbyKuon:guide_next","x":225,"y":378,"w":16,"h":16},
+    {"type":"text","id":"page_counter","action":"page_indicator","style":"page_number","align":"center","valign":"middle","wrap":false,"x":103,"y":374,"w":116,"h":23,"fontSize":12}
   ],
   "templates": [
+    {
+      "id": "brand_reference",
+      "elements": [
+        {"type":"line","id":"band","x":36,"y":52,"x2":293,"y2":52,"thickness":15,"color":"#B88F67"},
+        {"type":"text","id":"section","text":"专利药与厂牌","loc":"guide_p1_sec","x":37,"y":44,"w":255,"h":16,"fontSize":11,"style":"title","align":"center","valign":"middle","color":"#F4ECD8"},
+        {"type":"text","id":"drug_label","text":"专利药","loc":"guide_p1_drug_label","x":42,"y":239,"w":90,"h":18,"fontSize":10,"style":"section","align":"left","valign":"middle"},
+        {"type":"text","id":"quality_label","text":"认证所需质量加成","loc":"guide_p1_quality_label","x":134,"y":239,"w":143,"h":18,"fontSize":10,"style":"section","align":"right","valign":"middle"},
+        {"type":"line","id":"table_rule","x":42,"y":261,"x2":277,"y2":261,"thickness":1,"color":"#B88F67"}
+      ]
+    },
+    {
+      "id": "guide_opening",
+      "elements": [
+        {"type":"line","id":"band","x":36,"y":52,"x2":293,"y2":52,"thickness":15,"color":"#B88F67"}
+      ]
+    },
     {
       "id": "medicine_recipe",
       "elements": [
@@ -65,38 +81,31 @@
   ],
   "pages": [
     {
-      "name": "专利药与厂牌",
+      "name": "chemist_foreword",
+      "template": "guide_opening",
       "elements": [
-        {"type":"line","id":"band","x":36,"y":52,"x2":293,"y2":52,"thickness":15,"color":"#B88F67"},
-        {"type":"text","id":"section","text":"专利药与厂牌","loc":"guide_p1_sec","x":37,"y":44,"w":255,"h":16,"fontSize":11,"style":"title","align":"center","valign":"middle","color":"#F4ECD8"},
-        {"type":"text","id":"intro","text":"按厂牌选母版，右栏为认证所需的机器质量加成。退休化学家从 II 级起出售卡迈克尔母版，IV 级起出售帕斯泰尔母版。","loc":"guide_p1_intro","x":42,"y":68,"w":245,"h":42,"fontSize":9,"style":"body","align":"left","valign":"top"},
-        {"type":"text","id":"carmicheal_name","text":"卡迈克尔制药","loc":"guide_p1_carmicheal_name","x":42,"y":114,"w":248,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
-        {"type":"image","id":"carmicheal_art","sprite":"MedicineCraftingbyKuon:pe_master_carmicheal_c","x":42,"y":132,"w":48,"h":48,"fit":"fit"},
-        {"type":"text","id":"carmicheal_use","text":"噬菌霉素片\n奥克西莫\n免疫宁","loc":"guide_p1_carmicheal_use","x":104,"y":132,"w":112,"h":48,"fontSize":10,"style":"body","align":"left","valign":"middle"},
-        {"type":"text","id":"carmicheal_quality","slot":"carmicheal_quality","x":220,"y":132,"w":57,"h":48,"fontSize":10,"style":"body","align":"right","valign":"middle"},
-        {"type":"text","id":"pastel_name","text":"帕斯泰尔公司","loc":"guide_p1_pastel_name","x":42,"y":191,"w":248,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
-        {"type":"image","id":"pastel_art","sprite":"MedicineCraftingbyKuon:pe_master_pastel_d","x":42,"y":209,"w":48,"h":48,"fit":"fit"},
-        {"type":"text","id":"pastel_use","text":"塞纳普斯注射器","loc":"guide_p1_pastel_use","x":104,"y":209,"w":112,"h":48,"fontSize":10,"style":"body","align":"left","valign":"middle"},
-        {"type":"text","id":"pastel_quality","slot":"pastel_quality","x":220,"y":209,"w":57,"h":48,"fontSize":10,"style":"body","align":"right","valign":"middle"},
-        {"type":"text","id":"trade_name","text":"出售药品","loc":"guide_p1_trade_name","x":42,"y":269,"w":245,"h":17,"fontSize":11,"style":"section","align":"left","valign":"top"},
-        {"type":"text","id":"trade","text":"无证专利药属违禁品。上层顾客和拒收违禁品的买家都不收。药品种类和纯度也须符合要求。愿意收的买家按{0}估价，带分析仪的非保安买家按{1}。假标被识破后按无证药重新验货。","slot":"guide_p1_trade","x":42,"y":289,"w":245,"h":56,"fontSize":9,"style":"body","align":"left","valign":"top"},
-        {"type":"text","id":"salve","text":"南丁格尔软膏是普通医疗品，制成后即可出售。","loc":"guide_p1_salve","x":42,"y":349,"w":245,"h":21,"fontSize":9,"style":"body","align":"left","valign":"top"}
+        {"type":"text","id":"foreword_title","loc":"guide_foreword_title","text":"前言","x":36,"y":44,"w":257,"h":16,"fontSize":11,"style":"title","align":"center","valign":"middle","color":"#F4ECD8"},
+        {"type":"text","id":"foreword_debt","loc":"guide_foreword_debt","text":"你能拿到这本册子，是因为他们还欠我退休金和顾问费。说实话，我理解不了他们的脑回路。可能是过于相信治安部和自己的监听手段了。","x":42,"y":70,"w":250,"h":48,"fontSize":9.5,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"foreword_monopoly","loc":"guide_foreword_monopoly","text":"不过无所谓了。\n这些黑心药企盈利，无非是靠垄断。各自耕好那一亩三分地，便觉得高枕无忧了。","x":42,"y":124,"w":250,"h":47,"fontSize":9.5,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"foreword_security","loc":"guide_foreword_security","text":"好吧，事实也确实是这样。普通人搞不到配方，有门路的搞到配方也只能造无证药。他们给治安部的钱可是一点不少，看见无证药，治安部可不会留手。","x":42,"y":176,"w":250,"h":58,"fontSize":9.5,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"foreword_li","loc":"guide_foreword_li","text":"之前有人寻思，搞点新药不就不需要认证了吗？好像叫什么李北文的。现状你也看到了，我很怀疑他能不能看到明天的太阳。","x":42,"y":241,"w":250,"h":46,"fontSize":9.5,"style":"body","align":"left","valign":"top"},
+        {"type":"image","id":"plate_sample","sprite":"MedicineCraftingbyKuon:pe_carmicheal_master_plate","x":42,"y":306,"w":37,"h":37,"fit":"fit"},
+        {"type":"text","id":"foreword_cost","loc":"guide_foreword_cost","text":"我选择走另一条路子，以假乱真。\n这路子不是没人走过。但是那群精算师可不是吃干饭的。市面上流通的药，定价恰到好处地低。造假的成本可比直接买正版高多了。","x":85,"y":291,"w":207,"h":80,"fontSize":9.5,"style":"body","align":"left","valign":"top"}
       ]
     },
     {
-      "name": "同位素与联网登记",
+      "name": "chemist_foreword_continued",
+      "template": "guide_opening",
       "elements": [
-        {"type":"line","id":"band","x":36,"y":52,"x2":293,"y2":52,"thickness":15,"color":"#B88F67"},
-        {"type":"text","id":"section","text":"同位素与联网登记","loc":"guide_p2_sec","x":37,"y":44,"w":255,"h":16,"fontSize":11,"style":"title","align":"center","valign":"middle","color":"#F4ECD8"},
-        {"type":"text","id":"print","text":"完整认证须有本厂同位素认证和联网登记。错印厂标，谁都能识破。只印对厂标，能辨假烟的顾客可识破。若缺项或同位素与专利厂牌不符，带化学分析仪的顾客仍可识破。","loc":"guide_p2_print","x":42,"y":67,"w":245,"h":53,"fontSize":9,"style":"body","align":"left","valign":"top"},
-        {"type":"text","id":"isotope_name","text":"提取与辐照","loc":"guide_p2_iso_name","x":42,"y":124,"w":248,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
-        {"type":"image","id":"isotope_art","sprite":"MedicineCraftingbyKuon:pe_labeler_2026_11_08","x":44,"y":143,"w":32,"h":32,"fit":"fit"},
-        {"type":"text","id":"isotope_use","text":"绿框标可提取原厂药，橙框标认证不全的药，青/橙框标容器与标签页。不同厂牌可混放，无需母版。每件限提一次，普通提取入库 {0} µL。","slot":"guide_p2_iso_use","x":84,"y":143,"w":203,"h":49,"fontSize":9,"style":"body","align":"left","valign":"top"},
-        {"type":"text","id":"isotope_cost","text":"智能提取保留原认证，每件入库 {0} µL 减去辐照用量，按厂牌分存。辐照每件用 {1} µL，效率每满 +{2}% 少用 1 µL，+{4}% 起用 {3} µL。","slot":"guide_p2_iso_cost","x":42,"y":194,"w":245,"h":40,"fontSize":9,"style":"body","align":"left","valign":"top"},
-        {"type":"text","id":"registry_name","text":"联网登记","loc":"guide_p2_reg_name","x":42,"y":238,"w":248,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
-        {"type":"image","id":"registry_art","sprite":"MedicineCraftingbyKuon:pe_network_chip","x":44,"y":257,"w":32,"h":32,"fit":"fit"},
-        {"type":"text","id":"registry_use","text":"芯片装机过夜：基础 {0} kJ，破解 {1} 点，每 +{3}% 性能多 {2} 点。每 100 点攒 1 次，芯片数码屏显示余额。将金属锭拖到机身，每 4 个加 4 列，上限 12 列。","slot":"guide_p2_reg_use","x":84,"y":257,"w":203,"h":58,"fontSize":9,"style":"body","align":"left","valign":"top"},
-        {"type":"text","id":"buttons","text":"完整认证按母版盖章，补做缺失或厂牌不符的同位素。仅当有药需联网时，4、8、12 列药品区每批分别扣 1、2、3 次登记。提取或认证每批基础耗电 {0} kJ。","slot":"guide_p2_buttons","x":42,"y":322,"w":245,"h":49,"fontSize":9,"style":"body","align":"left","valign":"top"}
+        {"type":"text","id":"foreword_continued","loc":"guide_foreword_continued","text":"前言（续）","x":36,"y":44,"w":257,"h":16,"fontSize":11,"style":"title","align":"center","valign":"middle","color":"#F4ECD8"},
+        {"type":"image","id":"certifier_sample","sprite":"MedicineCraftingbyKuon:pe_pharma_certifier","x":43,"y":81,"w":36,"h":36,"fit":"fit"},
+        {"type":"text","id":"foreword_machine","loc":"guide_foreword_machine","text":"得亏王尔德跟博士的路子够野，我们还真就搞出来了一套能低成本以假乱真的方法：认证机。光学转印、同位素提取、辐照、自动破解……说实话，这玩意儿的科技含量高得很。","x":85,"y":68,"w":207,"h":80,"fontSize":9.5,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"foreword_plates","loc":"guide_foreword_plates","text":"后续我还有机会搞来他们的配方和他们的光学防伪母版。","x":42,"y":153,"w":250,"h":25,"fontSize":9.5,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"foreword_carm","loc":"guide_foreword_carm","text":"对你来说，事情没那么复杂。按配方制药，把母版放进认证机，从这些公司的产品里提取标志性同位素，再用母版和这些同位素认证你的自制药。卡迈克尔制药的中低端产品，做到这种程度就够了。","x":42,"y":183,"w":250,"h":68,"fontSize":9.5,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"foreword_pastel","loc":"guide_foreword_pastel","text":"但是高端产品就得更麻烦点。像帕斯泰尔的塞纳普斯注射器，还得黑进他们的数据库，搞点正版序列号。那可比登天还难。不过，博士好像有点门路。","x":42,"y":255,"w":250,"h":46,"fontSize":9.5,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"foreword_deal","loc":"guide_foreword_deal","text":"只要王尔德给你背书，我就给你配方，并且搞来母版，挣点退休金和顾问费。","x":42,"y":307,"w":250,"h":35,"fontSize":9.5,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"foreword_closing","loc":"guide_foreword_closing","text":"合作愉快。","x":42,"y":342,"w":246,"h":15,"fontSize":10,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"foreword_signature","loc":"guide_foreword_signature","text":"退休化学家","x":175,"y":357,"w":113,"h":15,"fontSize":10,"style":"section","align":"right","valign":"top"}
       ]
     },
     {
@@ -104,16 +113,68 @@
       "elements": [
         {"type":"line","id":"band","x":36,"y":52,"x2":293,"y2":52,"thickness":15,"color":"#B88F67"},
         {"type":"text","id":"section","text":"分离、成型与认证","loc":"guide_p3_sec","x":37,"y":44,"w":255,"h":16,"fontSize":11,"style":"title","align":"center","valign":"middle","color":"#F4ECD8"},
-        {"type":"text","id":"centrifuge_name","text":"离心机","loc":"guide_p3_cent_name","x":42,"y":73,"w":248,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
-        {"type":"image","id":"centrifuge_art","sprite":"MedicineCraftingbyKuon:pe_centrifuge","x":44,"y":91,"w":32,"h":32,"fit":"fit"},
-        {"type":"text","id":"centrifuge_use","text":"装入电池和两个瓶子，默认选粒径最大的成分。点带下划线的名称预览分离量，再点「启动」。基础上限 {0} mL，耗电 {1} kJ。性能提高上限，质量可让更小的颗粒分离，效率降低耗电。","slot":"guide_p3_cent_use","x":84,"y":91,"w":203,"h":63,"fontSize":9,"style":"body","align":"left","valign":"top"},
-        {"type":"text","id":"finisher_name","text":"化学制剂成型机","loc":"guide_p3_fin_name","x":42,"y":158,"w":248,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
-        {"type":"image","id":"finisher_art","sprite":"items_tool2/chem_finisher","x":44,"y":176,"w":32,"h":32,"fit":"fit"},
-        {"type":"text","id":"finisher_use","text":"五种药从开局即可制作。将干料装入成型机，按整瓶比例取一剂。机器基础混入 12% 杂质，装 1 至 4 件升级模组后降至 6%、3%、1%、0%。","loc":"guide_p3_fin_use","x":84,"y":176,"w":203,"h":57,"fontSize":9,"style":"body","align":"left","valign":"top"},
-        {"type":"text","id":"certifier_name","text":"药品认证机","loc":"guide_p3_cert_name","x":42,"y":243,"w":248,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
-        {"type":"image","id":"certifier_art","sprite":"MedicineCraftingbyKuon:pe_labeler_2026_11_08","x":44,"y":261,"w":32,"h":32,"fit":"fit"},
-        {"type":"text","id":"certifier_use","text":"博士卖两台机器。芯片周一必供，其余日子有 10% 机会。认证机属中级违禁品，母版属高级违禁品。自制药盖章后仍是非原厂。","loc":"guide_p3_cert_use","x":84,"y":261,"w":203,"h":68,"fontSize":9,"style":"body","align":"left","valign":"top"},
-        {"type":"text","id":"extraction","text":"提取原厂同位素所需性能加成\n卡迈克尔 +{0}%，帕斯泰尔 +{1}%。","slot":"guide_p3_extract","x":42,"y":337,"w":245,"h":32,"fontSize":9,"style":"body","align":"left","valign":"top"}
+        {"type":"text","id":"centrifuge_name","text":"离心机","loc":"guide_p3_cent_name","x":76,"y":63,"w":215,"h":14,"fontSize":10.5,"style":"section","align":"left","valign":"top"},
+        {"type":"image","id":"centrifuge_art","sprite":"MedicineCraftingbyKuon:pe_centrifuge","x":42,"y":66,"w":26,"h":26,"fit":"fit"},
+        {"type":"text","id":"centrifuge_use","text":"机器的质量越高，你能分离出来的物质就越微小。性能越高，你每次能分离出来的量就越多。","x":76,"y":79,"w":216,"h":34,"fontSize":8.5,"style":"body","align":"left","valign":"top","loc":"guide_p3_cent_use"},
+        {"type":"text","id":"centrifuge_quality","text":"分离所需\n质量加成","loc":"guide_p3_cent_quality","x":40,"y":114,"w":44,"h":36,"fontSize":8.5,"style":"section","align":"left","valign":"middle"},
+        {"type":"text","id":"coarse_materials","text":"植物质　{0}\n物理污染物　{1}\n微生物　{2}","slot":"guide_p3_cent_coarse","x":89,"y":115,"w":112,"h":37,"fontSize":8.5,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"fine_materials","text":"活性凝胶　{0}\n水　{1}\n噬菌霉素　{2}","slot":"guide_p3_cent_fine","x":204,"y":115,"w":89,"h":37,"fontSize":8.5,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"finisher_name","text":"化学制剂成型机","loc":"guide_p3_fin_name","x":76,"y":153,"w":216,"h":15,"fontSize":10.5,"style":"section","align":"left","valign":"top"},
+        {"type":"image","id":"finisher_art","sprite":"items_tool2/chem_finisher","x":42,"y":156,"w":26,"h":26,"fit":"fit"},
+        {"type":"text","id":"finisher_use","text":"用它来包装有效成分，之后你就可以把成型后的药拿去认证了。","loc":"guide_p3_fin_use","x":76,"y":170,"w":216,"h":25,"fontSize":8.5,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"certifier_name","text":"药品认证机","loc":"guide_p3_cert_name","x":76,"y":198,"w":216,"h":15,"fontSize":10.5,"style":"section","align":"left","valign":"top"},
+        {"type":"image","id":"certifier_art","sprite":"MedicineCraftingbyKuon:pe_pharma_certifier","x":42,"y":191,"w":23,"h":23,"fit":"fit"},
+        {"type":"text","id":"certifier_use","text":"在博士那购买吧，它可以从厂商的产品里提取标志性同位素来给你的自制药搞上同位素认证。如果你能搞到传说中的网络入侵芯片的话，它还能自动帮你入侵厂商的数据库搞到正版序列号，听说周一的时候博士可能会卖这玩意。\n提取原厂同位素所需性能加成：卡迈克尔 +{0}%，阿什文 +{1}%，帕斯泰尔 +{2}%。","x":40,"y":216,"w":252,"h":93,"fontSize":8.5,"style":"body","align":"left","valign":"top","slot":"guide_p3_cert_use"},
+        {"type":"text","id":"trade_name","text":"出售药品","loc":"guide_p1_trade_name","x":40,"y":311,"w":252,"h":15,"fontSize":10.5,"style":"section","align":"left","valign":"top"},
+        {"type":"text","id":"trade","text":"无证专利药属违禁品。上层顾客和拒收违禁品的买家都不收。药品种类和纯度也须符合要求。愿意收的买家按{0}估价，带分析仪的非保安买家按{1}。假标被识破后按无证药重新验货。","slot":"guide_p1_trade","x":40,"y":328,"w":252,"h":44,"fontSize":8.5,"style":"body","align":"left","valign":"top"}
+      ]
+    },
+    {
+      "name": "专利药与厂牌",
+      "template": "brand_reference",
+      "elements": [
+        {"type":"text","id":"carmicheal_name","text":"卡迈克尔制药","loc":"guide_p1_carmicheal_name","x":42,"y":79,"w":245,"h":20,"fontSize":11,"style":"section","align":"left","valign":"top"},
+        {"type":"image","id":"carmicheal_art","sprite":"MedicineCraftingbyKuon:pe_carmicheal_master_plate","x":42,"y":136,"w":48,"h":48,"fit":"fit"},
+        {"type":"text","id":"intro","text":"卡迈克尔制药几乎垄断了中低端医药市场，好在他们的产品通常不需要联网认证。如果我们的合作等级达到二级，我会设法给你搞来他们的光学认证母版放到博士那里供你按需购买。","loc":"guide_p1_intro","x":100,"y":99,"w":190,"h":122,"fontSize":9,"style":"body","align":"left","valign":"middle"},
+        {"type":"text","id":"carmicheal_use","text":"噬菌霉素片\n奥克西莫\n免疫宁\n纳洛通","loc":"guide_p1_carmicheal_use","x":42,"y":271,"w":165,"h":85,"fontSize":11,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"carmicheal_quality","slot":"carmicheal_quality","x":220,"y":271,"w":57,"h":85,"fontSize":11,"style":"body","align":"right","valign":"top"}
+      ]
+    },
+    {
+      "name": "专利药与厂牌（续）",
+      "template": "brand_reference",
+      "elements": [
+        {"type":"text","id":"ashvins_name","text":"阿什文医疗","loc":"company_ashvins","x":42,"y":79,"w":245,"h":20,"fontSize":11,"style":"section","align":"left","valign":"top"},
+        {"type":"image","id":"ashvins_art","sprite":"MedicineCraftingbyKuon:pe_ashvins_master_plate","x":42,"y":136,"w":48,"h":48,"fit":"fit"},
+        {"type":"text","id":"intro","text":"阿什文医疗的疗养品在高端市场反馈很不错，我这目前只有他们的主推产品“蓝血”的配方，如果你提供一些资金来让我们的合作等级达到三级的话，我想我有办法搞来他们的光学认证母版。考虑到辐照会让“蓝血”变性，他们的产品上通常不会有标志性同位素，但一定会有联网认证。","loc":"guide_p1_ashvins_intro","x":100,"y":99,"w":190,"h":122,"fontSize":9,"style":"body","align":"left","valign":"middle"},
+        {"type":"text","id":"ashvins_use","text":"蓝血","loc":"drug_blueblood_short","x":42,"y":271,"w":165,"h":85,"fontSize":11,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"ashvins_quality","slot":"ashvins_quality","x":220,"y":271,"w":57,"h":85,"fontSize":11,"style":"body","align":"right","valign":"top"}
+      ]
+    },
+    {
+      "name": "帕斯泰尔公司",
+      "template": "brand_reference",
+      "elements": [
+        {"type":"text","id":"pastel_name","text":"帕斯泰尔公司","loc":"guide_p1_pastel_name","x":42,"y":79,"w":245,"h":20,"fontSize":11,"style":"section","align":"left","valign":"top"},
+        {"type":"image","id":"pastel_art","sprite":"MedicineCraftingbyKuon:pe_pastel_master_plate","x":42,"y":136,"w":48,"h":48,"fit":"fit"},
+        {"type":"text","id":"intro","text":"帕斯泰尔公司在医药市场主打高端产品，避开了和卡迈克尔制药的正面竞争，塞纳普斯的面世也有我的一份力……但如你所见，这药现在专利是公司的。","loc":"guide_p1_pastel_intro","x":100,"y":99,"w":190,"h":122,"fontSize":9,"style":"body","align":"left","valign":"middle"},
+        {"type":"text","id":"pastel_use","text":"塞纳普斯注射器","loc":"guide_p1_pastel_use","x":42,"y":271,"w":165,"h":85,"fontSize":11,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"pastel_quality","slot":"pastel_quality","x":220,"y":271,"w":57,"h":85,"fontSize":11,"style":"body","align":"right","valign":"top"}
+      ]
+    },
+    {
+      "name": "同位素与联网登记",
+      "elements": [
+        {"type":"line","id":"band","x":36,"y":52,"x2":293,"y2":52,"thickness":15,"color":"#B88F67"},
+        {"type":"text","id":"section","text":"同位素与联网登记","loc":"guide_p2_sec","x":37,"y":44,"w":255,"h":16,"fontSize":11,"style":"title","align":"center","valign":"middle","color":"#F4ECD8"},
+        {"type":"text","id":"print","text":"药企会给中低端产品做光学防伪图案认证，并通过标记性同位素来作为第二种防伪方式，高端的产品则还会联网登记供用户随时查询——现在的网费并不像五十年前那样便宜，不是所有人都上得起网的。","loc":"guide_p2_print","x":40,"y":65,"w":251,"h":51,"fontSize":8.75,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"buyers","text":"通常来说，你的自制药光进行光学防伪图案认证就可以骗过绝大多数人了——如果你没印错厂标的话。而带了化学分析仪的买家则还会核对一下标志性同位素是否正确。对于那些支持联网查询的药，经验丰富的买家会不厌其烦的挨个核对，所以看人下菜碟很重要。","loc":"guide_p2_buyers","x":40,"y":119,"w":251,"h":64,"fontSize":8.75,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"isotope_name","text":"提取与辐照","loc":"guide_p2_iso_name","x":40,"y":186,"w":251,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
+        {"type":"image","id":"isotope_art","sprite":"MedicineCraftingbyKuon:pe_pharma_certifier","x":39,"y":206,"w":26,"h":26,"fit":"fit"},
+        {"type":"text","id":"isotope_use","text":"把原厂产的东西——什么都行，食品、药、甚至是工具，只要上面有标志性同位素，这台机器就可以从上面提取出来。显而易见——原厂的药如果把标志性同位素全提取走了，那它就会变成认证不全的假药，所以我们还做了智能提取的功能，让机器提取时留下必要的部分，只要你的机器效率够高。","x":71,"y":205,"w":221,"h":80,"fontSize":8.75,"style":"body","align":"left","valign":"top","loc":"guide_p2_iso_use"},
+        {"type":"text","id":"registry_name","text":"联网登记","loc":"guide_p2_reg_name","x":40,"y":288,"w":251,"h":16,"fontSize":11,"style":"section","align":"left","valign":"top"},
+        {"type":"image","id":"registry_art","sprite":"MedicineCraftingbyKuon:pe_network_chip","x":39,"y":308,"w":26,"h":26,"fit":"fit"},
+        {"type":"text","id":"registry_use","text":"左图这玩意可以帮你搞到那些高端药的联网登记。它每晚会积攒破解用的算力，认证机的运算性能越高它能积攒的算力越多。每攒满{0}点算力即可对母版对应的公司进行一次联网破解，对你放入的所有药品进行联网登记。","slot":"guide_p2_reg_use","x":71,"y":307,"w":221,"h":65,"fontSize":8.75,"style":"body","align":"left","valign":"top"}
       ]
     }
   ]

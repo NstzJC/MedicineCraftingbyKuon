@@ -21,6 +21,10 @@ namespace MedicineCraftingbyKuon
         {
             NormalizePublishedItem(item, ref readable);
             if (!readable) return;
+            CertificationContraband.MigrateNovemberInjector(item);
+            // Editions through 2026.12.01.8 saved this exact vanilla cover.
+            if (item.identifier == MedicineCatalog.GuideItem && item.spriteAtlasPath == "Items/items_misc" && item.spritePath == "book2")
+                item.SetSprite(Entry.Id, "guide_cover");
             if (item.spriteAtlasPath == Entry.Id)
             {
                 string sprite = item.spritePath;

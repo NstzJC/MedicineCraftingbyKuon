@@ -9,17 +9,17 @@ namespace MedicineCraftingbyKuon
         private static void Postfix(GameItem __result)
         {
             if (!Entry.Enabled || __result == null) return;
-            if (!SaveManager.IsDecoding) EnsureNativeComposition(__result);
+            if (!SaveManager.IsDecoding) EnsureNativeComposition(__result, newStock: true);
         }
 
-        internal static void EnsureNativeComposition(GameItem item)
+        internal static void EnsureNativeComposition(GameItem item, bool newStock = false)
         {
             if (!Entry.Enabled) return;
             var recipe = RecipeSpec.Find(MedicineCatalog.Immunivax);
             if (!ChemistryRegistry.PrepareDoseIngredient(recipe) || !ChemistryRegistry.CanReadContents(item)) return;
             if (!item.IsTag("CHEM_ITEM_TAG")) item.EnableTag("CHEM_ITEM_TAG");
             if (ChemicalHelper.GetTotalVolume(item) <= 0)
-                DoseComposition.FillMissingDose(item, recipe);
+                DoseComposition.FillMissingDose(item, recipe, newStock: newStock);
             DoseComposition.RestoreProductGrade(item, Liquids.Immunivax);
         }
 

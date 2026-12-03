@@ -12,7 +12,8 @@ namespace MedicineCraftingbyKuon
 
         // A loose vanilla pill has no credentials, including before the factory/load callback.
         internal static string Credential(GameItem item, string key) =>
-            CertificationRules.Credential(item.identifier, item.state.IsTag(SaveKeys.Origin), Field(item, key));
+            key == SaveKeys.Isotope && !CertificationRules.CanCarryIsotope(item.identifier) ? null :
+                CertificationRules.Credential(item.identifier, item.state.IsTag(SaveKeys.Origin), Field(item, key));
         internal static bool HasCredential(GameItem item, string key) => !string.IsNullOrEmpty(Credential(item, key));
         internal static DrugSnapshot ReadCredentials(GameItem item)
         {

@@ -163,7 +163,7 @@ namespace MedicineCraftingbyKuon
         }
 
         private const string SynaprestInjector = MedicineCatalog.Black;
-        private static readonly string[] ChemistStock = { MedicineCatalog.CarmichealPlate, MedicineCatalog.PastelPlate, MedicineCatalog.GuideItem };
+        private static readonly string[] ChemistStock = MedicineCatalog.Issuers.Select(i => i.Plate).Append(MedicineCatalog.GuideItem).ToArray();
 
         private static bool ShouldStockItem(string id, int tier)
         {

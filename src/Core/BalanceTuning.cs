@@ -30,25 +30,17 @@ namespace MedicineCraftingbyKuon
 
     internal readonly struct PricesTuning
     {
-        internal readonly int CertificateMachinePrice, CentrifugePrice, ChipPrice,
-            CarmichealPlatePrice, PastelPlatePrice, LicensedPillValue;
+        internal readonly int CertificateMachinePrice, CentrifugePrice, ChipPrice, LicensedPillValue;
+        internal readonly IReadOnlyDictionary<string, int> PlatePrices;
         internal PricesTuning(int certificateMachinePrice,
-            int centrifugePrice, int chipPrice, int carmichealPlatePrice, int pastelPlatePrice, int licensedPillValue)
+            int centrifugePrice, int chipPrice, IReadOnlyDictionary<string, int> platePrices, int licensedPillValue)
         {
             CertificateMachinePrice = certificateMachinePrice;
             CentrifugePrice = centrifugePrice;
             ChipPrice = chipPrice;
-            CarmichealPlatePrice = carmichealPlatePrice;
-            PastelPlatePrice = pastelPlatePrice;
+            PlatePrices = platePrices;
             LicensedPillValue = licensedPillValue;
         }
-
-        internal int PlatePrice(string issuer) => issuer switch
-        {
-            MedicineCatalog.Carmicheal => CarmichealPlatePrice,
-            MedicineCatalog.Pastel => PastelPlatePrice,
-            _ => throw new System.ArgumentOutOfRangeException(nameof(issuer), issuer, null)
-        };
     }
 
     internal readonly struct TradeTuning

@@ -7,8 +7,9 @@ namespace MedicineCraftingbyKuon
 {
     internal sealed class CertifierBatch
     {
-        internal readonly List<(GameItem Drug, CertificateWork Work)> Items = new List<(GameItem, CertificateWork)>();
-        internal readonly HashSet<(string Name, int Gate)> Locked = new HashSet<(string, int)>();
+        internal readonly ModuleInfluence Influence = MachineModuleSettings.Current;
+        internal readonly List<(GameItem Item, CertificateWork Work)> Items = new List<(GameItem, CertificateWork)>();
+        internal readonly HashSet<(string Name, long Gate)> Locked = new HashSet<(string, long)>();
         internal long Count, BelowGate;
         internal int Power;
         internal CertificationMode Mode;
@@ -17,11 +18,12 @@ namespace MedicineCraftingbyKuon
         internal Dictionary<string, long> ExtractedUL;
         internal bool Extracting => ExtractedUL != null;
         internal bool PreserveIsotope;
-        internal int ExtractionPerUnitUL;
+        internal int MedicineYieldUL;
         internal long IrradiatedUnits;
         internal int UnitIsotopeUL;
         internal bool Isotope => IrradiatedUnits > 0;
-        internal long IsotopeCost => IrradiatedUnits * UnitIsotopeUL;
+        // A long count times an int rate fits exactly in decimal, including quotes too large for the reservoir.
+        internal decimal IsotopeCost => (decimal)IrradiatedUnits * UnitIsotopeUL;
         internal string Company;
         internal long AvailableCharges;
         internal CertifierIssue Issue;
@@ -48,7 +50,7 @@ namespace MedicineCraftingbyKuon
         internal bool Operational => Entry.Enabled && GeneralHelper.IsItemEffectivelyOwned(machine) && !machine.IsTag("BROKEN_MACHINE_TAG");
         internal int Stat(string tag) => machine.GetTagReadonly(tag).GetInt();
         internal static CertifierRatings Ratings(int performance = 0, int quality = 0, int efficiency = 0) =>
-            new CertifierRatings(Settings.Current, performance, quality, efficiency);
+            new CertifierRatings(Settings.Current, performance, quality, efficiency, MachineModuleSettings.Current);
 
         internal CertifierBatch Preview(CertificationMode mode)
         {
@@ -58,7 +60,8 @@ namespace MedicineCraftingbyKuon
             var ratings = Ratings(quality: quality, efficiency: efficiency);
             var b = new CertifierBatch { UnitIsotopeUL = ratings.IrradiationUL, NetworkRate = TraySections(TrayIngots(machine)),
                 Power = ratings.BatchPower, Company = company, Mode = mode };
-            if (!Operational) b.Issue = CertifierIssue.Machine;
+            if (mode == CertificationMode.Network && !CertificationRules.UsesOnlineRegistry(company)) b.Issue = CertifierIssue.OfflinePlate;
+            else if (!Operational) b.Issue = CertifierIssue.Machine;
             else if (company == null || !GeneralHelper.IsItemEffectivelyOwned(plate.childItem)) b.Issue = CertifierIssue.Plate;
             if (b.Issue != CertifierIssue.None) return b;
             Plan(b, drugs.childItems.Where(GeneralHelper.IsItemEffectivelyOwned), quality);
@@ -69,17 +72,25 @@ namespace MedicineCraftingbyKuon
             return b;
         }
 
-        private static bool TryGetDonor(GameItem drug, out string company, out int requiredPerformance)
+        internal static bool CanPlace(GameItem machine, GameItem item) =>
+            item != null && item != machine && GeneralHelper.IsItemOwned(machine, item) && !GeneralHelper.IsDisplayOnly(item) &&
+            (BrandCertification.CanLoad(item) || TryGetDonor(item, out _, out _));
+
+        private static bool TryGetDonor(GameItem item, out string company, out long requiredPerformance)
         {
-            company = null;
+            company = IsotopeDonors.Company(item);
             requiredPerformance = 0;
-            if (!BrandCertification.CanExtract(drug) || GeneralHelper.IsDisplayOnly(drug) || !GeneralHelper.IsItemEffectivelyOwned(drug)) return false;
-            company = BrandCertification.NativeCompany(drug.identifier);
-            return Settings.Current.ExtractionPerformance.TryGetValue(company, out requiredPerformance);
+            if (company == null || !GeneralHelper.IsItemEffectivelyOwned(item) ||
+                !Settings.Current.ExtractionPerformance.TryGetValue(company, out int gate)) return false;
+            requiredPerformance = ModuleInfluence.Required(gate, MachineModuleSettings.Current.Performance);
+            return true;
         }
 
-        internal static bool CanHighlight(GameItem drug, int performance) =>
-            TryGetDonor(drug, out _, out int requiredPerformance) && performance >= requiredPerformance;
+        private static int YieldPerUnit(GameItem item, int medicineYieldUL) =>
+            BrandCertification.CanLoad(item) ? medicineYieldUL : IsotopeDonors.BrandedItemUL;
+
+        internal static bool CanHighlight(GameItem item, int performance, int medicineYieldUL) =>
+            TryGetDonor(item, out _, out long gate) && performance >= gate && YieldPerUnit(item, medicineYieldUL) > 0;
 
         internal static bool NeedsCertificationHighlight(GameItem drug)
         {
@@ -97,36 +108,35 @@ namespace MedicineCraftingbyKuon
             var b = new CertifierBatch {
                 ExtractedUL = new Dictionary<string, long>(),
                 PreserveIsotope = preserve,
-                ExtractionPerUnitUL = preserve ? ratings.SmartExtractionUL : ratings.ExtractionUL
+                MedicineYieldUL = ratings.MedicineYieldUL(preserve)
             };
             if (!Operational)
             {
                 b.Issue = CertifierIssue.Machine;
                 return b;
             }
-            if (b.ExtractionPerUnitUL == 0)
-            {
-                b.Issue = CertifierIssue.SmartYield;
-                return b;
-            }
-
             int performance = Stat(ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT);
-            foreach (var drug in drugs.childItems)
+            bool zeroYield = false;
+            foreach (var item in drugs.childItems)
             {
-                if (!TryGetDonor(drug, out var company, out int gate)) continue;
+                if (!TryGetDonor(item, out var company, out long gate)) continue;
                 if (performance < gate)
                 {
-                    b.BelowGate += drug.unitCount;
-                    b.Locked.Add((drug.name, gate));
+                    b.BelowGate += item.unitCount;
+                    b.Locked.Add((item.name, gate));
                     continue;
                 }
-                long amount = (long)drug.unitCount * b.ExtractionPerUnitUL;
+                int perUnit = YieldPerUnit(item, b.MedicineYieldUL);
+                if (perUnit == 0) { zeroYield = true; continue; }
+                long amount = (long)item.unitCount * perUnit;
                 b.ExtractedUL.TryGetValue(company, out long collected);
-                b.ExtractedUL[company] = checked(collected + amount);
-                b.Count += drug.unitCount;
-                b.Items.Add((drug, default));
+                if (amount > long.MaxValue - collected) { b.Issue = CertifierIssue.StockFull; return b; }
+                b.ExtractedUL[company] = collected + amount;
+                b.Count += item.unitCount;
+                b.Items.Add((item, default));
             }
-            if (b.Count == 0) b.Issue = b.BelowGate > 0 ? CertifierIssue.Performance : CertifierIssue.NoDonors;
+            if (b.Count == 0) b.Issue = zeroYield ? CertifierIssue.SmartYield :
+                b.BelowGate > 0 ? CertifierIssue.Performance : CertifierIssue.NoDonors;
             else b.Power = ratings.BatchPower;
             if (b.Issue == CertifierIssue.None && !CanCredit(b.ExtractedUL)) b.Issue = CertifierIssue.StockFull;
             if (b.Issue == CertifierIssue.None && !Powered(b.Power)) b.Issue = CertifierIssue.Power;
@@ -140,7 +150,7 @@ namespace MedicineCraftingbyKuon
                 if (!BrandCertification.CanLoad(drug)) continue;
                 var work = new CertificateWork(MedicineItemAdapter.ReadCredentials(drug), b.Company, b.Mode);
                 if (!work.Required) continue;
-                int gate = BrandCertification.Gate(drug.identifier);
+                long gate = ModuleInfluence.Required(BrandCertification.Gate(drug.identifier), MachineModuleSettings.Current.Quality);
                 if (quality < gate)
                 {
                     b.BelowGate += drug.unitCount;
@@ -175,27 +185,59 @@ namespace MedicineCraftingbyKuon
             machine.ValidateShapeState();
         }
 
+        private bool IsCurrent(CertifierBatch quoted)
+        {
+            var current = quoted.Extracting ? ExtractionPreview() : Preview(quoted.Mode);
+            if (current.Issue != CertifierIssue.None || current.Power != quoted.Power ||
+                current.Count != quoted.Count || !current.Items.SequenceEqual(quoted.Items)) return false;
+            if (!quoted.Extracting)
+                return current.Company == quoted.Company && current.NetworkRate == quoted.NetworkRate &&
+                    current.IsotopeCost == quoted.IsotopeCost;
+            return current.PreserveIsotope == quoted.PreserveIsotope &&
+                current.ExtractedUL.Count == quoted.ExtractedUL.Count && quoted.ExtractedUL.All(pair =>
+                    current.ExtractedUL.TryGetValue(pair.Key, out long amount) && amount == pair.Value);
+        }
+
+        private static void MarkExtracted(TagSystem state, List<Action> undo)
+        {
+            // Ordinary goods keep all host and third-party state. Only this saved key changes.
+            var tags = state.dict;
+            tags.TryGetValue(SaveKeys.Extracted, out var previous);
+            undo.Add(() => {
+                if (previous == null) tags.Remove(SaveKeys.Extracted);
+                else tags[SaveKeys.Extracted] = previous;
+            });
+            tags[SaveKeys.Extracted] = (previous?.Clone() ?? new TagState(SaveKeys.Extracted)).Enable();
+        }
+
         internal bool Commit(CertifierBatch b)
         {
-            if (b.Issue != CertifierIssue.None) return false;
-            if ((b.Extracting && !CanCredit(b.ExtractedUL)) || (b.Isotope && Stock(machine, b.Company) < b.IsotopeCost)) return false;
+            if (b.Issue != CertifierIssue.None || b.Influence != MachineModuleSettings.Current) return false;
+            if (!IsCurrent(b)) return false;
             var inventory = machine;
             var beforeExtraction = b.ExtractedUL?.Keys.ToDictionary(company => company, company => Stock(inventory, company));
             var registrationChip = b.Network ? chip.childItem : null;
             long oldCharges = CertificationSupplies.Count(registrationChip);
             if (b.Network && (!OwnedChip || oldCharges < b.NetworkRate)) return false;
-            var undo = b.Items.Select(entry => BrandCertification.Checkpoint(entry.Drug)).ToList();
+            var undo = b.Items.Where(entry => !b.Extracting || BrandCertification.CanLoad(entry.Item))
+                .Select(entry => BrandCertification.Checkpoint(entry.Item)).ToList();
             long oldStock = b.Isotope ? Stock(machine, b.Company) : 0;
             bool paid = false;
             try
             {
-                foreach (var (drug, work) in b.Items)
+                foreach (var (item, work) in b.Items)
                 {
-                    if (b.Extracting) BrandCertification.TakeIsotope(drug, b.PreserveIsotope);
-                    else BrandCertification.Stamp(drug, b.Company, work.Irradiate, work.Register);
+                    if (b.Extracting && !BrandCertification.CanLoad(item))
+                    {
+                        MarkExtracted(item.state, undo);
+                        if (!ReferenceEquals(item.state.dict, item.modifiedState.dict)) MarkExtracted(item.modifiedState, undo);
+                        continue;
+                    }
+                    if (b.Extracting) BrandCertification.TakeIsotope(item, b.PreserveIsotope);
+                    else BrandCertification.Stamp(item, b.Company, work.Irradiate, work.Register);
                 }
                 if (b.Extracting) SetExtractionStock(beforeExtraction, b.ExtractedUL);
-                if (b.Isotope) machine.ModifyTag(StockKey(b.Company), t => t.Enable().SetLong(oldStock - b.IsotopeCost));
+                if (b.Isotope) machine.ModifyTag(StockKey(b.Company), t => t.Enable().SetLong(oldStock - (long)b.IsotopeCost));
                 if (b.Network) CertificationSupplies.SetCount(registrationChip, oldCharges - b.NetworkRate);
                 paid = PowerHelper.DrawPowerSource(battery.childItem, b.Power);
                 return paid;
@@ -204,7 +246,7 @@ namespace MedicineCraftingbyKuon
             {
                 if (!paid)
                 {
-                    foreach (var restore in undo) restore();
+                    for (int i = undo.Count - 1; i >= 0; i--) undo[i]();
                     if (b.Network) CertificationSupplies.SetCount(registrationChip, oldCharges);
                     if (b.Extracting) SetExtractionStock(beforeExtraction);
                     if (b.Isotope) machine.ModifyTag(StockKey(b.Company), t => t.Enable().SetLong(oldStock));

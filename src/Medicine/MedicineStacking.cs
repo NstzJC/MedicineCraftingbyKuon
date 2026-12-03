@@ -5,13 +5,15 @@ using static MedicineCraftingbyKuon.MedicineItemAdapter;
 
 namespace MedicineCraftingbyKuon
 {
-    internal static class MedicineStacking
+    internal static partial class MedicineStacking
     {
+        internal static bool HasExtractionMark(GameItem item) => item?.state?.IsTag(SaveKeys.Extracted) == true;
+
         internal static bool CanStack(GameItem a, GameItem b)
         {
             bool managedA = BrandCertification.IsManagedMedicine(a);
             bool managedB = BrandCertification.IsManagedMedicine(b);
-            if (!managedA && !managedB) return true;
+            if (!managedA && !managedB) return HasExtractionMark(a) == HasExtractionMark(b);
             if (managedA != managedB || a.state == null || b.state == null) return false;
             if (a.identifier != b.identifier) return false;
             if (a.name != b.name || a.unitValue != b.unitValue) return false;
@@ -139,6 +141,9 @@ namespace MedicineCraftingbyKuon
             "INJECTOR_SERIAL", "ISSUE_BODY", "ISSUE_INDICATOR", "ISSUE_COLOR", "ISSUE_SERIAL", "ISSUE_LABEL"
         };
 
+        static MedicineStacking() => RegisterLegacyBatchTags(batchTags);
+        static partial void RegisterLegacyBatchTags(HashSet<string> tags);
+
         private static bool IsBatchTag(string key) =>
             batchTags.Contains(key) || key.StartsWith("CURRENT_PART_", StringComparison.Ordinal);
 
@@ -154,7 +159,19 @@ namespace MedicineCraftingbyKuon
 
         internal static void Split(GameItem source, GameItem part)
         {
-            if (!Entry.Enabled || part == null || !BrandCertification.IsManagedMedicine(source)) return;
+            if (!Entry.Enabled || part == null || ReferenceEquals(source, part)) return;
+            if (!BrandCertification.IsManagedMedicine(source))
+            {
+                if (!HasExtractionMark(source)) return;
+                // The host creates a fresh item. Carry only the spent marker, even if a
+                // different mod has changed this item's manufacturer since extraction.
+                if (ReferenceEquals(part.state, source.state)) part.state = part.state.Clone();
+                if (ReferenceEquals(part.modifiedState, source.modifiedState)) part.modifiedState = part.modifiedState.Clone();
+                var spent = source.state.dict[SaveKeys.Extracted].Clone();
+                part.state.dict[SaveKeys.Extracted] = spent;
+                part.modifiedState.dict[SaveKeys.Extracted] = spent;
+                return;
+            }
             if (ReferenceEquals(part.state, source.state)) part.state = CopyTags(part.state);
             if (ReferenceEquals(part.modifiedState, source.modifiedState)) part.modifiedState = CopyTags(part.modifiedState);
             var priorOverrides = part.modifiedState.dict.Where(pair => !IsBatchTag(pair.Key) &&

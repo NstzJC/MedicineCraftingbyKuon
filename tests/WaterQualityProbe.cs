@@ -181,11 +181,16 @@ public static partial class WaterQualityChecks
 #endif
         harmony.PatchAll(mod);
         var entry = (IMod)Activator.CreateInstance(mod.GetType(ModId + ".Entry", true));
-#if AUDIT_LIFECYCLE
+#if AUDIT_LIFECYCLE || AUDIT_ITEMS
         AuditProfileRoot = Environment.CurrentDirectory;
         entry.Init(manifest);
 #endif
+        // The loader can enable an entry before its ID resolves for package file reads.
+        mods.Remove(package);
         entry.OnEnable();
+        int RotorPrice() => (int)AccessTools.Property(mod.GetType(ModId + ".Centrifuge"), "Price").GetValue(null);
+        Check(RotorPrice() == 400, "Embedded settings are usable before the loader registers the package");
+        mods.Add(package);
         Check(earlyGradeLookups == 0, "Quality translations requested during main-menu patching: " + earlyGradeLookups);
         // Stop at unrelated scene and configuration work so the actual loader hooks
         // and localization callbacks can run without a Unity scene.
@@ -195,7 +200,20 @@ public static partial class WaterQualityChecks
         var otherMod = new LoadedMod { Manifest = new ModManifest { ID = "other", Name = "Other MOD" } };
         assetsLoaded(otherMod);
         Action loadAssets = delegate { assetsLoaded(package); };
-        if (language != "ru") loadAssets();
+        if (language == "ru")
+            Check(RotorPrice() == 71, "First quote loads the registered package before its own asset event");
+        else
+        {
+            loadAssets();
+            var before = File.ReadAllText("Balance.json");
+            try
+            {
+                File.WriteAllText("Balance.json", "{}");
+                loadAssets();
+                Check(RotorPrice() == 71, "Own assets load the file before the first quote; duplicate asset events keep that snapshot");
+            }
+            finally { File.WriteAllText("Balance.json", before); }
+        }
         var directory = StandIn<ModItemDirectory>();
         var factories = new Dictionary<string, Func<GameItem>>();
         AccessTools.Property(typeof(ModItemDirectory), "factoryDictionary").SetValue(directory, factories, null);
@@ -251,7 +269,7 @@ public static partial class WaterQualityChecks
         bool Installed(string target) => harmony.GetPatchedMethods().Any(method => method.Name == target);
         Check(Installed("HandleMicrobeHeat") && Installed("IsClientRefusingItem") && !Installed("GetTooltipBasic"),
             "Difficulty installs chemistry and trade before inventory presentation");
-        var balance = AccessTools.Field(mod.GetType(ModId + ".Settings"), "Current").GetValue(null);
+        var balance = AccessTools.Property(mod.GetType(ModId + ".Settings"), "Current").GetValue(null);
         var prices = AccessTools.Field(balance.GetType(), "Prices").GetValue(balance);
         Check((int)AccessTools.Field(prices.GetType(), "CentrifugePrice").GetValue(prices) == 71,
             "Difficulty uses the configured balance even when the package asset event is late");
@@ -377,7 +395,15 @@ public static partial class WaterQualityChecks
         // Mirror the loader removing this Harmony owner after the disable hook.
         harmony.UnpatchAll(Owner);
         harmony.PatchAll(mod);
-        entry.OnEnable();
+        string savedBalance = File.ReadAllText("Balance.json");
+        try
+        {
+            File.WriteAllText("Balance.json", "{\"Prices\":{\"CentrifugePrice\":93}}");
+            entry.OnEnable();
+            Check((int)AccessTools.Property(mod.GetType(ModId + ".Centrifuge"), "Price").GetValue(null) == 93,
+                "Re-enabling with the package already registered picks up a new balance file");
+        }
+        finally { File.WriteAllText("Balance.json", savedBalance); }
         var recheck = new Harmony("test.locale.recheck");
         int beforeRecheck = scheduled;
         WantedLocale = language == "en" ? "unavailable-locale" : Locale;
@@ -496,33 +522,142 @@ public static partial class WaterQualityChecks
         var edition = AccessTools.Method(mod.GetType(ModId + ".PharmaGuide"), "Edition");
         var ui = (PaperUI)FormatterServices.GetUninitializedObject(typeof(PaperUI));
         AccessTools.Field(typeof(PaperUI), "<ModId>k__BackingField").SetValue(ui, ModId);
-        string[] titles = { "guide_r_pill_title", "guide_r_oxymo_title", "liq_salve", "guide_r_immunivax_title", "guide_r_synaprest_title" };
+        string[] titles = { "guide_r_pill_title", "guide_r_oxymo_title", "guide_r_naloxgone_title", "liq_salve", "guide_r_immunivax_title", "guide_r_blueblood_title", "guide_r_synaprest_title" };
+        string[] fixedPages = { "chemist_foreword", "chemist_foreword_continued", "分离、成型与认证", "专利药与厂牌", "专利药与厂牌（续）", "帕斯泰尔公司", "同位素与联网登记" };
         foreach (int tier in new[] { 2, 3, 4 })
         {
             book = (PaperBookData)edition.Invoke(null, new object[] { book, tier });
-            int count = tier == 2 ? 2 : tier == 3 ? 4 : 5;
-            Check(book.pages.Count == count + 3 && book.pages.Take(count).Select(p => p.name).SequenceEqual(titles.Take(count).Select(k => text[k])),
+            int count = tier == 2 ? 3 : tier == 3 ? 6 : 7;
+            Check(book.pages.Select(p => p.name).Take(fixedPages.Length).SequenceEqual(fixedPages) &&
+                book.pages.Skip(fixedPages.Length).Select(p => p.slots["title"]).SequenceEqual(titles.Take(count).Select(k => text[k])),
                 Locale + " guide unlocks the translated recipes at tier " + tier);
         }
-        Check(book.pages[2].slots["reaction"].Contains("2") && book.pages[4].slots["reaction"].Contains("2"), Locale + " recipe pages display the two non-conserving yields");
+        Check(book.pages.Find(p => p.name == "salve").slots["reaction"].Contains("2") && book.pages.Find(p => p.name == "synaprest").slots["reaction"].Contains("2"), Locale + " recipe pages display the two non-conserving yields");
+        var blueBlood = book.pages.Single(p => p.name == "blueblood");
+        var liquid = Liquid.LiquidDict["pe_biogel"];
+        Check(liquid.displayName == text["liq_biogel"] && blueBlood.slots["reaction"].Contains(liquid.displayName) &&
+            blueBlood.slots["forming"].Contains(liquid.displayName) && blueBlood.slots["materials"] == text["guide_r_blueblood_mat"] &&
+            blueBlood.slots["certification"] == text["guide_cert_blueblood"], Locale + " Blue Blood uses its localized liquid name on the existing ingredient ID and recipe page");
+        Check(book.pages.Single(p => p.name == "oxymo").slots["materials"] == text["guide_r_oxymo_mat"] &&
+            text["guide_r_oxymo_mat"].Contains("\n"), Locale + " Oxymo puts the acid on its own line");
+        var isotopePage = book.pages.Single(p => p.name == "同位素与联网登记");
+        var equipment = book.pages.Single(p => p.name == "分离、成型与认证");
+        Check(equipment.slots["guide_p3_cent_coarse"] == string.Format(text["guide_p3_cent_coarse"], "0%", "+80%", "+130%") &&
+            equipment.slots["guide_p3_cent_fine"] == string.Format(text["guide_p3_cent_fine"], "+160%", "+170%", "+175%") &&
+            equipment.slots.ContainsKey("guide_p1_trade"), Locale + " equipment page lists the six separation gates and sale terms");
+        var paragraphs = isotopePage.elements.Where(e => e.type == "text" && e.style == "body").ToArray();
+        Check(paragraphs.Select(e => ui.ResolveText(e, isotopePage)).SequenceEqual(new[] {
+                text["guide_p2_print"], text["guide_p2_buyers"], text["guide_p2_iso_use"], string.Format(text["guide_p2_reg_use"], 100) }),
+            Locale + " isotope page contains exactly the four authored paragraphs in reading order");
+        var chip = isotopePage.elements.Single(e => e.sprite == ModId + ":pe_network_chip");
+        var registry = paragraphs.Last();
+        Check(chip.x + chip.w < registry.x && chip.y >= registry.y && chip.y + chip.h <= registry.y + registry.h,
+            "The illustrated chip is to the left of the registration instructions");
         foreach (var page in book.pages)
         {
             var elements = page.elements.Concat(book.chrome);
-            if (page.template == "medicine_recipe") elements = elements.Concat(book.GetTemplate(page.template).elements);
+            if (!string.IsNullOrEmpty(page.template)) elements = elements.Concat(book.GetTemplate(page.template).elements);
             foreach (var element in elements.Where(e => !string.IsNullOrEmpty(e.loc) || (!e.IsImage && !string.IsNullOrEmpty(e.slot))))
             {
                 string line = ui.ResolveText(element, page);
                 bool valid = !string.IsNullOrEmpty(element.loc) ? line == text[element.loc] :
                     !string.IsNullOrWhiteSpace(line) && !line.Contains("{") &&
                     (Locale != "ru" || element.slot == "title" || element.slot.EndsWith("_quality") || line.Any(c => c >= '\u0400' && c <= '\u04ff'));
+                if (element.loc == "guide_foreword_monopoly" || element.loc == "guide_foreword_cost")
+                    valid &= line.Contains("\n") && !line.Contains("\\n");
                 if (!valid) throw new Exception(Locale + " guide: " + page.name + "/" + element.id + " = " + line);
             }
         }
-        Console.WriteLine("OK  " + Locale + " paper reader resolves all eight pages");
+        Console.WriteLine("OK  " + Locale + " paper reader resolves all " + book.pages.Count + " pages");
+        CheckOpenGuide(mod);
         string readout = (string)AccessTools.Method(mod.GetType(ModId + ".CertificateMachine"), "CapabilityText")
             .Invoke(null, new object[] { 100, 120 });
-        Check(new[] { "drug_phagimycin_short", "drug_oxymo_short", "drug_immunivax_short", "drug_synaprest_short" }
-            .All(k => readout.Contains(text[k])), Locale + " certifier lists all four patent medicines");
+        Check(new[] { "drug_phagimycin_short", "drug_oxymo_short", "drug_immunivax_short", "drug_synaprest_short", "drug_naloxgone_short", "drug_blueblood_short" }
+            .All(k => readout.Contains(text[k])), Locale + " certifier lists all six patent medicines");
+    }
+
+    private static int guideTier;
+    private static bool GuideTier(ref int __result) { __result = guideTier; return false; }
+    private static bool ShowGuide(PaperUI __instance, ref PaperUI __result) { __result = __instance; return false; }
+    private static bool GuideAlive(ref bool __result) { __result = true; return false; }
+
+    private static void CheckOpenGuide(Assembly mod)
+    {
+        var hooks = new Harmony("test.guide.window");
+        string originalLocale = Locale;
+        const string id = "certification_guide";
+        try
+        {
+            void Before(MethodBase target, string handler) => hooks.Patch(target, prefix: new HarmonyMethod(typeof(WaterQualityChecks), handler));
+            Before(AccessTools.PropertyGetter(mod.GetType(ModId + ".ChemistUpgrades"), "Tier"), nameof(GuideTier));
+            Before(AccessTools.Method(typeof(PaperUI), "Show"), nameof(ShowGuide));
+            Before(AccessTools.PropertyGetter(typeof(PaperUI), "IsAlive"), nameof(GuideAlive));
+            Before(AccessTools.Method(typeof(PaperUI), "Rebuild"), nameof(SkipRendering));
+            Before(AccessTools.Method(typeof(PaperUI), "RefreshPage"), nameof(SkipRendering));
+            var source = ModHelper.ParsePaperBook(File.ReadAllText("certification_guide.json"));
+            source.sounds = false;
+            ModHelper.RegisterPaperBook(ModId, source);
+            guideTier = 2;
+            var ui = ModHelper.OpenPaper(ModId, id);
+            void CheckTypeSizes()
+            {
+                bool zh = Locale == "zh";
+                var recipe = ui.Data.pages.Single(p => p.name == "oxymo");
+                var body = ui.Data.GetTemplate("medicine_recipe").elements.Single(e => e.id == "materials_body");
+                var header = recipe.elements.Single(e => e.id == "product_name");
+                var appendix = ui.Data.pages.Single(p => p.name == "专利药与厂牌").elements.Single(e => e.id == "intro");
+                Check(body.fontSize == (zh ? 10f : 8f) && header.fontSize == (zh ? 14f : 12f) &&
+                    appendix.fontSize == (zh ? 9f : 8f), Locale + " applies the correct recipe, title and appendix type sizes");
+            }
+            CheckTypeSizes();
+            // Native ShowPage requires a live canvas root before it updates CurrentPage.
+            var root = FormatterServices.GetUninitializedObject(typeof(UnityEngine.GameObject));
+            AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(root, new IntPtr(1));
+            AccessTools.PropertySetter(typeof(PaperUI), "Root").Invoke(ui, new object[] { root });
+            PaperPageData Reading() => ui.Data.pages[ui.CurrentPage];
+            Check(ui.CurrentPage == 0 && Reading().name == "chemist_foreword" && ui.PageCount == 10, "A newly opened tier II guide starts on the chemist's letter");
+            ui.FlipTo(1);
+            Check(Reading().name == "chemist_foreword_continued" && Reading().elements.Any(e => e.loc == "guide_foreword_closing"),
+                "The letter continues on page two through its sign-off");
+            ui.FlipTo(2);
+            Check(Reading().name == "分离、成型与认证", "The equipment overview immediately follows the letter");
+            ui.FlipTo(3);
+            Check(Reading().name == "专利药与厂牌", "The master plates follow the equipment overview");
+            ui.FlipTo(4);
+            Check(Reading().slots.ContainsKey("ashvins_quality"), "Ashvin has the next brand page");
+            ui.FlipTo(5);
+            Check(Reading().slots.ContainsKey("pastel_quality"), "Pastel has the third brand page");
+            guideTier = 4;
+            AccessTools.Method(mod.GetType(ModId + ".PharmaGuide"), "RefreshOpen").Invoke(null, null);
+            Check(ui.PageCount == 14 && ui.CurrentPage == 5 && Reading().name == "帕斯泰尔公司", "Unlocking recipes keeps the Pastel page open");
+            for (int page = 10; page <= ui.PageCount; page++)
+            {
+                ui.FlipTo(page - 1);
+                var counter = ui.Data.chrome.Single(e => e.action == "page_indicator");
+                Check(ui.CurrentPage == page - 1 && !counter.wrap, Locale + " reaches page " + page + " with a single-line page indicator");
+            }
+            ui.FlipTo(7);
+            Check(Reading().name == "pill", "Phagimycin is the first unlocked recipe on page eight");
+            ui.FlipTo(8);
+            string oldTitle = Reading().slots["title"];
+            SelectLanguage(originalLocale == "ru" ? "zh" : "ru");
+            CheckTypeSizes();
+            Check(Reading().name == "oxymo" && Reading().slots["title"] != oldTitle, "Switching languages keeps and translates the open Oxymo recipe");
+            ui.FlipTo(1);
+            SelectLanguage(originalLocale);
+            CheckTypeSizes();
+            var title = Reading().elements.Single(e => e.loc == "guide_foreword_continued");
+            Check(ui.CurrentPage == 1 && ui.ResolveText(title, Reading()) == ModHelper.GetLocalized(ModId, title.loc),
+                "Switching back keeps and translates the second page of the letter");
+        }
+        finally
+        {
+            var open = ModHelper.GetOpenPaper(ModId, id);
+            if (open != null) AccessTools.PropertySetter(typeof(PaperUI), "Root").Invoke(open, new object[] { null });
+            ModHelper.ClosePaper(ModId, id);
+            if (Locale != originalLocale) SelectLanguage(originalLocale);
+            hooks.UnpatchAll(hooks.Id);
+        }
     }
 
     private static void CheckBalanceFiles(Assembly mod)
@@ -531,18 +666,18 @@ public static partial class WaterQualityChecks
         const string file = "Balance.json";
         string original = File.ReadAllText(file);
         var settings = mod.GetType(ModId + ".Settings");
-        var load = AccessTools.Method(settings, "Load");
+        var reset = AccessTools.Method(settings, "Reset");
         var catalog = AccessTools.Method(mod.GetType(ModId + ".RecipeSpec"), "Find");
         int Dose()
         {
             var recipe = catalog.Invoke(null, new object[] { "large_purple_injector" });
             return (int)AccessTools.Property(recipe.GetType(), "Volume").GetValue(recipe, null);
         }
-        void Reload(string text) { File.WriteAllText(file, text); load.Invoke(null, null); }
+        void Reload(string text) { File.WriteAllText(file, text); reset.Invoke(null, null); }
         try
         {
             File.Delete(file);
-            load.Invoke(null, null);
+            reset.Invoke(null, null);
             Check(Dose() == 4000, "Missing file uses embedded default");
             Reload("{invalid");
             Check(Dose() == 4000, "Malformed JSON falls back");
@@ -556,34 +691,45 @@ public static partial class WaterQualityChecks
             Reload(extra);
             Check(Dose() == 4200 && File.ReadAllText(file) == extra, "Unknown and inactive paths leave valid sparse settings effective and the file intact");
             Reload("{\"Drugs\":{\"Immunivax\":{\"doseUL\":8800},\"Salve\":{\"Value\":-8}},\"Prices\":{\"centrifugePrice\":999}}");
-            var tuning = AccessTools.Field(settings, "Current").GetValue(null);
+            var tuning = AccessTools.Property(settings, "Current").GetValue(null);
             var prices = AccessTools.Field(tuning.GetType(), "Prices").GetValue(tuning);
             Check(Dose() == 4000 && (int)AccessTools.Field(prices.GetType(), "CentrifugePrice").GetValue(prices) == 400,
                 "Wrong-case dose and price names cannot override canonical values");
             Reload("{\"Certifier\":{\"EfficiencyStep\":0},\"Drugs\":{\"Immunivax\":{\"DoseUL\":7000}}}");
             Check(Dose() == 4000, "Invalid division step rejects entire configuration");
-            Reload("{\"Drugs\":{\"Immunivax\":{\"DoseUL\":7000}},\"Certifier\":{\"IrradiationUL\":29,\"ExtractionUL\":31},\"Trade\":{\"AnalyzerPricePercent\":83},\"Reactions\":{\"Oxymo\":{\"FastTemperature\":57,\"FastPercent\":17},\"Phagimycin\":{\"CatalystPermille\":135}}}");
+            Reload("{\"Drugs\":{\"Immunivax\":{\"DoseUL\":7000}},\"Certifier\":{\"IrradiationUL\":29,\"ExtractionUL\":31},\"Trade\":{\"AnalyzerPricePercent\":83},\"Reactions\":{\"Oxymo\":{\"FastTemperature\":57,\"FastPercent\":17},\"Phagimycin\":{\"StartUL\":3250}}}");
             Check(Dose() == 7000, "New sparse tuning overrides only selected values");
+            File.WriteAllText(file, "{}");
+            Check(Dose() == 7000, "Editing the file after a successful read does not change an active session");
             var ratingsType = mod.GetType(ModId + ".CertifierBatchAdapter");
             int Gain() {
                 var ratings = AccessTools.Method(ratingsType, "Ratings").Invoke(null, new object[] { 50, 0, 0 });
                 return (int)AccessTools.Field(ratings.GetType(), "NightGain").GetValue(ratings);
             }
             Check(Gain() == 100, "Default +50% performance grants an entire registration overnight");
+            var moduleEffect = AccessTools.Method(mod.GetType(ModId + ".CertificateMachine"), "ModuleEffect");
+            string Effect(string tag, int bonus) => (string)moduleEffect.Invoke(null, new object[] { tag, bonus });
+            Check(Effect(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT, 10).Contains(Locale == "ru" ? "−6,9%" : "−6.9%"),
+                Locale + " module tooltip formats the actual reduction from 29 to 27 isotope units");
             var source = ModHelper.ParsePaperBook(File.ReadAllText("certification_guide.json"));
             var edition = (PaperBookData)AccessTools.Method(mod.GetType(ModId + ".PharmaGuide"), "Edition").Invoke(null, new object[] { source, 4 });
             var slots = edition.pages.SelectMany(p => p.slots).ToList();
-            Check(edition.pages[1].slots["reaction"].Contains("57") && edition.pages[1].slots["reaction"].Contains("17%") &&
-                (edition.pages[0].slots["reaction"].Contains("13.5%") || edition.pages[0].slots["reaction"].Contains("13,5%")),
-                Locale + " renders the live fast-temperature and catalyst rates");
-            Check(edition.pages[3].slots["forming"].Contains("7") && slots.Single(k => k.Key == "guide_p1_trade").Value.Contains("83%") &&
-                slots.Single(k => k.Key == "guide_p2_iso_cost").Value.Contains("29") && slots.Single(k => k.Key == "guide_p2_iso_use").Value.Contains("31"),
-                Locale + " renders configured dose, quote and machine yields in the handbook");
+            var oxymo = edition.pages.Find(p => p.name == "oxymo").slots["reaction"];
+            var pillMaterials = edition.pages.Find(p => p.name == "pill").slots["materials"].Split('\n');
+            string minimum = Locale == "ru" ? "3,25 мл" : "3.25 mL";
+            Check(oxymo.Contains("57") && !oxymo.Contains("17%") && pillMaterials.Length == 2 &&
+                pillMaterials.All(line => line.Contains(minimum)),
+                Locale + " renders the configured Oxymo fast temperature and minimum volume for both extract and catalyst");
+            Check(edition.pages.Find(p => p.name == "immunivax").slots["forming"].Contains("7") && slots.Single(k => k.Key == "guide_p1_trade").Value.Contains("83%"),
+                Locale + " renders the configured dose and quote in the handbook");
             Reload("{\"Certifier\":{\"BaseNightGain\":40,\"NightGainPerPerformance\":2}}");
             Check(Gain() == 140, "Changing the base and performance increment independently updates nightly work");
+            Check(Effect(ModuleHelper.TOTAL_PERCENTAGE_PERFORMANCE_BONUS_INT, 50).Contains("+100"),
+                Locale + " module tooltip reports the configured 100 extra points above the 40-point base");
             var tunedGuide = (PaperBookData)AccessTools.Method(mod.GetType(ModId + ".PharmaGuide"), "Edition").Invoke(null, new object[] { source, 4 });
             var registration = tunedGuide.pages.SelectMany(p => p.slots).Single(k => k.Key == "guide_p2_reg_use");
-            Check(registration.Value.Contains("40") && registration.Value.Contains("2"), Locale + " handbook uses the same custom chip rates");
+            Check(registration.Value.Contains("100") && registration.Value == slots.Single(k => k.Key == registration.Key).Value,
+                Locale + " changing the nightly rate preserves the guide's points per registration");
         }
         finally { Reload(original); }
     }
@@ -667,7 +813,7 @@ public static partial class WaterQualityChecks
         return false;
     }
 
-    private static void CheckProductionAtTierZero()
+    private static void CheckProductionAtTierZero(bool fillerOnly = false)
     {
         var scene = new Harmony("test.finisher.scene");
         var playerField = AccessTools.Field(typeof(PlayerStore), "instance");
@@ -703,7 +849,7 @@ public static partial class WaterQualityChecks
                 var bottle = NewItem("test_dry_bottle");
                 bottle.EnableTag("LIQUID_CONTAINER_TAG");
                 bottle.ModifyTag("LIQUID_CONTAINER_CAPACITY", tag => tag.Enable().SetInt(50000));
-                ChemicalHelper.SetChemContentUL(bottle, recipe.activeIngredientId, recipe.requiredVolume);
+                ChemicalHelper.SetChemContentUL(bottle, fillerOnly ? "starch" : recipe.activeIngredientId, recipe.requiredVolume);
                 Check(WaterHelper.GetTotalVolume(bottle) == recipe.requiredVolume, "Finisher input holds the requested dose for " + id);
                 AccessTools.Field(typeof(GameSlotInventory), "currentItem").SetValue(slot, bottle);
                 machine.ModifyTag("SELECTED_CHEM_ID_TAG", tag => tag.Enable().SetString(id));
@@ -711,9 +857,10 @@ public static partial class WaterQualityChecks
                 callback.Invoke(action, null);
                 Check(finishedDose?.identifier == id && ReferenceEquals(finishedDose, gradedForAchievement) &&
                     WaterHelper.GetTotalVolume(bottle) == 0 && ChemicalHelper.GetTotalVolume(finishedDose) == recipe.requiredVolume &&
-                    Math.Abs(ChemicalProductHelper.GetPurity(finishedDose) - 88) < 0.001 &&
+                    Math.Abs(ChemicalProductHelper.GetPurity(finishedDose) - (fillerOnly ? 0 : 88)) < 0.001 &&
+                    (!fillerOnly || ChemicalProductHelper.GetChemicalFeature(finishedDose).GetCurrentValueMod() == -96) &&
                     (id == "salve" || finishedDose.GetTagReadonly("PE_PHARMA_ORIGIN_V2").GetString() == "self"),
-                    "Tier zero native finisher packs one actual 88% dose and grades " + id);
+                    "Tier zero native finisher packs and grades one actual " + (fillerOnly ? "0%" : "88%") + " dose " + id);
             }
         }
         finally
@@ -821,6 +968,18 @@ public static partial class WaterQualityChecks
     }
 
     private static readonly List<string> chemistShelf = new List<string>();
+    private static bool PlaceDoctorPlate(string __0, ref bool __result)
+    {
+        if (!__0.EndsWith("_certificate_master", StringComparison.Ordinal)) return true;
+        var counter = EmporiumEntry.Instance.frontInvinvElement;
+        var item = NewItem(__0);
+        item.SetShape(new GridShapeBuilder().SetDataFill(3, 3).SetPosition(counter.childItems.Count * 3, 0).Build());
+        GeneralHelper.SetItemOwned(item, false);
+        ((List<GameItem>)AccessTools.Field(typeof(GameGridInventory), "items").GetValue(counter)).Add(item);
+        item.parentInventory = counter;
+        __result = true;
+        return false;
+    }
     private static bool PlaceChemistOffer(string __0, ref bool __1, ref bool __result)
     {
         chemistShelf.Add(__0);
@@ -960,6 +1119,9 @@ public static partial class WaterQualityChecks
                 Check(chipsPlaced == expected, "Late placement and repeated visits preserve the weekday draw and receipt");
             }
 
+            Before(typeof(PlayerStore).GetMethods().Single(m => m.Name == "TryAddDirectSellingItemToTable" &&
+                m.GetParameters()[0].ParameterType == typeof(string)), nameof(PlaceDoctorPlate));
+            CheckDoctorPlates(shop, player, early, late, arrive, leave);
             // Exercise the actual introduction callback and receipts. A recorder supplies shelf space.
             Before(AccessTools.Method(mod.GetType(ModId + ".SupplyCounterAdapter"), "TryOfferItem"), "PlaceChemistOffer");
             player.playerLocation = PlayerStore.PlayerLocation.IN_STORE;
@@ -978,8 +1140,8 @@ public static partial class WaterQualityChecks
             chemist.mainDialogue.endAction = () => chemistShelf.Add("vanilla");
             AccessTools.Method(mod.GetType(ModId + ".Progress"), "ConfigureClient").Invoke(null, new object[] { chemist });
             chemist.mainDialogue.endAction();
-            Check(chemistShelf.Take(3).SequenceEqual(new[] { "PE_carmicheal_certificate_master", "PE_pastel_certificate_master", "vanilla" }) &&
-                chemistShelf.Count(id => id == "black_injector") == 5, "Both plates precede vanilla equipment; the completed visit supplies exactly five syringes");
+            Check(chemistShelf.Take(4).SequenceEqual(new[] { "PE_carmicheal_certificate_master", "PE_ashvins_certificate_master", "PE_pastel_certificate_master", "vanilla" }) &&
+                chemistShelf.Count(id => id == "black_injector") == 5, "All three plates precede vanilla equipment; the completed visit supplies exactly five syringes");
             int delivered = chemistShelf.Count;
             opened();
             Check(chemistShelf.Count == delivered, "A repeated shutter event reuses each chemist stock receipt");
@@ -991,6 +1153,90 @@ public static partial class WaterQualityChecks
             dayField.SetValue(null, previousDay);
             playerField.SetValue(null, previousPlayer);
         }
+    }
+
+    private static void CheckDoctorPlates(EmporiumEntry shop, PlayerStore player, Action<List<GameItem>> early,
+        Action<List<GameItem>> late, Action<string> arrive, Action<string> leave)
+    {
+        const string carmicheal = "PE_carmicheal_certificate_master", ashvin = "PE_ashvins_certificate_master",
+            pastel = "PE_pastel_certificate_master", doctor = AfterhourLocation.DR_JACKSON;
+        var counter = shop.frontInvinvElement;
+        var gridItems = AccessTools.Field(typeof(GameGridInventory), "items");
+        var offers = (List<GameItem>)gridItems.GetValue(counter);
+        var awayBack = StandIn<GameGridInventory>();
+        var stored = new List<GameItem>();
+        gridItems.SetValue(awayBack, stored);
+        AccessTools.Field(typeof(EmporiumEntry), "<backInvinvElementCounter>k__BackingField").SetValue(shop, awayBack);
+        void Stock() => early(shop.GetAllOwnedItems(false, true));
+        void Unlock(string id) { var up = StandIn<NetworkUpgrade>(); up.state = 2; player.networkUpgrade[id] = up; }
+        void Shelf(params string[] expected) => Check(offers.Select(i => i.identifier).SequenceEqual(expected),
+            "Doctor plate shelf matches [" + string.Join(", ", expected) + "]");
+        void ClearShelf() { foreach (var item in offers) item.parentInventory = null; offers.Clear(); }
+        leave(doctor);
+        counter.SetShape(9, 3);
+        player.networkUpgrade.Remove("PE_RETIRED_CHEMIST_II");
+        Stock(); Shelf();
+        Unlock("PE_RETIRED_CHEMIST_II");
+        Stock(); Shelf(carmicheal);
+        Unlock("PE_RETIRED_CHEMIST_III");
+        Stock(); Shelf(carmicheal, ashvin);
+        Unlock("PE_RETIRED_CHEMIST_IV");
+        late(shop.GetAllOwnedItems(false, true));
+        arrive(doctor);
+        Shelf(carmicheal, ashvin, pastel);
+
+        var bought = offers[0];
+        GeneralHelper.SetItemOwned(bought);
+        ClearShelf();
+        stored.Add(bought);
+        bought.parentInventory = awayBack;
+        counter.SetShape(3, 3);
+        int beforeRetry = scheduled;
+        Stock(); Shelf(ashvin);
+        Check(scheduled == beforeRetry + 1, "A missing third plate waits for room on the doctor's counter");
+        // Simulate the purchase of Ashvin and acquisition of a compatible Pastel plate
+        // while space is blocked. Retrying must read the live, transferred back counter.
+        var second = offers[0];
+        GeneralHelper.SetItemOwned(second);
+        ClearShelf();
+        stored.Add(second);
+        second.parentInventory = awayBack;
+        var compatible = NewItem("other_mod_pastel_plate");
+        compatible.EnableTag("PE_PHARMA_CERTIFICATE_TEMPLATE");
+        compatible.EnableManufacturer("pastel");
+        GeneralHelper.SetItemOwned(compatible);
+        var machine = NewItem("PE_pharma_certifier");
+        GeneralHelper.SetItemOwned(machine);
+        var plateSlot = StandIn<GameSlotInventory>();
+        AccessTools.Field(typeof(GameSlotInventory), "currentItem").SetValue(plateSlot, compatible);
+        var window = StandIn<PixelWindow>();
+        AccessTools.Field(typeof(PixelWindow), "<childElement>k__BackingField").SetValue(window, plateSlot);
+        AccessTools.Field(typeof(PixelWindow), "<parentItems>k__BackingField").SetValue(window, new List<GameItem> { machine });
+        AccessTools.Field(typeof(GameItem), "<contentWindow>k__BackingField").SetValue(machine, window);
+        plateSlot.AddParent(window);
+        compatible.parentInventory = plateSlot;
+        shop.hirelingInv = StandIn<GameGridInventory>();
+        gridItems.SetValue(shop.hirelingInv, new List<GameItem> { machine });
+        machine.parentInventory = shop.hirelingInv;
+        pendingDelivery();
+        Shelf();
+        leave(doctor);
+        arrive(doctor);
+        Shelf();
+        stored.Remove(second);
+        second.parentInventory = null;
+        arrive(doctor);
+        Shelf(ashvin);
+        GeneralHelper.SetItemOwned(machine, false);
+        arrive(doctor);
+        counter.SetShape(6, 3);
+        pendingDelivery();
+        Shelf(ashvin, pastel);
+        ClearShelf();
+        stored.Clear();
+        shop.hirelingInv = null;
+        leave(doctor);
+        Console.WriteLine("OK  Doctor fills missing issuers by tier, respects compatible plates and retries against live ownership");
     }
 
     private static void CheckTrayExpansion(Assembly mod, Harmony headless)

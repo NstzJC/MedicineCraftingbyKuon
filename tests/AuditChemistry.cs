@@ -63,6 +63,7 @@ public static partial class WaterQualityChecks
             foreach (var stage in new[] { "OnLiquidChanged", "OnLiquidContainerPourOutOf" })
                 probe.Patch(AccessTools.Method(typeof(WaterFeatureHelper), stage), prefix: trace);
             AuditChemicalSteps();
+            AuditGelAndNaloxgone(probe);
             AuditStagedReactionCandidate();
             WithChemistryDirectory(AuditLiquidBoundaries);
             WithChemistryDirectory(AuditChemistryConflicts);
@@ -88,6 +89,83 @@ public static partial class WaterQualityChecks
     {
         __result = __instance.SetSprite(__0, __1);
         return false;
+    }
+
+    private static void AuditGelAndNaloxgone(Harmony probe)
+    {
+        void Heat(GameItem bottle) => TemperatureReaction.Invoke(null, new object[] { bottle });
+        foreach (var temp in new[] { 139, 140, 160, 161 })
+        {
+            var bottle = AuditBottle(temp, ("pe_active_gel_mash", 50000), ("stabilizing_agent", 100000));
+            Heat(bottle);
+            int half = temp == 140 || temp == 160 ? 25000 : 0;
+            Check(LiquidAmount(bottle, "pe_active_gel") == half && LiquidAmount(bottle, "physical_contaminant") == half &&
+                LiquidAmount(bottle, "pe_active_gel_mash") == 50000 - 2 * half && LiquidAmount(bottle, "stabilizing_agent") == 100000,
+                "Gel mash splits equally and leaves the stabilizer at " + temp);
+        }
+        var shortMix = AuditBottle(150, ("pe_active_gel_mash", 3), ("stabilizing_agent", 5));
+        Heat(shortMix);
+        Check(LiquidAmount(shortMix, "pe_active_gel_mash") == 3, "One microlitre below the two-volume stabilizer threshold preserves the mash");
+        ChemicalHelper.SetChemContentUL(shortMix, "stabilizing_agent", 6);
+        Heat(shortMix);
+        Check(LiquidAmount(shortMix, "pe_active_gel_mash") == 1 && LiquidAmount(shortMix, "pe_active_gel") == 1 &&
+            LiquidAmount(shortMix, "physical_contaminant") == 1, "An odd microlitre stays available for another batch");
+        foreach (int temp in new[] { 69, 70, 90, 91 })
+        {
+            var bottle = AuditBottle(temp, ("pe_active_gel", 6000), ("pe_antibiotic", 5000));
+            Heat(bottle);
+            int pairs = temp == 70 || temp == 90 ? 5000 : 0;
+            Check(LiquidAmount(bottle, "pe_biogel") == pairs * 2 && LiquidAmount(bottle, "pe_active_gel") == 6000 - pairs &&
+                LiquidAmount(bottle, "pe_antibiotic") == 5000 - pairs, "Equal parts form Biogel at " + temp);
+        }
+        foreach (int temp in new[] { 49, 50, 60, 61 })
+        foreach (int alkali in new[] { 1999, 2000 })
+        {
+            var bottle = AuditBottle(temp, ("dream_cap_extract", 1000), ("plant_matter", 1200), ("base", alkali));
+            Heat(bottle);
+            int pairs = alkali == 2000 && (temp == 50 || temp == 60) ? 1000 : 0;
+            Check(LiquidAmount(bottle, "pe_naloxgone") == 2 * pairs && LiquidAmount(bottle, "base") == alkali &&
+                LiquidAmount(bottle, "plant_matter") == 1200 - pairs, "Naloxgone base and temperature boundary " + alkali + "/" + temp);
+        }
+
+        var actionType = AccessTools.Inner(typeof(MachineBlender), "<>c__DisplayClass0_0");
+        var action = Activator.CreateInstance(actionType, true);
+        var slot = StandIn<GameSlotInventory>();
+        var grid = StandIn<GameGridInventory>();
+        var inputs = new List<GameItem>();
+        AccessTools.Field(typeof(GameGridInventory), "items").SetValue(grid, inputs);
+        AccessTools.Field(actionType, "machine").SetValue(action, NewItem("blender"));
+        AccessTools.Field(actionType, "inputGrid").SetValue(action, grid);
+        AccessTools.Field(actionType, "containerSlot").SetValue(action, slot);
+        var run = (Action)Delegate.CreateDelegate(typeof(Action), action, AccessTools.Method(actionType, "<Blender>b__2"));
+        var audio = AccessTools.Field(typeof(AudioManager), "mInstance");
+        var oldAudio = audio.GetValue(null);
+        try
+        {
+            audio.SetValue(null, StandIn<AudioManager>());
+            probe.Patch(AccessTools.Method(typeof(AudioManager), "Play2", new[] { typeof(string) }), prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(SkipRendering)));
+            foreach (int loss in new[] { 35, 0 })
+            {
+                if (loss == 0) probe.Patch(AccessTools.Method(typeof(MachineBlender), "GetLoss"),
+                    prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(ReadZeroLoss)));
+                foreach (var sample in new[] { ("graft_tilapia_roe", false, 50000), ("graft_tilapia_roe", true, 50000), ("tilapia_skin_graft", false, 20000) })
+                {
+                    var raw = NewItem(sample.Item1);
+                    raw.unitCount = 3;
+                    if (sample.Item2) raw.EnableTag("FISH_FERTILIZED_TAG");
+                    int yield = sample.Item3 * (100 - loss) / 100;
+                    var bottle = AuditBottle(26);
+                    bottle.ModifyTag("LIQUID_CONTAINER_CAPACITY", t => t.Enable().SetInt(2 * yield + 1));
+                    AccessTools.Field(typeof(GameSlotInventory), "currentItem").SetValue(slot, bottle);
+                    inputs.Clear();
+                    inputs.Add(raw);
+                    run(); run();
+                    Check(raw.unitCount == 1 && LiquidAmount(bottle, "pe_active_gel_mash") == 2 * yield &&
+                        raw.IsTag("FISH_FERTILIZED_TAG") == sample.Item2, "Native blender keeps the unfitting unit: " + sample + " at loss " + loss);
+                }
+            }
+        }
+        finally { audio.SetValue(null, oldAudio); }
     }
 
     private static void WithChemistryDirectory(Action run)
@@ -676,6 +754,42 @@ public static partial class WaterQualityChecks
             var shortBottle = Pack(recipe.requiredVolume - 1);
             Check(finishedDose == null && gradedForAchievement == null && WaterHelper.GetTotalVolume(shortBottle) == recipe.requiredVolume - 1,
                 "Insufficient material leaves the native machine button's input intact");
+            foreach (var spec in new[] { ("blue_blood_bag", "pe_biogel", 200000, 3), ("pure_white_injector", "pe_naloxgone", 2000, 1) })
+            {
+                var row = ChemFinisherRecipe.GetRecipeById(spec.Item1);
+                Check(row.requiredVolume == spec.Item3 && row.activeIngredientId == spec.Item2, "Actual finisher entry for " + spec.Item1);
+                var input = AuditBottle(26, (spec.Item2, spec.Item3 - 1));
+                input.ModifyTag("LIQUID_CONTAINER_CAPACITY", t => t.Enable().SetInt(spec.Item3));
+                Pack(spec.Item3 - 1, spec.Item1, input);
+                Check(finishedDose == null && LiquidAmount(input, spec.Item2) == spec.Item3 - 1, "Short input prevents " + spec.Item1 + " output");
+                ChemicalHelper.SetChemContentUL(input, spec.Item2, spec.Item3);
+                Pack(spec.Item3, spec.Item1, input);
+                Check(finishedDose?.identifier == spec.Item1 && receivedOriginCount == 1 && WaterHelper.GetTotalVolume(input) == 0 &&
+                    finishedDose.GetTagReadonly("ACTIVATE_INGREDIENT_TAG").GetString() == spec.Item2 &&
+                    finishedDose.GetTagReadonly("CONTRABAND_LEVEL").GetInt() == spec.Item4 &&
+                    ChemicalHelper.GetTotalVolume(finishedDose) == spec.Item3, "Real button consumes one dose and produces graded self-made " + spec.Item1);
+                var mod = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == ModId);
+                var project = AccessTools.Method(mod.GetType(ModId + ".SessionItems"), "ReprojectItem");
+                foreach (var original in new[] { finishedDose, DirectoryMaster.Item(spec.Item1, true) })
+                {
+                    var item = original;
+                    var uid = item.uniqueId;
+                    bool homemade = ReferenceEquals(original, finishedDose);
+                    int active = LiquidAmount(item, spec.Item2);
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        var nodes = SaveManager.EncodeNodes(item);
+                        foreach (var node in nodes) { node.OnBeforeSerialize(); node.OnAfterDeserialize(); }
+                        item = SaveManager.DecodeNodes(nodes);
+                        project.Invoke(null, new object[] { item });
+                        Check(item.uniqueId == uid && item.identifier == spec.Item1 && LiquidAmount(item, spec.Item2) == active &&
+                            item.GetTagReadonly("PE_PHARMA_ORIGIN_V2").GetString() == (homemade ? "self" : "original") &&
+                            ContrabandHelper.IsContraband(item) == homemade &&
+                            (spec.Item1 != "blue_blood_bag" || !item.IsTag("PE_PHARMA_ISOTOPE_V2")),
+                            "Native save round trip retains composition, origin and legality for " + spec.Item1 + " self=" + homemade + " pass=" + pass);
+                    }
+                }
+            }
             var opaqueBottle = AuditBottle(20, (recipe.activeIngredientId,recipe.requiredVolume));
             SetDerivedPart(opaqueBottle, orphanPart, 763);
             Pack(recipe.requiredVolume, input: opaqueBottle);

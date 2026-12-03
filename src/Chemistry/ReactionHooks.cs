@@ -19,6 +19,7 @@ namespace MedicineCraftingbyKuon
     {
         private static void Postfix(GameItem container, ref int __result)
         {
+            if (BottleReaction.Tick(container, Drug.Naloxgone)) __result = Math.Max(1, __result);
             if (BottleReaction.Tick(container, Drug.Oxymo)) __result = Math.Max(1, __result);
         }
     }
@@ -54,6 +55,7 @@ namespace MedicineCraftingbyKuon
     {
         private static void Postfix(GameItem container, ref int __result)
         {
+            if (GelProcessing.Separate(container) || BottleReaction.Tick(container, Drug.BlueBlood)) __result = Math.Max(1, __result);
             if (BottleReaction.Tick(container, Drug.Salve)) __result = Math.Max(1, __result);
         }
     }
