@@ -996,9 +996,11 @@ public static partial class WaterQualityChecks
         var shopField = AccessTools.Field(typeof(EmporiumEntry), "<Instance>k__BackingField");
         var dayField = AccessTools.Field(typeof(StoreStation), "instance");
         var playerField = AccessTools.Field(typeof(PlayerStore), "instance");
+        var mapField = AccessTools.Field(typeof(MapUIManager), "<Instance>k__BackingField");
         var previousShop = shopField.GetValue(null);
         var previousDay = dayField.GetValue(null);
         var previousPlayer = playerField.GetValue(null);
+        var previousMap = mapField.GetValue(null);
         try
         {
             void Before(MethodBase target, string handler) => hooks.Patch(target, prefix: new HarmonyMethod(typeof(WaterQualityChecks), handler));
@@ -1037,12 +1039,33 @@ public static partial class WaterQualityChecks
             Check(player.modData.ContainsValue("{broken") && scheduled == 0, "Unreadable receipt is retained without a duplicate delivery");
             player.modData[key] = SupplierReceiptFor(1);
             player.playerLocation = PlayerStore.PlayerLocation.INVENTOR;
+            var early = (Action<List<GameItem>>)AccessTools.Field(typeof(ModHook), "OnPlaceInventorInventoryItemEarly").GetValue(null);
             var late = (Action<List<GameItem>>)AccessTools.Field(typeof(ModHook), "OnPlaceInventorInventoryItemLate").GetValue(null);
             var arrive = (Action<string>)AccessTools.Field(typeof(ModHook), "OnAfterhourArriveLate").GetValue(null);
             var leave = (Action<string>)AccessTools.Field(typeof(ModHook), "OnAfterhourLeaveEarly").GetValue(null);
+            var map = StandIn<MapUIManager>();
+            mapField.SetValue(null, map);
+            var current = AccessTools.Property(typeof(MapUIManager), nameof(MapUIManager.Current));
+            var doctor = new DrJacksonLocation();
+            var otherShop = new DelegateAfterhourLocation { id = "other_mod_shop" };
+            readsBefore = progressReads;
+            foreach (var location in new AfterhourLocation[] { null, new CommissaryLocation(), otherShop })
+            {
+                current.SetValue(map, location, null);
+                early(new List<GameItem>());
+                late(new List<GameItem>());
+                Check(progressReads == readsBefore && scheduled == 0,
+                    "Inventor stock hooks ignore a non-doctor location: " + (location?.Id ?? "<none>"));
+            }
+            current.SetValue(map, doctor, null);
             late(new List<GameItem>());
             Check(scheduled == 1 && chipsPlaced == 0, "A full Monday counter arms one delayed delivery");
             var stale = pendingDelivery;
+            current.SetValue(map, otherShop, null);
+            readsBefore = progressReads;
+            stale();
+            Check(progressReads == readsBefore && scheduled == 1, "A pending doctor delivery rechecks the current shop");
+            current.SetValue(map, doctor, null);
             leave(AfterhourLocation.DR_JACKSON);
             readsBefore = progressReads;
             stale();
@@ -1104,7 +1127,6 @@ public static partial class WaterQualityChecks
                 Check(progressReads == readsBefore && chipsPlaced == 1, "A fresh load invalidates retries even when the save slot repeats (" + slot + ")");
             }
 
-            var early = (Action<List<GameItem>>)AccessTools.Field(typeof(ModHook), "OnPlaceInventorInventoryItemEarly").GetValue(null);
             player.saveSlotId = 2;
             grid.SetShape(2, 2);
             foreach (int weekday in new[] { 5, 6 })
@@ -1151,6 +1173,7 @@ public static partial class WaterQualityChecks
         finally
         {
             hooks.UnpatchAll(hooks.Id);
+            mapField.SetValue(null, previousMap);
             shopField.SetValue(null, previousShop);
             dayField.SetValue(null, previousDay);
             playerField.SetValue(null, previousPlayer);

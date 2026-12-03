@@ -8,7 +8,9 @@ namespace MedicineCraftingbyKuon
 {
     internal static class DoctorStock
     {
-        internal static bool AtDoctor => Active && PlayerStore.Instance.playerLocation == PlayerStore.PlayerLocation.INVENTOR;
+        // Other after-hours shops can reuse the inventor's trading mode and stock hooks.
+        internal static bool AtDoctor => Active && PlayerStore.Instance.playerLocation == PlayerStore.PlayerLocation.INVENTOR
+            && ModHelper.GetCurrentAfterhourLocationId() == AfterhourLocation.DR_JACKSON;
 
         internal static void PlaceMachines(List<GameItem> playerItems)
         {
