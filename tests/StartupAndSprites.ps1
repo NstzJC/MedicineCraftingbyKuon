@@ -231,6 +231,12 @@ foreach ($key in $sizes.Keys) {
     try {
         $png = [Drawing.Bitmap]::new($stream)
         Check ($png.Width -eq $sizes[$key][0] -and $png.Height -eq $sizes[$key][1]) "Readable texture with expected dimensions: $key"
+        if ($key.EndsWith('_master_plate')) {
+            # Texture pixels under the reported lower click, an upper-right control and the transparent corner.
+            $lowerX = if ($key -eq 'pe_pastel_master_plate') { 25 } else { 73 }
+            Check ($png.GetPixel($lowerX,121).A -gt 0 -and $png.GetPixel(100,34).A -gt 0 -and
+                $png.GetPixel(1,1).A -eq 0) "Visible lower and upper grab points and transparent corner: $key"
+        }
         if ($key -eq 'guide_cover') {
             for ($y = 0; $y -lt $png.Height; $y++) {
                 $alpha = -join (0..($png.Width - 1) | ForEach-Object {

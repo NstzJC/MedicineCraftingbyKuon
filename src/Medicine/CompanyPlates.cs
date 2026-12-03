@@ -1,4 +1,5 @@
 using System;
+using UnityEngine.UI;
 
 namespace MedicineCraftingbyKuon
 {
@@ -48,6 +49,11 @@ namespace MedicineCraftingbyKuon
             if (!MedicineCatalog.TryGetIssuer(company, out var issuer))
                 throw new ArgumentOutOfRangeException(nameof(company), company, null);
             var item = ItemDirectory.CreateEmptyItem(issuer.Plate);
+            // The host's Tiled image samples only one corner of a high-density plate on click.
+            // Configure both views at construction, including when the host recreates a saved plate.
+            var view = item as GameItemElement;
+            if (view?.background?.image is Image face) face.type = Image.Type.Simple;
+            if (view?.fakeBackground?.image is Image preview) preview.type = Image.Type.Simple;
             item.SetGameItemType(TypeHelper.TOOL);
             CertificationSupplies.SetContraband(item, 3);
             if (!SaveManager.IsDecoding) Appearance(item, company);

@@ -83,6 +83,9 @@ try {
     if ($Audit -in 'Lifecycle','ColdLocale','Config','Items') {
         $nativeServices['UnityEngine.CoreModule']['Application'] += 'get_persistentDataPath'
     }
+    if ($Audit -eq 'Items') {
+        $nativeServices['UnityEngine.CoreModule']['Sprite'] += 'get_border_Injected'
+    }
     if ($Audit -eq 'Config') {
         $nativeServices['UnityEngine.JSONSerializeModule'] = @{ 'JsonUtility' = 'ToJsonInternal','FromJsonInternal' }
     }

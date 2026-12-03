@@ -296,7 +296,7 @@ public static partial class WaterQualityChecks
         changed.Patch(add, prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(SimulateChangedTarget)));
         difficulty.Invoke(null, new object[] { "normal" });
         bool Installed(string target) => harmony.GetPatchedMethods().Any(method => method.Name == target);
-        Check(Installed("HandleMicrobeHeat") && Installed("IsClientRefusingItem") && !Installed("GetTooltipBasic"),
+        Check(Installed("DecodeNodesInternal") && Installed("HandleMicrobeHeat") && Installed("IsClientRefusingItem") && !Installed("GetTooltipBasic"),
             "Difficulty installs chemistry and trade before inventory presentation");
         var balance = AccessTools.Property(mod.GetType(ModId + ".Settings"), "Current").GetValue(null);
         var prices = AccessTools.Field(balance.GetType(), "Prices").GetValue(balance);

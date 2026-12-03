@@ -74,6 +74,7 @@ namespace MedicineCraftingbyKuon
 
         private static void InstallEarlyGroups()
         {
+            Install(SavedEquipmentAppearance);
             Install(ChemicalType);
             // 拆堆和合堆分开回滚。即使拆堆时无法复制批次，合堆检查仍要拦住不同批次。
             StackFailed = !Install(Stacking);
@@ -105,6 +106,9 @@ namespace MedicineCraftingbyKuon
             Install("Blender.GelMash", b => b.Add(GelBlender.ButtonAction(), typeof(GelBlender), hooks: Hooks.Transpiler));
             Install(ConsumeSynaprest);
         }
+
+        private static void SavedEquipmentAppearance(PatchBatch batch) =>
+            batch.Add(typeof(SaveManager), "DecodeNodesInternal", typeof(SavedEquipmentSprite), hooks: Hooks.Transpiler);
 
         private static void ChemicalType(PatchBatch batch) =>
             batch.Add(typeof(TypeHelper), "GetTypeDisplayName", typeof(ChemicalTypeLabel), hooks: Hooks.Prefix);

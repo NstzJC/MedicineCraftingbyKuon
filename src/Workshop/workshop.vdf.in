@@ -25,6 +25,8 @@ Gameplay updates
 
 Bug fixes
 
+• Saved centrifuges, certifiers, master plates and network chips now show their correct artwork when the inventory first opens after loading.
+• You can now drag all three Master Plates from the visible artwork, including the lower half.
 • Fixed labels sometimes appearing in a different language from the one selected in the settings.
 • Fixed the Hypertech Smuggler sometimes bringing multiple Network Intrusion Chips in one visit.
 • Fixed an issue that prevented crafted Immunivax from treating Sentinel Collapse Syndrome.

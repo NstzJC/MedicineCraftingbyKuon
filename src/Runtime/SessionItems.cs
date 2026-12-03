@@ -165,9 +165,7 @@ namespace MedicineCraftingbyKuon
             // The save restores the atlas and key, but leaves the provider flag set by the book factory.
             if (item.identifier == MedicineCatalog.GuideItem)
             {
-                string atlas = item.spriteAtlasPath;
-                item.useSpriteFromMod = atlas == Entry.Id || !string.IsNullOrEmpty(atlas) &&
-                    ModLoader.Mods?.Exists(m => m?.Manifest?.ID == atlas) == true;
+                item.useSpriteFromMod = SavedEquipmentSprite.IsModAtlas(item.spriteAtlasPath);
                 return;
             }
             if (!ChemistryRegistry.CanUseDose(item) || Oxymo.HasOtherContents(item)) return;

@@ -5,6 +5,22 @@ namespace MedicineCraftingbyKuon
     {
         internal const string CraftedInjector = "PE_immunivax";
 
+        internal static string CurrentSprite(string id, string sprite) => (id, sprite) switch {
+            (MedicineCatalog.Certifier, "pe_labeler_2026_11_08") => CertificateMachine.SpriteKey,
+            (MedicineCatalog.CarmichealPlate, "pe_master_carmicheal_c") or (MedicineCatalog.PastelPlate, "pe_master_pastel_d")
+                when MedicineCatalog.TryGetIssuerByPlate(id, out var issuer) => issuer.Sprite,
+            _ => sprite
+        };
+    }
+
+    internal static partial class SavedEquipmentSprite
+    {
+        static partial void ReadPublishedSprite(GameItem item, string atlas, ref string id, ref string sprite)
+        {
+            if ((id == PublishedItems.OldMachine || id == PublishedItems.OldMaster) && PublishedItems.IsOwned(item))
+                id = PublishedItems.Canonical(id);
+            if (atlas == Entry.Id) sprite = November2026Save.CurrentSprite(id, sprite);
+        }
     }
 
     internal static partial class ItemFactories
@@ -27,13 +43,8 @@ namespace MedicineCraftingbyKuon
                 item.SetSprite(Entry.Id, "guide_cover");
             if (item.spriteAtlasPath == Entry.Id)
             {
-                string sprite = item.spritePath;
-                if (item.identifier == MedicineCatalog.Certifier && sprite == "pe_labeler_2026_11_08")
-                    item.SetSprite(Entry.Id, CertificateMachine.SpriteKey);
-                if (item.identifier == MedicineCatalog.CarmichealPlate && sprite == "pe_master_carmicheal_c")
-                    item.SetSprite(Entry.Id, "pe_carmicheal_master_plate");
-                if (item.identifier == MedicineCatalog.PastelPlate && sprite == "pe_master_pastel_d")
-                    item.SetSprite(Entry.Id, "pe_pastel_master_plate");
+                string sprite = November2026Save.CurrentSprite(item.identifier, item.spritePath);
+                if (sprite != item.spritePath) item.SetSprite(Entry.Id, sprite);
             }
             if (!MedicineCatalog.TryGetItem(item.identifier, out _)) return;
             PublishedItems.MigrateFeature(item);

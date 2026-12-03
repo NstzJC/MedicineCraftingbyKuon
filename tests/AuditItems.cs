@@ -4,6 +4,8 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
+using UnityEngine;
+using UnityEngine.UI;
 
 public static partial class WaterQualityChecks
 {
@@ -177,6 +179,64 @@ public static partial class WaterQualityChecks
         }
     }
 
+    private static void AttachTiledImages(GameItem __result)
+    {
+        foreach (string property in new[] { "background", "fakeBackground" })
+        {
+            var node = StandIn<TreeNodeRender>();
+            var image = StandIn<Image>();
+            image.type = Image.Type.Tiled;
+            image.alphaHitTestMinimumThreshold = 0.00001f;
+            AccessTools.Field(typeof(Image), "m_Sprite").SetValue(image, StandIn<Sprite>());
+            AccessTools.Property(typeof(TreeNodeRender), "image").SetValue(node, image);
+            AccessTools.Property(typeof(GameItemElement), property).SetValue(__result, node);
+        }
+    }
+
+    private static bool PlateSpriteRect(ref Rect __result)
+    {
+        __result = new Rect(0, 0, 144, 144);
+        return false;
+    }
+
+    private static void AuditPlateDragImages()
+    {
+        var map = (Func<Image, Vector2, Rect, Vector2>)AccessTools.Method(typeof(Image), "MapCoordinate")
+            .CreateDelegate(typeof(Func<Image, Vector2, Rect, Vector2>));
+        var rect = new Rect(0, 0, 48, 48);
+        var create = AccessTools.Method(itemsMod.GetType(ModId + ".CompanyPlates"), "Create");
+        var decoding = AccessTools.Field(typeof(SaveManager), "<IsDecoding>k__BackingField");
+        var previous = decoding.GetValue(null);
+        try
+        {
+            foreach (bool loading in new[] { false, true })
+            {
+                decoding.SetValue(null, loading);
+                foreach (string company in new[] { "carmicheal", "ashvins", "pastel" })
+                {
+                    var plate = (GameItemElement)create.Invoke(null, new object[] { company });
+                    var face = plate.background.image;
+                    Check(face.type == Image.Type.Simple && plate.fakeBackground.image.type == Image.Type.Simple &&
+                        face.alphaHitTestMinimumThreshold == 0.00001f && plate.shape.width == 3 && plate.shape.height == 3,
+                        $"Plate and drag preview use the full sprite and retain alpha testing: {company}, decoding={loading}");
+                    if (loading) continue;
+
+                    bool aligned = true;
+                    for (int y = 0; y < 48; y++)
+                        for (int x = 0; x < 48; x++)
+                        {
+                            var p = new Vector2(x + .5f, y + .5f);
+                            aligned &= map(face, p, rect) == p * 3f;
+                        }
+                    Check(aligned, "All 2304 inventory positions map to the full plate artwork: " + company);
+                }
+            }
+            var chip = (GameItemElement)AccessTools.Method(itemsMod.GetType(ModId + ".CertificationSupplies"), "CreateChip").Invoke(null, null);
+            Check(chip.background.image.type == Image.Type.Tiled, "The network chip keeps the host inventory image mode");
+        }
+        finally { decoding.SetValue(null, previous); }
+    }
+
     private static void AuditItems()
     {
         itemsMod = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == ModId);
@@ -259,6 +319,14 @@ public static partial class WaterQualityChecks
             AuditLocalTargeting();
             AuditItemsTrade(scene, shopSlot);
             if (itemsMod.GetType(ModId + ".DoseActivationBindings") != null) AuditReleasedDoseControls(scene);
+            // Use the host image setter and coordinate mapping. Supply prefab nodes, sprite dimensions
+            // and skip canvas repaint in the scene-free process.
+            Before(AccessTools.Method(typeof(Graphic), "SetVerticesDirty"), nameof(SkipRendering));
+            Before(AccessTools.PropertyGetter(typeof(Sprite), "rect"), nameof(PlateSpriteRect));
+            After(typeof(ItemDirectory).GetMethods(AccessTools.all).Single(m => m.Name == "CreateEmptyItem" && !m.IsGenericMethod),
+                nameof(AttachTiledImages));
+            AuditPlateDragImages();
+            AuditSavedEquipmentSprites(factories);
         }
         finally
         {
@@ -268,6 +336,48 @@ public static partial class WaterQualityChecks
             playerSlot.SetValue(null, playerBefore);
             OverlayHandler.current = overlayBefore;
             scene.UnpatchAll(scene.Id);
+        }
+    }
+
+    private static void AuditSavedEquipmentSprites(Dictionary<string,Func<GameItem>> factories)
+    {
+        const string plate = "PE_carmicheal_certificate_master", oldKey = "pe_master_carmicheal_c", key = "pe_carmicheal_master_plate";
+        const string oldId = "PE_pharma_certificate_2026_11_07";
+        var foreign = new LoadedMod { Manifest = new ModManifest { ID = "test.equipment.skin" } };
+        var mods = (List<LoadedMod>)AccessTools.Field(typeof(ModLoader), "mods").GetValue(null);
+        var create = AuditModMethod("ItemFactories", "CreateCarmichealPlate");
+        factories.Add(plate, (Func<GameItem>)create.CreateDelegate(typeof(Func<GameItem>)));
+        // A foreign directory claimed a historical ID; its factory deliberately uses the vanilla provider.
+        factories.Add(oldId, () => NewItem(oldId));
+        mods.Add(foreign);
+        try
+        {
+            bool legacy = itemsMod.GetType(ModId + ".November2026Save") != null;
+            foreach (var sample in new[] {
+                (plate, ModId, key, key, true),
+                (plate, ModId, oldKey, legacy ? key : oldKey, true),
+                (plate, "Items/items_misc", "manual1", "manual1", false),
+                (plate, foreign.Manifest.ID, oldKey, oldKey, true),
+                (oldId, ModId, oldKey, oldKey, false)
+            })
+            {
+                var original = DirectoryMaster.Item(sample.Item1, true);
+                var nodes = SaveManager.EncodeNodes(original);
+                nodes[0].spriteAtlasPath = sample.Item2;
+                nodes[0].spritePath = sample.Item3;
+                nodes[0].OnBeforeSerialize();
+                nodes[0].OnAfterDeserialize();
+                var loaded = SaveManager.DecodeNodes(nodes);
+                Check(loaded.uniqueId == original.uniqueId && loaded.spriteAtlasPath == sample.Item2 &&
+                    loaded.spritePath == sample.Item4 && loaded.useSpriteFromMod == sample.Item5,
+                    $"Native decode selects saved sprite before the late event: {sample.Item1}/{sample.Item2}/{sample.Item3}");
+            }
+        }
+        finally
+        {
+            mods.Remove(foreign);
+            factories.Remove(plate);
+            factories.Remove(oldId);
         }
     }
 
