@@ -64,7 +64,17 @@ public static partial class WaterQualityChecks
     public static UnityEngine.Localization.Locale SelectedLocale;
     public static string WantedLocale;
     public static bool Ready;
-    public static Delegate InitializationCompleted;
+    private static Action localeRetry;
+    private static int localeDelays;
+    private static bool CaptureLocaleDelay(Action __2, ref UnityEngine.Coroutine __result)
+    {
+        if (__2.Method.DeclaringType.DeclaringType?.Name != "Entry") return true;
+        localeRetry = __2;
+        localeDelays++;
+        __result = StandIn<UnityEngine.Coroutine>();
+        GC.SuppressFinalize(__result);
+        return false;
+    }
     private sealed class StandInLocales : UnityEngine.Localization.Settings.ILocalesProvider
     {
         public List<UnityEngine.Localization.Locale> Locales { get; } = new List<string> { "en", "zh", "ru" }.Select(code => {
@@ -100,6 +110,13 @@ public static partial class WaterQualityChecks
     // locale at lookup time, so no test depends on the wording in a translation file.
     public static string Translate(string key)
     {
+#if AUDIT_COLDLOCALE
+        if ((!Ready || !LocaleOperations.TablesReady) && (key.StartsWith("item_") || key.StartsWith("liquid_")))
+        {
+            coldQueries++;
+            throw new InvalidOperationException("Test translation unavailable: " + key);
+        }
+#endif
         if (key == "item_caffeine_pill_name") recipeLookups++;
         if (key == "liquid_water") liquidLookups++;
         if ((!Ready || Locale != WantedLocale) &&
@@ -181,9 +198,12 @@ public static partial class WaterQualityChecks
 #if AUDIT_CHEMISTRYEARLY
         if (!Ready) { AuditChemistryEarly(); return 0; }
 #endif
+#if AUDIT_COLDLOCALE
+        if (GuardOrder == "before") EnableGuard();
+#endif
         harmony.PatchAll(mod);
         var entry = (IMod)Activator.CreateInstance(mod.GetType(ModId + ".Entry", true));
-#if AUDIT_LIFECYCLE || AUDIT_ITEMS
+#if AUDIT_LIFECYCLE || AUDIT_ITEMS || AUDIT_COLDLOCALE
         AuditProfileRoot = Environment.CurrentDirectory;
         entry.Init(manifest);
 #endif
@@ -197,9 +217,14 @@ public static partial class WaterQualityChecks
         // Stop at unrelated scene and configuration work so the actual loader hooks
         // and localization callbacks can run without a Unity scene.
         var headless = new Harmony("test.water-quality.scene");
+        headless.Patch(AccessTools.Method(typeof(ModHelper), "Delay"), prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(CaptureLocaleDelay)));
         headless.Patch(AccessTools.Method(typeof(LocHelper), "HasEntry"), prefix: new HarmonyMethod(typeof(WaterQualityChecks), "HasItemName"));
         var assetsLoaded = (Action<LoadedMod>)AccessTools.Field(typeof(ModHook), "OnModAssetsLoaded").GetValue(null);
         var otherMod = new LoadedMod { Manifest = new ModManifest { ID = "other", Name = "Other MOD" } };
+#if AUDIT_COLDLOCALE
+        if (GuardOrder == "after") EnableGuard();
+        return AuditColdLocale(mod, entry, harmony, package, otherMod, assetsLoaded);
+#else
         assetsLoaded(otherMod);
         Action loadAssets = delegate { assetsLoaded(package); };
         if (language == "ru")
@@ -226,9 +251,10 @@ public static partial class WaterQualityChecks
         Check(factories.ContainsKey("PE_centrifuge") && !factories.ContainsKey("large_purple_injector") &&
             factories.ContainsKey("PE_raw_pe_immunivax") == hasSaveReader && factories.ContainsKey("PE_book_2") == hasSaveReader,
             "Historical factories exist only in the transition package; vanilla owns the canonical injector");
+        Check(recipeLookups == 0 && liquidLookups == 0, "Own assets and directory stay cold while localization is pending");
         if (language == "en") { Ready = true; SelectLanguage(language); }
-        Check(language == "ru" ? recipeLookups == 0 && liquidLookups == 0 : HasOxymo(),
-            "Directory stays cold before assets; own assets synchronize both registries");
+        Check(language == "en" ? HasOxymo() : recipeLookups == 0 && liquidLookups == 0,
+            "Chemistry waits for the current locale before registering ingredients");
         Check(harmony.GetPatchedMethods().Select(m => m.DeclaringType).OrderBy(t => t.Name)
             .SequenceEqual(new[] { typeof(ModConfigWindow), typeof(NetworkUpgrade) }), "Only settings and network definitions are installed in the main menu");
 
@@ -238,6 +264,7 @@ public static partial class WaterQualityChecks
         return AuditFaults(language, harmony, mod, entry, loadAssets);
 #else
         return CheckGame(language, harmony, mod, entry, package, settings, headless, loadAssets, otherMod);
+#endif
 #endif
     }
 
@@ -276,15 +303,17 @@ public static partial class WaterQualityChecks
         Check((int)AccessTools.Field(prices.GetType(), "CentrifugePrice").GetValue(prices) == 71,
             "Difficulty uses the configured balance even when the package asset event is late");
         Check(Harmony.GetPatchInfo(AccessTools.Method(typeof(MedsItemDirectory), "Injector")).Owners.Contains(Owner) &&
-            Harmony.GetPatchInfo(AccessTools.Method(typeof(ChemFinisherRecipe), "CanOutput")).Owners.Contains(Owner) &&
-            (language == "ru" || Liquid.LiquidDict.ContainsKey("pe_oxymo")), "Factory and saved machine guards precede starting items");
+            Installed("CanOutput") == Ready, "Factories precede starting items and recipe installation waits for localization");
+        GameItem earlyInjector = null;
         if (language == "ru")
         {
             var native = NewItem("large_purple_injector");
+            earlyInjector = native;
+            int beforeWater = liquidLookups;
             native.uniqueId = 713;
             AccessTools.Method(mod.GetType(ModId + ".Immunivax"), "Postfix").Invoke(null, new object[] { native });
-            Check(ChemicalHelper.GetTotalVolume(native) == 4000 && ChemicalProductHelper.GetPurity(native) == 60 && Liquid.LiquidDict.ContainsKey("pe_immunivax") &&
-                ChemFinisherRecipe.GetRecipeById("large_purple_injector") == null, "Starting dose gets numeric chemistry before asset recipes");
+            Check(native.state.GetTag("CURRENT_PART_PE_IMMUNIVAX").GetInt() == 2400 && liquidLookups == beforeWater,
+                "Starting dose persists its numeric composition before liquid initialization: active=" + native.state.GetTag("CURRENT_PART_PE_IMMUNIVAX").GetInt() + ", water=" + beforeWater + "/" + liquidLookups);
         }
         var tickType = mod.GetType(ModId + ".ExpansionTick", true);
         var tick = (Action)Delegate.CreateDelegate(typeof(Action), FormatterServices.GetUninitializedObject(tickType),
@@ -309,7 +338,14 @@ public static partial class WaterQualityChecks
         {
             Locale = language;
             SelectedLocale.Identifier = new UnityEngine.Localization.LocaleIdentifier(language);
-            InitializationCompleted.DynamicInvoke(new object[] { null });
+            Check(LocaleOperations.Replace(), "Released initialization handles report done while their replacements are valid");
+            LocaleOperations.TablesReady = false;
+            localeRetry();
+            Check(!Installed("CanOutput"), "Pending string tables defer the finisher hook");
+            LocaleOperations.TablesReady = true;
+            localeRetry();
+            Check(ChemicalHelper.GetTotalVolume(earlyInjector) == 4000 && ChemicalProductHelper.GetPurity(earlyInjector) == 60,
+                "Deferred starting stock retains its original dose");
             loadAssets();
         }
         else SelectLanguage(language);
@@ -407,10 +443,9 @@ public static partial class WaterQualityChecks
         }
         finally { File.WriteAllText("Balance.json", savedBalance); }
         var recheck = new Harmony("test.locale.recheck");
-        int beforeRecheck = scheduled;
+        int beforeRecheck = localeDelays;
         WantedLocale = language == "en" ? "unavailable-locale" : Locale;
-        if (language == "en")
-            recheck.Patch(AccessTools.Method(typeof(ModHelper), "Delay"), prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(CaptureDelay)));
+
         var assets = (Action<LoadedMod>)AccessTools.Field(typeof(ModHook), "OnModAssetsLoaded").GetValue(null);
         assets(package);
         difficulty.Invoke(null, new object[] { "normal" });
@@ -419,11 +454,11 @@ public static partial class WaterQualityChecks
         {
             var wait = AccessTools.Property(mod.GetType(ModId + ".StorePatches"), "WaitingForLocale");
             assets(package);
-            Check((bool)wait.GetValue(null, null) && scheduled == beforeRecheck + 1 &&
+            Check((bool)wait.GetValue(null, null) && localeDelays == beforeRecheck + 1 &&
                 (bool)AccessTools.Field(entry.GetType(), "sessionReady").GetValue(entry),
                 "Mismatched selected locale schedules one recheck after completing numeric session recovery");
-            pendingDelivery();
-            Check(!(bool)wait.GetValue(null, null) && Installed("OnLiquidChanged") && scheduled == beforeRecheck + 1,
+            localeRetry();
+            Check(!(bool)wait.GetValue(null, null) && Installed("OnLiquidChanged") && localeDelays == beforeRecheck + 1,
                 "A persistent language override finalizes the selected locale once");
             recheck.UnpatchAll(recheck.Id);
         }

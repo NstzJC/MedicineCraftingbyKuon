@@ -36,7 +36,12 @@ namespace MedicineCraftingbyKuon
 
             internal Contents(GameItem source, CentrifugeRatings r)
             {
-                if (source == null || !CanSeparate(source)) return;
+                if (!ChemistryRegistry.IngredientsReady || source == null || !CanSeparate(source)) return;
+                ReadLiquids(source, r);
+            }
+
+            private void ReadLiquids(GameItem source, CentrifugeRatings r)
+            {
                 foreach (var liquid in Liquid.Liquids)
                 {
                     if (!source.state.dict.TryGetValue(liquid.currentPart, out var part) || part.GetInt() <= 0) continue;
@@ -70,7 +75,7 @@ namespace MedicineCraftingbyKuon
 
         internal static Batch PreviewContents(GameItem source, GameItem target, GameItem cell, CentrifugeRatings r, Contents contents, Liquid requested = null)
         {
-            if (source == null) return new Batch(Issue.NoInput);
+            if (!ChemistryRegistry.IngredientsReady || source == null) return new Batch(Issue.NoInput);
             if (target == null) return new Batch(Issue.NoReceiver);
             if (source == target || !CanSeparate(source) || !target.IsTag("LIQUID_CONTAINER_TAG") ||
                 source.unitCount != 1 || target.unitCount != 1) return new Batch(Issue.InvalidContainers);

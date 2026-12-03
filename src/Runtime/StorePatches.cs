@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
-using UnityEngine.Localization.Settings;
 
 namespace MedicineCraftingbyKuon
 {
@@ -11,7 +10,7 @@ namespace MedicineCraftingbyKuon
     internal static class StorePatches
     {
         private static readonly Dictionary<string, PatchBatch> installed = new Dictionary<string, PatchBatch>(StringComparer.Ordinal);
-        private static bool inGame;
+        private static bool inGame, inventoryReady;
         internal static bool SplitFailed { get; private set; }
         internal static bool StackFailed { get; private set; }
         private static bool buyerFailed, inspectionFailed, priceFailed;
@@ -22,11 +21,9 @@ namespace MedicineCraftingbyKuon
         internal static void OnDifficultyApplied()
         {
             inGame = true;
+            inventoryReady = false;
             WaitingForLocale = true;
-            // The native finisher caches localized names before the inventory exists.
-            ChemistryRegistry.RememberNativeNames();
             InstallEarlyGroups();
-            TryInstallLocalized();
         }
 
         internal static void OnInventoryReady()
@@ -39,23 +36,26 @@ namespace MedicineCraftingbyKuon
             Install(ModuleTooltip);
             Install(Inspection);
             Install(LabelProtection);
+            inventoryReady = true;
+            if (!WaitingForLocale) InstallFinisherWindow();
+        }
+
+        private static void InstallFinisherWindow()
+        {
             Install(FinisherWindow);
             var ui = ChemFinisherUIManager.Instance;
             if (ui != null && ui.UIPanel != null && ui.UIPanel.activeSelf)
                 ProductionGuards.RefreshChoices(ui);
         }
 
-        internal static void TryInstallLocalized(bool acceptCurrent = false)
+        internal static void InstallLocalized()
         {
             if (!inGame) return;
-            if (WaitingForLocale)
-            {
-                if (!LocalizationSettings.InitializationOperation.IsDone) return;
-                string actual = LocHelper.GetCurrentLocaleCode();
-                if (string.IsNullOrWhiteSpace(actual) || (!acceptCurrent &&
-                    !string.Equals(actual, LocHelper.ResolveStartupLocale(), StringComparison.OrdinalIgnoreCase))) return;
-                WaitingForLocale = false;
-            }
+            if (inventoryReady && WaitingForLocale) InstallFinisherWindow();
+            WaitingForLocale = false;
+            // Installing this prefix alone runs the native recipe type initializer on Mono.
+            bool recipePermit = Install(OutputEligibility);
+            Fallback(!recipePermit, MachinePermit, "saved finisher selections can bypass recipe permission");
             // Rev13 安装水质补丁时就会缓存原版水质名称，提前安装会让中文或俄文开局沿用英文。
             Install(LiquidChanges);
             Install(Confrontation);
@@ -69,7 +69,7 @@ namespace MedicineCraftingbyKuon
             // The loader removes this owner's patches after OnDisable.
             installed.Clear();
             SplitFailed = StackFailed = buyerFailed = inspectionFailed = priceFailed = false;
-            MarkingFailed = inGame = WaitingForLocale = false;
+            MarkingFailed = inGame = inventoryReady = WaitingForLocale = false;
         }
 
         private static void InstallEarlyGroups()
@@ -96,8 +96,6 @@ namespace MedicineCraftingbyKuon
             Install(Chemist);
             Install(ChemistPrice);
             Install(SmugglerStock);
-            bool recipePermit = Install(OutputEligibility);
-            Fallback(!recipePermit, MachinePermit, "saved finisher selections can bypass recipe permission");
             Install(FinisherSelection);
             bool marked = Install(OutputMarking);
             // A visible recipe must not emit an unmarked item that looks factory-made.

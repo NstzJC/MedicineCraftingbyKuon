@@ -11,11 +11,40 @@ namespace MedicineCraftingbyKuon
         private static ILookup<int, ItemFeature> savedFeatures;
         private static readonly HashSet<GameItem> unreadable = new HashSet<GameItem>();
 
+        private static readonly HashSet<GameItem> pendingFactoryDoses = new HashSet<GameItem>();
+
+        internal static bool DeferFactoryDose(GameItem item, RecipeSpec recipe)
+        {
+            if (ChemistryRegistry.IngredientsReady || recipe == null) return false;
+            if (Entry.ChemistryFailed || Oxymo.HasOtherContents(item)) return true;
+            bool decoding = SaveManager.IsDecoding;
+            bool empty = !decoding && DoseComposition.HasEmptyStock(item);
+            if (recipe.Id != MedicineCatalog.Immunivax && (decoding || empty))
+                DoseComposition.BindColdSoluble(item);
+            if (!decoding)
+            {
+                if (empty) DoseComposition.SeedColdStock(item, recipe);
+                if (item.uniqueId > 0) pendingFactoryDoses.Add(item);
+            }
+            return true;
+        }
+
+        internal static void FinishFactoryDoses()
+        {
+            if (pendingFactoryDoses.Count == 0) return;
+            foreach (var item in pendingFactoryDoses.ToArray())
+            {
+                if (item.uniqueId != 0 && !(item is GameItemElement view && view.IsDestroyed())) TryReprojectItem(item);
+                pendingFactoryDoses.Remove(item);
+            }
+        }
+
         internal static void Reset()
         {
             MedicinePurityPricing.Reset();
             savedFeatures = null;
             unreadable.Clear();
+            pendingFactoryDoses.Clear();
         }
 
         internal static void RememberSavedFeatures()
@@ -35,6 +64,12 @@ namespace MedicineCraftingbyKuon
                 .Concat(GraphUtils.FindAllChildrenType<GameItem>(store.trashcanInvElement)).Where(item => item != null).Distinct();
         }
 
+        internal static void PreserveLoadedFeatures()
+        {
+            var store = EmporiumEntry.Instance;
+            if (savedFeatures != null && store != null) AttachSavedFeatures(StoreItems(store).ToArray());
+        }
+
         internal static void ReprojectAllManagedItems()
         {
             var store = EmporiumEntry.Instance;
@@ -42,11 +77,13 @@ namespace MedicineCraftingbyKuon
             var items = StoreItems(store).ToArray();
             if (savedFeatures != null) AttachSavedFeatures(items);
             MigrateLegacySlot(store, items);
-            foreach (var item in items)
-            {
-                try { ReprojectItem(item); }
-                catch (Exception error) { Entry.Warn("恢复物品 " + item.identifier + " #" + item.uniqueId + "：" + error.Message); }
-            }
+            foreach (var item in items) TryReprojectItem(item);
+        }
+
+        private static void TryReprojectItem(GameItem item)
+        {
+            try { ReprojectItem(item); }
+            catch (Exception error) { Entry.Warn("恢复物品 " + item.identifier + " #" + item.uniqueId + "：" + error); }
         }
 
         private static void AttachSavedFeatures(GameItem[] items)

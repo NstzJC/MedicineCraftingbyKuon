@@ -198,7 +198,8 @@ namespace MedicineCraftingbyKuon
             var influence = MachineModuleSettings.Current;
             var baseRatings = new CertifierRatings(balance, 0, 0, 0, influence);
             var centrifuge = Centrifuge.Ratings(0, 0, 0);
-            string SeparationQuality(string id)
+            string SeparationQuality(string id) => ChemistryRegistry.IngredientsReady ? RegisteredQuality(id) : "—";
+            string RegisteredQuality(string id)
             {
                 if (!Liquid.LiquidDict.TryGetValue(id, out var liquid) || liquid == null || liquid.particleSize < 0) return "—";
                 return MachineReadout.Signed(System.Math.Max(0m, centrifuge.QualityNeeded(liquid.particleSize))) + "%";

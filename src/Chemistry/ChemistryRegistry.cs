@@ -22,12 +22,13 @@ namespace MedicineCraftingbyKuon
         private static readonly Dictionary<Liquid, string> ownedLiquids = new Dictionary<Liquid, string>();
         private static List<ChemFinisherRecipe> syncedRecipes;
 
+        internal static bool IngredientsReady { get; private set; }
         internal static bool CanProjectGrades => syncedRecipes != null && !StorePatches.WaitingForLocale;
 
         // A starting dose may precede the asynchronous asset notification. Only its
         // numeric component is needed here. No recipe or translated label is requested.
         internal static bool PrepareDoseIngredient(RecipeSpec recipe) =>
-            recipe != null && ResolveLiquid(recipe.Ingredient, true) != null;
+            IngredientsReady && recipe != null && ResolveLiquid(recipe.Ingredient, true) != null;
 
         internal static bool CanUseDose(GameItem item)
         {
@@ -39,7 +40,7 @@ namespace MedicineCraftingbyKuon
         // write state. Never use a zero in the effective view to erase stored material.
         internal static bool CanReadContents(GameItem item)
         {
-            if (item?.state?.dict == null || item.modifiedState?.dict == null) return false;
+            if (!IngredientsReady || item?.state?.dict == null || item.modifiedState?.dict == null) return false;
             if (!CheckPartKeys(item.state, out bool saved)) return false;
             if (ReferenceEquals(item.state.dict, item.modifiedState.dict)) return true;
             return CheckPartKeys(item.modifiedState, out bool effective) && (!saved || effective);
@@ -70,25 +71,31 @@ namespace MedicineCraftingbyKuon
 
         internal static bool CanRunReaction(ReactionSpec reaction)
         {
-            if (ResolveLiquid(MedicineCatalog.For(reaction.Drug).Ingredient, false) == null) return false;
+            if (!IngredientsReady || ResolveLiquid(MedicineCatalog.For(reaction.Drug).Ingredient, false) == null) return false;
             foreach (var reagent in reaction.Reagents)
                 if (ResolveLiquid(reagent.Id, false) == null) return false;
             return true;
         }
 
-        internal static bool HasLiquid(string id) => ResolveLiquid(id, false) != null;
+        internal static bool HasLiquid(string id) => IngredientsReady && ResolveLiquid(id, false) != null;
 
         internal static void PrepareDoseIngredients()
         {
             // A saved mixture can contain more than one mod ingredient. Register all
             // numeric part keys before vanilla adds volumes to reconstruct its purity.
-            foreach (var spec in RecipeSpec.All) PrepareDoseIngredient(spec);
+            // Even numeric factory doses use ChemFinisherRecipe.SetCompositionByPurity.
+            // Establish both native tables before enabling any dose processing.
+            if (ChemFinisherRecipe.chemFinisherRecipes == null)
+                throw new System.InvalidOperationException("Native finisher recipes are unavailable");
+            foreach (var spec in RecipeSpec.All) ResolveLiquid(spec.Ingredient, true);
             ResolveLiquid(Liquids.GelMash, true);
             ResolveLiquid(Liquids.ActiveGel, true);
+            IngredientsReady = true;
         }
 
         internal static void EnsureChemistrySynced()
         {
+            if (!IngredientsReady) PrepareDoseIngredients();
             var registry = ChemFinisherRecipe.chemFinisherRecipes;
             string locale = L.LocaleCode;
             bool refreshNames = syncedLocale != locale || syncedRecipes != registry;
@@ -141,7 +148,7 @@ namespace MedicineCraftingbyKuon
         }
 
         internal static bool HasProductionDefinition(RecipeSpec spec) =>
-            ResolveLiquid(spec.Ingredient, false) != null && CheckRecipe(spec, out var row) && row != null;
+            IngredientsReady && ResolveLiquid(spec.Ingredient, false) != null && CheckRecipe(spec, out var row) && row != null;
 
         private static bool CheckRecipe(RecipeSpec spec, out ChemFinisherRecipe found)
         {
@@ -185,12 +192,6 @@ namespace MedicineCraftingbyKuon
             if (!nativeNames.TryGetValue(id, out var names))
                 nativeNames.Add(id, names = new HashSet<string>(System.StringComparer.Ordinal));
             return names;
-        }
-
-        internal static void RememberNativeNames()
-        {
-            foreach (var native in ChemFinisherRecipe.InitRecipes())
-                KnownNames(native.identifier).Add(native.displayName);
         }
 
         private static bool IsKnownNativeName(string id, string current, HashSet<string> names)
@@ -272,6 +273,7 @@ namespace MedicineCraftingbyKuon
             ownedLiquids.Clear();
             syncedRecipes = null;
             syncedLocale = null;
+            IngredientsReady = false;
         }
 
         private static Liquid ResolveLiquid(string id, bool prepare)

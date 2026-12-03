@@ -33,7 +33,7 @@ namespace MedicineCraftingbyKuon
                 a.IsTag(SaveKeys.Extracted) != b.IsTag(SaveKeys.Extracted)))
                 return false;
             if (a.identifier == MedicineCatalog.Immunivax && !SameInjectorTags(a, b)) return false;
-            return SameInspection(a.FindItemFeatureByCategory(SaveKeys.FeatureCategory),
+            return ChemistryRegistry.IngredientsReady && SameInspection(a.FindItemFeatureByCategory(SaveKeys.FeatureCategory),
                 b.FindItemFeatureByCategory(SaveKeys.FeatureCategory)) && SameChemistry(a, b);
         }
 

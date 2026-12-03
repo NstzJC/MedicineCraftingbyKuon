@@ -9,7 +9,8 @@ namespace MedicineCraftingbyKuon
         private static void Postfix(GameItem __result)
         {
             if (!Entry.Enabled || __result == null) return;
-            if (!SaveManager.IsDecoding) EnsureNativeComposition(__result, newStock: true);
+            if (!SaveManager.IsDecoding && !SessionItems.DeferFactoryDose(__result, RecipeSpec.Find(MedicineCatalog.Immunivax)))
+                EnsureNativeComposition(__result, newStock: true);
         }
 
         internal static void EnsureNativeComposition(GameItem item, bool newStock = false)

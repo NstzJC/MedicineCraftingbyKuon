@@ -6,7 +6,8 @@ namespace MedicineCraftingbyKuon
         {
             if (Entry.Enabled && ability == MedicineCatalog.Pink && __result != null)
             {
-                DoseComposition.InitializeComposition(__result, RecipeSpec.Find(MedicineCatalog.Pink));
+                var recipe = RecipeSpec.Find(MedicineCatalog.Pink);
+                if (!SessionItems.DeferFactoryDose(__result, recipe)) DoseComposition.InitializeComposition(__result, recipe);
             }
         }
 

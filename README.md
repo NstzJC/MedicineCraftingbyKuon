@@ -2,7 +2,7 @@
 
 [English](#english)
 
-**Patent Medicine Crafting & Certification** 是 Kuon 为《深空当铺》（Probably Stolen）制作的玩法扩展。Mod ID 为 `MedicineCraftingbyKuon`，当前版本为 `2026.12.03.1`，支持简体中文、英语和俄语。
+**Patent Medicine Crafting & Certification** 是 Kuon 为《深空当铺》（Probably Stolen）制作的玩法扩展。Mod ID 为 `MedicineCraftingbyKuon`，当前版本为 `2026.12.03.2`，支持简体中文、英语和俄语。
 
 七种药从开局即可反应和成型。退休化学家按等级为指南添页，II 级起出售卡迈克尔母版，III 级起出售阿什文医疗母版，IV 级起出售帕斯泰尔母版。阿什文医疗母版基础售价为 1000，提取该厂同位素需要性能 +80%。玩家可以用离心机分离混合液，在制剂成型机完成生产，再选择直接出售或送入药品认证机。认证会改变成品的交易身份，买家的检测能力仍会影响成交。自制免疫宁与市售大紫针使用同一原版物品 ID，来源、真实纯度和认证凭证随实物保存。柜台识破会影响本笔交易，MOD 专属售后索赔已停用。
 
@@ -40,7 +40,7 @@ Steam 玩家可以订阅现版工坊条目，在游戏的模组菜单启用并�
 
 ## English
 
-**Patent Medicine Crafting & Certification** is a gameplay mod for *Probably Stolen* by Kuon. The mod ID is `MedicineCraftingbyKuon`. Version `2026.12.03.1` supports Simplified Chinese, English, and Russian.
+**Patent Medicine Crafting & Certification** is a gameplay mod for *Probably Stolen* by Kuon. The mod ID is `MedicineCraftingbyKuon`. Version `2026.12.03.2` supports Simplified Chinese, English, and Russian.
 
 You can make all seven medicines from day one. Use the Centrifuge to separate your mixture, then use the Chem Finisher to turn it into doses. You can sell them straight away or run them through the Medicine Certifier first. Higher Retired Chemist tiers add guide pages and unlock Master Plates for Carmicheal at Tier II, Ashvin Medical at Tier III and Pastel at Tier IV. The Ashvin Medical plate has a base price of 1000. Extracting Ashvin isotopes requires +80% Performance.
 

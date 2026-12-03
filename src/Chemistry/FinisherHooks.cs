@@ -4,13 +4,14 @@ namespace MedicineCraftingbyKuon
 {
     internal static class ProductionGuards
     {
-        private enum Block { None, Disabled, LicensedPill, MissingStore, Marking, Definition }
+        private enum Block { None, Disabled, LicensedPill, MissingStore, Waiting, Marking, Definition }
 
         private static Block Check(RecipeSpec recipe)
         {
             if (!Entry.Enabled) return Block.Disabled;
             if (recipe.Id == MedicineCatalog.LicensedPill) return Block.LicensedPill;
             if (!PlayerStore.HasInstance) return Block.MissingStore;
+            if (!ChemistryRegistry.IngredientsReady) return Block.Waiting;
             if (recipe.Item.Company != null && StorePatches.MarkingFailed) return Block.Marking;
             return ChemistryRegistry.HasProductionDefinition(recipe) ? Block.None : Block.Definition;
         }
@@ -23,6 +24,7 @@ namespace MedicineCraftingbyKuon
             reason = Check(recipe) switch {
                 Block.Disabled => L.T("mod_disabled_restart", "专利药制作与认证已停用，请重启游戏。"),
                 Block.LicensedPill => L.T("locked_licensed_pill", "请先制作无证噬菌霉素片，再用药品认证机办理认证。操作见《专利药制作及认证指南》。"),
+                Block.Waiting => Entry.ChemistryFailed ? L.T("locked_chemistry_failed", "化学系统初始化失败，请重启游戏。") : "…",
                 Block.MissingStore => L.T("locked_need_save", "载入存档并启用专利药制作与认证后可用。"),
                 Block.Marking => L.T("locked_marking_unavailable", "无法记录成品来源，专利药成型暂不可用。"),
                 Block.Definition => L.T("locked_definition_conflict", "药品或液体定义冲突，暂不可成型。"),

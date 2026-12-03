@@ -18,7 +18,7 @@ public static partial class WaterQualityChecks
         Console.WriteLine("STAGE\t" + WantedLocale + "\t" + stage + "\t" + targets.Length + "\t" + subscriptions.Length);
         Console.WriteLine("EVENTS\t" + stage + "\t" + string.Join(",", subscriptions));
         int expected = stage == "disabled" ? 0 : stage == "menu" || stage == "reenabled-menu" ? 2 :
-            stage == "difficulty" ? 32 : stage == "inventory" ? 39 : 49;
+            stage == "difficulty" ? 31 : stage == "inventory" ? 37 : 49;
         Check(targets.Length == expected && subscriptions.Length == (stage == "disabled" ? 0 : 22) &&
             subscriptions.Distinct().Count() == subscriptions.Length,
             stage + " reached its expected owner and event counts");
@@ -50,7 +50,7 @@ public static partial class WaterQualityChecks
         Snapshot("inventory", harmony, mod);
         Ready = true;
         SelectLanguage(language);
-        if (InitializationCompleted != null) InitializationCompleted.DynamicInvoke(new object[] { null });
+        localeRetry?.Invoke();
         loadAssets();
         Snapshot("localized", harmony, mod);
         var complete = new HashSet<MethodBase>(harmony.GetPatchedMethods());

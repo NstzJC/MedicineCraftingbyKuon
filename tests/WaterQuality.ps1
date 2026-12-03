@@ -1,6 +1,6 @@
 #requires -Version 7.0
 param([string]$ModFolder, [string]$GameRoot = $env:PROBABLY_STOLEN_DIR,
-    [ValidateSet('Lifecycle','Chemistry','ChemistryEarly','ChemistryCold','Items','Supply','Faults','Coverage','Scan','Config')][string]$Audit)
+    [ValidateSet('Lifecycle','ColdLocale','Chemistry','ChemistryEarly','ChemistryCold','Items','Supply','Faults','Coverage','Scan','Config')][string]$Audit, [string]$LocaleGuardSource)
 $ErrorActionPreference = 'Stop'
 if (!$GameRoot) { throw 'Pass -GameRoot or set PROBABLY_STOLEN_DIR.' }
 if (!$ModFolder) { $ModFolder = Join-Path $PSScriptRoot '../src/bin/MedicineCraftingbyKuon' }
@@ -10,15 +10,20 @@ $mod = (Resolve-Path -LiteralPath (Join-Path $ModFolder 'MedicineCraftingbyKuon.
 # The game's GridShape interface uses members unsupported by the Framework 4 compiler.
 $roslyn = dotnet msbuild (Join-Path $PSScriptRoot '../src/MedicineCraftingbyKuon.csproj') -nologo -getProperty:RoslynTargetsPath
 $csc = (Resolve-Path -LiteralPath (Join-Path $roslyn 'bincore/csc.dll')).Path
+if ($LocaleGuardSource) { $LocaleGuardSource = (Resolve-Path -LiteralPath $LocaleGuardSource).Path }
 $dir = [IO.Directory]::CreateTempSubdirectory('medicine-water-').FullName
 $resolver = $null
 $probe = $null
 Push-Location -LiteralPath $dir
 try {
-    $refs = 'mscorlib','netstandard','System','System.Core','System.Xml','System.Xml.Linq','0Harmony','Assembly-CSharp','UnityEngine.CoreModule','UnityEngine.AudioModule','UnityEngine.UI','Unity.Localization'
+    $refs = 'mscorlib','netstandard','System','System.Core','System.Xml','System.Xml.Linq','0Harmony','Assembly-CSharp','UnityEngine.CoreModule','UnityEngine.AudioModule','UnityEngine.UI','Unity.Localization','Unity.ResourceManager'
     if ($Audit -eq 'Config') { $refs += 'Newtonsoft.Json' }
     $refs = $refs | ForEach-Object { '/reference:' + (Join-Path $managed "$_.dll") }
-    $probeSources = @((Join-Path $PSScriptRoot 'WaterQualityProbe.cs'), (Join-Path $PSScriptRoot 'MachineWindowProbe.cs'))
+    if ($LocaleGuardSource) {
+        & dotnet $csc /nologo /noconfig /nostdlib+ /target:library /out:LiquidLocaleGuard.dll @refs $LocaleGuardSource
+        if ($LASTEXITCODE) { throw 'Could not compile the supplied Liquid Locale Guard source.' }
+    }
+    $probeSources = @((Join-Path $PSScriptRoot 'WaterQualityProbe.cs'), (Join-Path $PSScriptRoot 'MachineWindowProbe.cs'), (Join-Path $PSScriptRoot 'LocaleOperations.cs'))
     $defines = @()
     if ($Audit) {
         $sourceName = switch ($Audit) {
@@ -75,7 +80,7 @@ try {
         'UnityEngine.UIModule' = @{ 'Canvas' = 'get_scaleFactor' }
         'UnityEngine.AudioModule' = @{ 'AudioSource' = 'PlayHelper' }
     }
-    if ($Audit -in 'Lifecycle','Config','Items') {
+    if ($Audit -in 'Lifecycle','ColdLocale','Config','Items') {
         $nativeServices['UnityEngine.CoreModule']['Application'] += 'get_persistentDataPath'
     }
     if ($Audit -eq 'Config') {
@@ -84,7 +89,7 @@ try {
     if ($Audit -eq 'Chemistry') {
         $nativeServices['UnityEngine.AudioModule']['AudioSource'] = 'PlayHelper','set_clip'
     }
-    $sceneAssemblies = @('Assembly-CSharp','Unity.Localization','Unity.ResourceManager') + $nativeServices.Keys
+    $sceneAssemblies = @('Assembly-CSharp','Unity.Localization') + $nativeServices.Keys
     if ($Audit -eq 'Scan') { $sceneAssemblies = @('UnityEngine.CoreModule') }
     foreach ($dll in $sceneAssemblies) {
         $module = [Mono.Cecil.ModuleDefinition]::ReadModule((Join-Path $managed "$dll.dll"), $options)
@@ -144,26 +149,16 @@ try {
                     $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
                     $method = $ls.Methods | Where-Object Name -eq 'get_InitializationOperation'
                     $method.Body = [Mono.Cecil.Cil.MethodBody]::new($method)
-                    $method.Body.InitLocals = $true
-                    $method.Body.Variables.Add([Mono.Cecil.Cil.VariableDefinition]::new($method.ReturnType))
+                    $ops = $probe.GetType('LocaleOperations')
                     $il = $method.Body.GetILProcessor()
-                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldloc_0)
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Call, $module.ImportReference(($ops.Methods | Where-Object Name -eq 'Initialization')))
                     $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
-                }
-                'Unity.ResourceManager' {
-                    # Capture the completion subscription on the scene-free initialization handle.
-                    $completed = $module.GetType('UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle`1').Methods |
-                        Where-Object Name -eq 'add_Completed'
-                    $completed.Body = [Mono.Cecil.Cil.MethodBody]::new($completed)
-                    $il = $completed.Body.GetILProcessor()
+                    $getTable = $module.GetType('UnityEngine.Localization.Settings.LocalizedDatabase`2').Methods | Where-Object Name -eq 'GetTableAsync'
+                    $getTable.Body = [Mono.Cecil.Cil.MethodBody]::new($getTable)
+                    $il = $getTable.Body.GetILProcessor()
                     $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_1)
-                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Stsfld, $module.ImportReference(($checks.Fields | Where-Object Name -eq 'InitializationCompleted')))
-                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
-                    $method = $module.GetType('UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle`1').Methods |
-                        Where-Object Name -eq 'get_IsDone'
-                    $method.Body = [Mono.Cecil.Cil.MethodBody]::new($method)
-                    $il = $method.Body.GetILProcessor()
-                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldsfld, $module.ImportReference(($checks.Fields | Where-Object Name -eq 'Ready')))
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Call, $module.ImportReference(($ops.Methods | Where-Object Name -eq 'Table')))
+                    $il.Emit([Mono.Cecil.Cil.OpCodes]::Unbox_Any, $getTable.ReturnType)
                     $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
                 }
                 default {
@@ -238,6 +233,17 @@ try {
                 Run-Locale 'zh'
             }
         } finally { $env:MEDICINE_AUDIT_CHEMISTRY_MODE = $previousMode }
+    } elseif ($Audit -eq 'ColdLocale') {
+        $previousOrder = $env:MEDICINE_GUARD_ORDER
+        try {
+            $orders = if ($LocaleGuardSource) { 'off','before','after' } else { 'off' }
+            foreach ($order in $orders) {
+                $env:MEDICINE_GUARD_ORDER = $order
+                foreach ($language in 'zh','en','ru') { Run-Locale $language }
+            }
+            $env:MEDICINE_GUARD_ORDER = 'poisoned'
+            Run-Locale 'zh'
+        } finally { $env:MEDICINE_GUARD_ORDER = $previousOrder }
     } elseif ($Audit -eq 'Config') {
         foreach ($language in 'zh','en','ru') {
             Run-Locale $language

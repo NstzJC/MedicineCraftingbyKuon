@@ -249,6 +249,9 @@ public static partial class WaterQualityChecks
             dropdownIndices[purityWidget] = purityIndex;
             for (int i = 0; i < keys.Length; i++) onType[widgets[keys[i]]](chosen[i].ToString(System.Globalization.CultureInfo.InvariantCulture));
             AccessTools.Method(typeof(ModConfigWindow), "Apply").Invoke(null, new object[] { menu, config });
+            // The guide's particle-size reference becomes available after locale/tables.
+            Ready = true;
+            ((Action<LoadedMod>)AccessTools.Field(typeof(ModHook), "OnModAssetsLoaded").GetValue(null))(package);
             var saved = (JArray)JObject.Parse(File.ReadAllText(path))["entries"];
             Check((string)saved.Single(j => (string)j["key"] == key)["value"] == canonical[expected] &&
                 (string)saved.Single(j => (string)j["key"] == purityKey)["value"] == purityOptions[purityIndex] && ActiveBaseline() == purityOptions[purityIndex] &&

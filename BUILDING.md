@@ -71,6 +71,10 @@ dotnet run --project ./tests/CoreRules/CoreRules.csproj -c Release
 
 冷启动回归包含资源晚于开局药品、同语言注册表缺项、切换语言、禁用再启用。经营测试使用真实 ModHook 和存档回执，替代 Unity 计时与货架放置服务，统计空闲帧读取次数，并检验满柜赠书、周一芯片续放、换档取消重试和损坏回执保护。
 
+### 冷启动与 Liquid Locale Guard
+
+运行 `WaterQuality.ps1 -Audit ColdLocale`，可在游戏自带 Mono 中检查中、英、俄冷启动、失效句柄、晚到的字符串表、开局药立即存读，以及原版液体类型先前初始化失败的情况。传入 `-LocaleGuardSource` 和玩家提供的 `LiquidLocaleGuardMod.cs` 文件路径，还会在隔离目录编译 Guard，增加两种加载顺序；每种顺序和语言都使用新进程。
+
 ### 按玩法查找代码
 
 | 要维护的功能 | 从这里开始 |

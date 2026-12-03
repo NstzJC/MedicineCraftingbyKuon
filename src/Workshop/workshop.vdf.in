@@ -6,6 +6,8 @@
     "previewfile"     "@PACKAGE@/preview.gif"
     "changenote"      "@VERSION@
 
+调整了开局和读档时的制药初始化，避免本 MOD 过早读取原版液体名和配方名。已验证可与 Liquid Locale Guard 同时启用。
+
 Gameplay updates
 
 • I refactored the code around adapters, brought related gameplay rules together, improved compatibility, and added automatic migration for older saves. This should make bugs less likely.
