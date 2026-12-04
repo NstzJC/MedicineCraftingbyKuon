@@ -718,6 +718,95 @@ public static partial class WaterQualityChecks
         return false;
     }
 
+    private static void GivePourTestHandler(GameItemElement __instance)
+    {
+        if (__instance.handler == null)
+            AccessTools.Field(typeof(GameItemElement), "<handler>k__BackingField").SetValue(__instance, StandIn<TreeNodeRender>());
+    }
+
+    private static void AuditImmunivaxReturn(Func<GameItem> makeDose)
+    {
+        var scene = new Harmony("audit.medicine.immunivax.pour");
+        var master = AccessTools.Field(typeof(GameMaster), "<current>k__BackingField");
+        var audio = AccessTools.Field(typeof(AudioManager), "mInstance");
+        var oldMaster = master.GetValue(null);
+        var oldAudio = audio.GetValue(null);
+        var destroyed = AccessTools.Field(typeof(GameItemElement), "destroyed");
+        var mod = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == ModId);
+        var reproject = AccessTools.Method(mod.GetType(ModId + ".SessionItems"), "ReprojectItem");
+        try
+        {
+            master.SetValue(null, StandIn<GameMaster>());
+            audio.SetValue(null, StandIn<AudioManager>());
+            scene.Patch(AccessTools.Method(typeof(AudioManager), "TryPlayOne", new[] { typeof(string[]) }),
+                prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(SkipRendering)));
+            // Split children have no renderer in this fixture. Native Destroy still removes the item.
+            scene.Patch(AccessTools.Method(typeof(GameItemElement), "Destroy"),
+                prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(GivePourTestHandler)));
+            var empty = AuditBottle(20);
+            GeneralHelper.SetItemOwned(empty);
+            var retail = PreBuiltItemHelper.CreateRealGenuineInjector();
+            GeneralHelper.SetItemOwned(retail);
+            GivePourTestHandler((GameItemElement)retail);
+            Check(!retail.MayTarget(empty) && !retail.CanTarget(empty), "Retail Immunivax retains its native targeting");
+
+            var fresh = makeDose();
+            void Prepare(GameItem dose)
+            {
+                GivePourTestHandler((GameItemElement)dose);
+                GeneralHelper.SetItemOwned(dose);
+            }
+            Prepare(fresh);
+            var parts = Liquid.Liquids.ToDictionary(l => l.identifier, l => LiquidAmount(fresh, l.identifier));
+            Check(parts.Values.Sum() == 4000 && parts["pe_immunivax"] == 3520, "Finisher gives a measured 4 mL Immunivax dose");
+            Check(fresh.MayTarget(empty) && fresh.CanTarget(empty), "Crafted Immunivax can target an owned empty bottle");
+            fresh.Target(empty);
+            Check((bool)destroyed.GetValue(fresh) && parts.All(p => LiquidAmount(empty, p.Key) == p.Value),
+                "Native targeting transfers every component and consumes the single injector");
+
+            var saved = makeDose();
+            Prepare(saved);
+            saved.DisableTag("SOLUBLE_TAG"); // Old self-made needles were saved without this tag.
+            var nodes = SaveManager.EncodeNodes(saved);
+            foreach (var node in nodes) { node.OnBeforeSerialize(); node.OnAfterDeserialize(); }
+            var restored = SaveManager.DecodeNodes(nodes);
+            int foreignCalls = 0;
+            restored.onThisTargetItemFunc += (source, target) => foreignCalls++;
+            reproject.Invoke(null, new object[] { restored });
+            reproject.Invoke(null, new object[] { restored });
+            Prepare(restored);
+            var nearlyFull = AuditBottle(20, ("water", 19000));
+            GeneralHelper.SetItemOwned(nearlyFull);
+            Check(restored.MayTarget(nearlyFull) && restored.CanTarget(nearlyFull), "Loaded dose can target a bottle with 1 mL free");
+            restored.Target(nearlyFull);
+            Check(foreignCalls == 1 && (bool)destroyed.GetValue(restored) && WaterHelper.GetTotalVolume(nearlyFull) == 20000 &&
+                parts.All(p => LiquidAmount(nearlyFull, p.Key) == p.Value + (p.Key == "water" ? 16000 : 0)),
+                "Native overflow displaces 3 mL of water and transfers the dose once after repeated projection");
+
+            var stack = makeDose();
+            Prepare(stack);
+            stack.unitCount = 3;
+            var split = stack.GetSplitItem(1);
+            Prepare(split);
+            Check(split.MayTarget(empty) && split.CanTarget(empty), "A split crafted needle retains bottle targeting");
+            reproject.Invoke(null, new object[] { stack });
+            var receiver = AuditBottle(20);
+            GeneralHelper.SetItemOwned(receiver, false);
+            Check(!stack.CanTarget(receiver), "A merchant bottle cannot receive an owned dose");
+            GeneralHelper.SetItemOwned(receiver);
+            stack.Target(receiver);
+            Check(stack.unitCount == 1 && !(bool)destroyed.GetValue(stack) &&
+                parts.All(p => LiquidAmount(receiver, p.Key) == p.Value && LiquidAmount(stack, p.Key) == p.Value),
+                "Returning one dose from an existing stack preserves the remaining injector and its composition");
+        }
+        finally
+        {
+            scene.UnpatchAll(scene.Id);
+            master.SetValue(null, oldMaster);
+            audio.SetValue(null, oldAudio);
+        }
+    }
+
     private static void AuditFinisherBoundaries()
     {
         var scene = new Harmony("audit.medicine.finisher.scene");
@@ -760,6 +849,10 @@ public static partial class WaterQualityChecks
                 run();
                 return bottle;
             }
+            AuditImmunivaxReturn(() => {
+                Pack(4000, "large_purple_injector", AuditBottle(20, ("pe_immunivax", 4000)));
+                return finishedDose;
+            });
             var shortBottle = Pack(recipe.requiredVolume - 1);
             Check(finishedDose == null && gradedForAchievement == null && WaterHelper.GetTotalVolume(shortBottle) == recipe.requiredVolume - 1,
                 "Insufficient material leaves the native machine button's input intact");

@@ -228,6 +228,7 @@ try {
         & (Join-Path $dir 'WaterQualityProbe.exe') $root $language $package
         if ($LASTEXITCODE) { throw "Water quality regression failed for $language ($LASTEXITCODE)." }
     }
+    $languages = 'zh','en','ru','fr','es','de','ja','pl'
     if ($Audit -eq 'ChemistryCold') {
         $previousMode = $env:MEDICINE_AUDIT_CHEMISTRY_MODE
         try {
@@ -242,20 +243,20 @@ try {
             $orders = if ($LocaleGuardSource) { 'off','before','after' } else { 'off' }
             foreach ($order in $orders) {
                 $env:MEDICINE_GUARD_ORDER = $order
-                foreach ($language in 'zh','en','ru') { Run-Locale $language }
+                foreach ($language in $languages) { Run-Locale $language }
             }
             $env:MEDICINE_GUARD_ORDER = 'poisoned'
             Run-Locale 'zh'
         } finally { $env:MEDICINE_GUARD_ORDER = $previousOrder }
     } elseif ($Audit -eq 'Config') {
-        foreach ($language in 'zh','en','ru') {
+        foreach ($language in $languages) {
             Run-Locale $language
             Run-Locale $language
         }
     } elseif ($Audit -eq 'Scan') {
         Run-Locale 'zh'
     } else {
-        foreach ($language in 'zh','en','ru') { Run-Locale $language }
+        foreach ($language in $languages) { Run-Locale $language }
     }
 } finally {
     if ($probe) { $probe.Dispose() }

@@ -39,7 +39,7 @@ namespace MedicineCraftingbyKuon
             };
         }
 
-        private static bool CanDissolve(GameItem item, GameItem target) =>
+        internal static bool CanDissolve(GameItem item, GameItem target) =>
             ChemistryRegistry.IngredientsReady && target != null && target.IsTag("LIQUID_CONTAINER_TAG") &&
             GeneralHelper.IsItemOwned(item) && GeneralHelper.IsItemOwned(target);
 

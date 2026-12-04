@@ -62,6 +62,7 @@ public static partial class WaterQualityChecks
         var pharma = ItemConditionList.CreatePharmaGrade();
         Check(feature.GetCurrentValueMod() == 0 && other.GetCurrentValueMod() == 40 &&
             ReferenceEquals(feature.realCondition, other.realCondition), "PURITY items share a condition but use separate prices");
+        AuditPricingReload(scene, player, feature);
         feature.fakeCondition = pharma;
         feature.isFeatureMatch = false;
         Check(original.GetNegociatedValue() == 211 && feature.GetFormattedFakeModifier().Contains("+32%") &&
@@ -169,6 +170,68 @@ public static partial class WaterQualityChecks
             player.storeReputations = previousReputations;
             optionField.SetValue(null, previousOption);
             SelectPurityStandard("street_standard");
+        }
+    }
+
+    private static int foreignPriceReads;
+    private static void CountForeignPriceRead() => foreignPriceReads++;
+
+    private static void AuditPricingReload(Harmony scene, PlayerStore player, ItemFeature baselineGrade)
+    {
+        var holder = StandIn<StoreClientInstance>();
+        AccessTools.Field(typeof(StoreClientInstance), "storeClient").SetValue(holder, new StoreClient {
+            clientIntent = StoreClient.ClientIntent.BUY, clientFaction = "FACTION_LOWER_LEVEL", CanExposeChem = true
+        });
+        var dose = DirectoryMaster.Item("large_purple_injector", true);
+        GeneralHelper.SetItemOwned(dose);
+        AuditModMethod("BrandCertification", "MarkOutput").Invoke(null, new object[] { dose });
+        var pendingId = (string)AccessTools.Field(itemsMod.GetType(ModId + ".SaveKeys"), "PendingFeature").GetRawConstantValue();
+        var pending = dose.FindItemFeatureByID(pendingId);
+        var shared = AccessTools.Method(typeof(ItemFeature), nameof(ItemFeature.GetCurrentValueMod));
+        var observer = new HarmonyMethod(typeof(WaterQualityChecks), nameof(CountForeignPriceRead));
+        var owner = new Harmony(Owner);
+        var previousBuyer = player.currentClientInstance;
+        try
+        {
+            player.currentClientInstance = holder;
+            scene.Patch(shared, postfix: observer);
+            long originalQuote = dose.GetNegociatedValue();
+            void CheckPrices(string stage)
+            {
+                foreignPriceReads = 0;
+                int discount = pending.GetCurrentValueMod(), purity = baselineGrade.GetCurrentValueMod();
+                int reads = foreignPriceReads;
+                long quote = dose.GetNegociatedValue();
+                var installed = Harmony.GetPatchInfo(shared).Postfixes.Where(p => p.owner == Owner).ToArray();
+                Check(discount == -25 && purity == 0 && reads == 2 && quote == originalQuote &&
+                    installed.Count(p => p.PatchMethod == AuditModMethod("PendingMedicineQuote", "Postfix")) == 1 &&
+                    installed.Count(p => p.PatchMethod == AuditModMethod("MedicinePurityPricing", "Postfix")) == 1,
+                    $"PRICE RELOAD {stage}: analyzer {discount}%, purity {purity}%, quote {quote}, foreign reads {reads}");
+            }
+            void ReloadPurity()
+            {
+                var setter = AccessTools.Method(typeof(ChemicalProductHelper), nameof(ChemicalProductHelper.SetPurityFeature),
+                    new[] { typeof(GameItem), typeof(ItemCondition), typeof(ItemCondition) });
+                owner.Unpatch(setter, AuditModMethod("PurityFeatureOwner", "Postfix"));
+                AuditModMethod("StorePatches", "InstallLocalized").Invoke(null, null);
+                CheckPrices("purity");
+            }
+            void ReloadCounter()
+            {
+                var target = AccessTools.Method(typeof(ContrabandHelper), nameof(ContrabandHelper.ApplyContrabandFeature));
+                owner.Unpatch(target, AuditModMethod("PendingContrabandPremium", "Prefix"));
+                AuditModMethod("StorePatches", "OnInventoryReady").Invoke(null, null);
+                CheckPrices("counter");
+            }
+            CheckPrices("baseline");
+            ReloadPurity();
+            ReloadCounter();
+            ReloadPurity();
+        }
+        finally
+        {
+            scene.Unpatch(shared, observer.method);
+            player.currentClientInstance = previousBuyer;
         }
     }
 }

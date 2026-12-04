@@ -1,0 +1,341 @@
+# Fabricación y certificación de medicamentos con patente — español (España)
+mod_name,Fabricación y certificación de medicamentos con patente
+type_chemical,Reactivo químico
+list_sep,", "
+none,Ninguno
+volume_ml,{0} mL
+volume_ul,{0} µL
+
+# Principios activos y medicamentos
+liq_antibiotic,Phagimycin
+liq_salve,Ungüento Nightingale
+liq_immunivax,Base de Inmunivax
+liq_synaprest,Neuralax
+liq_oxymo,Oxyplús
+liq_unknown,Componente desconocido
+
+drug_phagimycin_short,Phagimycin
+drug_oxymo_short,Oxyplús
+drug_immunivax_short,Inmunivax
+drug_synaprest_short,Neuralax
+immunivax_self_batch,Lote de fabricación propia
+
+# El químico y su red de contactos
+channel_chemist,Químico
+channel_chemist_tier,Químico {0}
+upgrade_chemist_2,Recibes el manual con las recetas de Phagimycin, Oxyplús y Disipadina. El químico empieza a vender la matriz de Farma Carmicheal.
+upgrade_chemist_3,El manual incorpora las recetas del ungüento Nightingale, el Inmunivax y la «sangre azul». El químico empieza a vender la matriz de Ashvin Medical.
+upgrade_chemist_4,El manual incorpora la receta de Neuralax. El químico trae la matriz de pastel Inc. y vende inyectores de Neuralax de fábrica al {1} % del precio habitual. Unidades por visita: {0}.
+chemist_visit_discount,Oferta del químico jubilado · {0} % del precio habitual
+notify_guide_delivered,Ya tienes el manual de medicamentos con patente. Búscalo en el mostrador trasero o en tu inventario.
+mod_disabled_restart,El mod de fabricación y certificación de medicamentos está desactivado. Reinicia el juego.
+locked_marking_unavailable,Producción suspendida: no se puede registrar el origen del medicamento.
+locked_chemistry_failed,No se ha podido iniciar el sistema químico. Reinicia el juego.
+locked_definition_conflict,Producción suspendida por un conflicto entre definiciones de medicamentos o líquidos.
+locked_licensed_pill,Fabrica primero la píldora de Phagimycin no autorizada y certifícala en la certificadora. Consulta el manual para ver los pasos.
+locked_need_save,Carga una partida con el mod de fabricación y certificación de medicamentos activado.
+
+# Uso de Neuralax
+synaprest_cannot_use,No se puede usar Neuralax: {0}
+synaprest_err_not_black,Necesitas un inyector de Neuralax.
+synaprest_err_disabled,El mod está desactivado. Reinicia el juego para usar Neuralax.
+synaprest_err_no_save,No hay ninguna partida cargada.
+synaprest_err_not_in_inv,El medicamento no está en un inventario accesible.
+synaprest_err_not_owned,El medicamento debe ser tuyo.
+synaprest_err_no_comp,Faltan datos sobre la composición o la pureza del Neuralax.
+synaprest_err_low_purity,La pureza es inferior al {0} %.
+synaprest_err_no_addiction,No tienes ninguna adicción que se pueda tratar.
+synaprest_tip_effect,A partir del {0} % de pureza, cada dosis elimina una de tus adicciones al azar.
+synaprest_tip_purity,Pureza real: {0} %
+synaprest_tip_blocked,No se puede usar: {0}
+
+# Certificación y procedencia
+cert_public_yes,Certificación válida
+cert_public_no,Sin certificar
+cert_defect_poor,Solo lleva el logotipo
+cert_defect_wrong_iso,El isótopo no corresponde al titular de la patente
+cert_defect_flawed,Expediente de certificación incompleto
+cert_defect_wrong,El fabricante no coincide
+cert_label_full,Certificación completa
+cert_label_isotope,Certificación isotópica
+cert_label_network,Registro en línea
+cert_label_stamp,Solo logotipo
+cert_label_pending,Sin certificar
+cert_tip_status,Estado de la certificación: {0}
+cert_label_wrong_stamp,Logotipo de otro fabricante
+cert_label_wrong_iso,Isótopo incorrecto
+cert_record_isotope,Isótopo del fabricante
+cert_record_network,Registro en línea válido
+cert_label_missing_stamp,Falta el logotipo ({0})
+cert_tip_origin_factory,Procedencia: fabricante original
+cert_tip_origin_nonfactory,Procedencia: fabricación no original
+cert_tip_extract_none,Sin isótopo marcador extraíble
+cert_tip_extract_done,Isótopo marcador ya extraído
+cert_tip_extract_ready,Isótopo marcador disponible
+
+# Matrices y conversaciones en el mostrador
+company_carmicheal,Farma Carmicheal
+company_ashvins,Ashvin Medical
+company_pastel,pastel Inc.
+plate_carmicheal_name,Matriz de marcado de Farma Carmicheal
+plate_ashvins_name,Matriz de marcado de Ashvin Medical
+plate_pastel_name,Matriz de marcado de pastel Inc.
+plate_desc,<size=100%>Introduce la matriz en la certificadora para imprimir el logotipo del fabricante en todo el lote.</size>\n<size=100%>La matriz es reutilizable.</size>
+confront_poor,Aquí solo hay un logotipo impreso. La certificación de este lote no cuadra.
+confront_wrong_iso,Según mi analizador, este isótopo no es del titular de la patente.
+confront_flawed,Mi analizador dice que al expediente de certificación le faltan datos.
+confront_wrong,Este fabricante ni siquiera produce ese medicamento.
+confront_dec_upper," No me quedo con el lote."
+confront_dec_chem," Te doy el {0} de lo que vale un lote sin licencia. Ni un crédito más."
+confront_dec_lower," Te lo compro a precio de medicamento sin licencia."
+
+# Chip de intrusión
+chip_name,Chip de intrusión en redes
+chip_desc,En la red oscura se lo quitan de las manos. ¿Quién lo fabrica? A saber. Con él podrías organizar un buen escándalo, pero si le tienes aprecio al pellejo, mejor algo discreto… como meterlo en una certificadora y colar unos números de serie válidos en los registros de las farmacéuticas.
+chip_tip_night_label,"Progreso por noche: "
+chip_tip_night_val,+{0} pts.{1}
+chip_tip_perf_label,"Por cada +1 % de rendimiento: "
+chip_tip_perf_val,+{0} pts. por noche
+chip_tip_prog_label,"Progreso de la intrusión: "
+chip_tip_charges_label,"Registros acumulados: "
+chip_tip_charges_val,{0}
+chip_note_uninstalled," (sin instalar, base: {0} pts.)"
+chip_note_not_ready," (máquina no disponible)"
+chip_note_no_power," (energía insuficiente)"
+
+# Certificadora de medicamentos
+certifier_name,Certificadora de medicamentos
+certifier_desc,Extrae isótopos de medicamentos de fábrica y artículos de marca. Los almacena por fabricante. Introduce una matriz para certificar medicamentos o un chip para acumular registros por la noche.
+panel_modules,Módulos
+panel_drugs,Fármacos y donantes
+panel_plate,Matriz
+panel_certify,Certificación
+cert_btn_0,Imprimir logotipo
+cert_btn_1,Certificar con isótopo
+cert_btn_2,Registrar en línea
+cert_btn_3,Certificación completa
+cert_btn_extract,Extraer isótopo
+certifier_smart_extract,Extracción selectiva
+certifier_smart_extract_tip,Conserva parte del isótopo en los medicamentos de fábrica. La cantidad extraída depende de la eficiencia. En los demás artículos de marca se extrae lo mismo con ambos modos.
+certifier_err_smart_zero,La extracción selectiva da 0 µL por medicamento de fábrica. Sube la eficiencia a +{0} % o desactiva este modo.
+certifier_mod_perf,Progreso de la intrusión por noche: {0} pts.
+certifier_mod_eff,Energía por lote: {0} kJ, energía por noche de intrusión: {1} %, isótopo por dosis irradiada: {2} %
+certifier_mod_qual,Medicamentos que admite: {0}/{1}
+certifier_err_machine,Necesitas una máquina que sea tuya y funcione
+certifier_err_plate,Introduce una matriz que sea tuya
+certifier_offline_plate,Las gamas baja y media de Farma Carmicheal no necesitan registro en línea.
+certifier_err_quality,Mejora la calidad de la máquina para certificar el lote
+certifier_err_no_drugs,No hay medicamentos aptos para certificar
+certifier_err_iso_short,No hay suficiente isótopo de este fabricante. Se necesitan {0} µL
+certifier_err_chip,Registros necesarios: {0}. Disponibles en el chip: {1}.
+certifier_tray_size,Bandeja: {0} × {1} (filas × columnas). Registros por lote: {2}
+certifier_tray_next,Arrastra lingotes de metal a la máquina ({0}/{1}).\nSiguiente ampliación: {2} columnas más. Registros por lote: {3}.
+certifier_tray_max,La bandeja ya tiene el tamaño máximo.
+certifier_tray_progress,Ampliación de la bandeja · Lingotes colocados: {0}/{1}
+certifier_tray_expanded,Bandeja ampliada a {0} × {1} (filas × columnas). Registros por lote: {2}.
+certifier_err_power,Energía insuficiente
+certifier_err_perf,Mejora el rendimiento para extraer isótopos
+certifier_err_no_donors,Ningún artículo contiene isótopos extraíbles
+certifier_err_stock_full,Depósito lleno
+certifier_err_batch_too_large,El lote requiere más isótopo del que cabe en el depósito. Certifica menos unidades a la vez.
+certifier_locked_perf,{0} (rend. necesario: {1} %)
+certifier_locked_qual,{0} (calidad necesaria: {1} %)
+certifier_plate_readout,Matriz instalada: {0}
+certifier_plate_stock,"  Isótopo disponible: {0}"
+certifier_extract_preview,Cantidad que entrará en el depósito: {0}.
+certifier_issuer_placeholder,fabricante de la matriz
+certifier_drugs_count,los medicamentos de la bandeja (unidades: {0})
+certifier_drugs_generic,los medicamentos de la bandeja
+certifier_tip_print,Imprimir en {0} el logotipo del fabricante ({1}).
+certifier_tip_reprint_only,{0}\nA este lote solo le falta el logotipo.
+certifier_tip_iso_batch,Unidades que se van a irradiar: {0}, a razón de {1} µL por unidad.\nIsótopo del fabricante ({2}): {3} µL en total.
+certifier_tip_iso_generic,Irradiar los medicamentos pendientes.\nIsótopo del fabricante ({0}): {1} µL por unidad.
+certifier_tip_net_head,Usar las cargas del chip (registros: {1}).\nAcceder a la base de datos del fabricante ({0}).
+certifier_tip_net_both,\nRegistrar las unidades pendientes a nombre del fabricante ({0}).
+certifier_tip_net_only,\nRegistrar {0} a nombre del fabricante ({1}).
+certifier_cap_drugs,Certifica: {0}
+certifier_cap_verb,certificar
+certifier_cap_extract,Falta un {0} % de rendimiento para extraer el isótopo marcador de {1}.
+certifier_btn_power,Energía por lote: {0} kJ.
+certifier_btn_locked_perf,Rendimiento insuficiente ({0}): {1}
+certifier_btn_locked_qual,Calidad insuficiente ({0}): {1}
+certifier_notify_extract,Isótopo almacenado: {0}.
+certifier_notify_cert,Operación completada: {0}. Unidades tratadas: {1}.
+
+# Centrifugadora
+centrifuge_name,Centrifugadora
+centrifuge_desc,Pulsa el nombre subrayado de un componente para ver cuánto se puede obtener. Pulsa «Iniciar» para ejecutar un ciclo. La máquina elige primero las partículas de mayor tamaño y, en caso de empate, el componente de mayor volumen.
+panel_input,Frasco de entrada
+panel_output,Frasco receptor
+panel_centrifuge,Centrifugación
+centrifuge_btn_start,Iniciar
+centrifuge_mod_perf,Máximo por ciclo: {0} mL
+centrifuge_mod_eff,Energía por ciclo: {0} kJ
+centrifuge_mod_qual,Tamaño mínimo: {0}
+centrifuge_avail_label,"Se puede separar: "
+centrifuge_sep_verb,separar
+centrifuge_yield,Cantidad prevista de {0}: {1}
+centrifuge_upto,hasta {0}
+centrifuge_err_no_in,Coloca un frasco de entrada
+centrifuge_err_no_out,Coloca un frasco receptor
+centrifuge_err_containers,Coloca un recipiente distinto a cada lado
+centrifuge_err_no_bat,Coloca una batería
+centrifuge_err_not_owned,Usa tus propios frascos y tu batería
+centrifuge_err_out_full,El frasco receptor está lleno
+centrifuge_err_low_perf,Rendimiento insuficiente. Ajusta los módulos
+centrifuge_err_small_particle,Las partículas restantes son de tamaño inferior a {0}
+centrifuge_err_empty,El frasco de entrada está vacío
+centrifuge_err_power,Se necesitan {0} kJ
+centrifuge_err_unavail,Ya no se puede separar este componente
+centrifuge_err_disabled,El mod está desactivado
+centrifuge_err_buy,Compra la máquina para usarla
+centrifuge_err_broken,Primero hay que reparar la máquina
+
+# Módulos y animación
+stat_perf,Rendimiento
+stat_eff,Eficiencia
+stat_qual,Calidad
+machine_need_quality,"Falta un {0} % de calidad para {1}: "
+motion_cfg_cat,Animación de las máquinas
+module_factor_section,Efectos de los módulos
+module_performance_factor,Multiplicador de rendimiento
+module_factor_tip,Cuanto mayor sea el multiplicador, menor será la bonificación del módulo necesaria para conseguir el mismo efecto.
+module_performance_example,Con un +{0} % de rendimiento, la centrifugadora separa hasta {1} por ciclo y la certificadora acumula {2} puntos de intrusión por noche.
+module_extract_ready,La certificadora ya puede extraer isótopos marcadores de estos fabricantes: {0}.
+module_extract_next,Falta un {0} % de rendimiento para extraer isótopos marcadores de estos fabricantes: {1}.
+module_extract_all,La certificadora puede extraer isótopos marcadores de todos los fabricantes.
+module_efficiency_example,Con un +{0} % de eficiencia, la centrifugadora consume {1} kJ por ciclo. La certificadora consume {2} kJ por lote y {3} kJ por noche de intrusión.
+module_efficiency_isotope,La irradiación consume {0} µL de isótopo por dosis. La extracción selectiva recupera {1} µL por dosis.
+module_quality_example,Con un +{0} % de calidad, la centrifugadora separa partículas de tamaño igual o superior a {1}.
+module_certify_ready,La máquina ya puede certificar estos medicamentos: {0}.
+module_certify_next,Falta un {0} % de calidad para certificar estos medicamentos: {1}.
+module_certify_all,La máquina alcanza la calidad necesaria para todos los medicamentos que admiten certificación.
+module_efficiency_factor,Multiplicador de eficiencia
+module_quality_factor,Multiplicador de calidad
+motion_mode_always,Siempre
+motion_mode_on_use,Solo al funcionar
+motion_mode_static,Imagen fija
+motion_mode_follow,Seguir Vanilla Machine Animations
+motion_cfg_label,Modo de reproducción
+motion_cfg_tip,Este modo usa los ajustes de Vanilla Machine Animations para la reproducción, los módulos, la alimentación y las caídas de fotogramas. Si ese mod está desactivado, ambas máquinas se animan continuamente.
+
+# Manual del químico
+guide_item_name,Manual de fabricación y certificación de medicamentos con patente
+guide_item_desc,El manual del químico jubilado. A medida que colaboras con él, añade recetas. También explica cómo usar el equipo y qué exige cada fabricante para certificar sus medicamentos.
+guide_book_title,Manual de medicamentos
+guide_temp_range,{0}–{1} °C
+guide_sec_recipe,Receta
+guide_lbl_materials,Ingredientes y proporciones
+guide_lbl_reaction,Condiciones de reacción
+guide_lbl_forming,Envasado y dosis
+guide_lbl_cert,Certificación
+guide_cert_body,Imprime el logotipo y certifica el lote con el isótopo. Matriz: {0}.
+guide_cert_with_registry,Imprime el logotipo, certifica el lote con el isótopo y regístralo en línea. Matriz: {0}.
+guide_plate_carmicheal,Matriz de Farma Carmicheal
+guide_plate_pastel,Matriz de pastel Inc.
+
+guide_r_pill_title,Píldora de Phagimycin
+guide_r_pill_mat,Añade cinco volúmenes de alcohol por cada volumen de pasta de amanita sombría. Extrae a 40–50 °C y separa al menos {0} de extracto.\nAñade al menos {0} de bacterias como catalizador.
+guide_r_pill_react,Mantén la mezcla a {0}. Puedes reutilizar las bacterias.
+guide_r_pill_form,Separa el principio activo ({1}) y evapora el líquido. Prensa una píldora por cada {0}.
+
+guide_r_oxymo_title,Oxyplús
+guide_r_oxymo_mat,Extracto de amanita onírica: añade cinco volúmenes de alcohol por cada volumen de pasta y extrae a 40–50 °C.\nAñade tanto ácido como extracto.
+guide_r_oxymo_react,Mantén la mezcla a {0}. A partir de {1} °C se acelera la reacción.
+guide_r_oxymo_form,Separa el Oxyplús y evapora el líquido. Llena los inyectores en la estación de acabado a razón de {0} por unidad.
+
+guide_r_salve_mat,Proporciones en volumen: {4} × {0} y {5} × {1}.
+guide_r_salve_react,Mantén la mezcla a {0} durante unos {1} s. Se obtienen {2} partes de producto ({3}).
+guide_r_salve_form,Separa el principio activo ({1}) y evapora el líquido. Envasa {0} por dosis. El ungüento ya está listo para la venta.
+
+guide_r_immunivax_title,Inmunivax
+guide_r_immunivax_mat,Proporciones en volumen: {4} × {0}, {5} × {1} y {6} × {2}.
+guide_r_immunivax_react,Mantén la mezcla a {0} durante unos {1} s. Producto obtenido: {3}.
+guide_r_immunivax_form,Separa el principio activo ({1}) y evapora el líquido. Envasa {0} por inyector.
+
+guide_r_synaprest_title,Neuralax
+guide_r_synaprest_mat,Mezcla a partes iguales: {4}, {5}, {6} y {7}. Proporción de cada ingrediente: {0}.
+guide_r_synaprest_react,Mezcla a temperatura ambiente. Se obtienen {2} partes de producto ({3}).
+guide_r_synaprest_form,Separa el principio activo ({1}) y evapora el líquido. Envasa {0} por inyector.
+
+guide_foreword_title,Prólogo
+guide_foreword_debt,Si tienes este manual entre manos, es porque aún me deben la pensión y los honorarios de asesor. ¿En qué estarían pensando? Quizá se fían demasiado de Seguridad y de sus propias escuchas.
+guide_foreword_monopoly,En fin, qué más da.\nEsas farmacéuticas se forran a base de monopolios. Cada una se atrinchera en su parcela y ya puede dormir a pierna suelta.
+guide_foreword_security,Y con razón. La gente de a pie no consigue las recetas. Con contactos puedes hacerte con ellas, pero solo podrás fabricar medicamentos sin licencia. Los laboratorios pagan bien a Seguridad. Si te pillan con un lote sin licencia, no van a andarse con miramientos.
+guide_foreword_li,Hubo uno que pensó: «¿Y si invento un medicamento y me ahorro la certificación?». Se llamaba Li Bei Wen, creo. Ya ves cómo le ha ido. Dudo que llegue a ver otro amanecer.
+guide_foreword_cost,Yo opté por otra vía: hacer pasar la copia por buena.\nOtros lo intentaron antes. Pero sus actuarios saben hacer cuentas. Han ajustado tanto el precio que fabricar la copia sale bastante más caro que comprar el original.
+guide_foreword_continued,Prólogo (continuación)
+guide_foreword_machine,Por suerte, Wild y el Dr. Jackson tienen unos contactos de aúpa. Entre todos dimos con la forma de hacer una copia convincente por cuatro créditos: la certificadora. Transferencia óptica, extracción de isótopos, irradiación, intrusión automática… Poca broma con el aparato.
+guide_foreword_plates,Todavía puedo conseguir sus recetas y las matrices de marcado óptico que usan contra las falsificaciones.
+guide_foreword_carm,Tu parte es fácil. Sigue la receta, coloca la matriz en la certificadora y extrae el isótopo marcador de un producto del fabricante. Con ambas cosas certificas tu lote. Para las gamas baja y media de Farma Carmicheal, con eso basta.
+guide_foreword_pastel,La gama alta ya es otro cantar. Para el Neuralax de pastel Inc. también hay que entrar en su base de datos y sacar números de serie válidos. Casi nada. Aunque el doctor quizá sepa a quién llamar.
+guide_foreword_deal,Si Wild responde por ti, yo pongo las recetas y consigo las matrices. A ver si así cobro algo de mi pensión y mis honorarios.
+guide_foreword_closing,Un placer hacer negocios contigo.
+guide_foreword_signature,El químico jubilado
+
+guide_p1_sec,Medicamentos con patente y fabricantes
+guide_p1_intro,Farma Carmicheal tiene casi todo el mercado de gama baja y media. Por suerte, sus productos rara vez exigen registro en línea. Cuando lleguemos al nivel II de colaboración, intentaré conseguir una de sus matrices ópticas. Podrás comprársela al doctor cuando la necesites.
+guide_p1_drug_label,Medicamento
+guide_p1_quality_label,Bonificación de calidad
+guide_p1_ashvins_intro,Los tratamientos de Ashvin Medical tienen buena fama en la gama alta. Solo tengo la receta de su producto estrella, la «sangre azul». Si financias el nivel III de colaboración, quizá consiga su matriz. La irradiación estropea la sangre azul. Sus productos no suelen llevar isótopo marcador, pero siempre constan en el registro en línea.
+guide_p1_pastel_intro,En pastel Inc. se dedican a la gama alta. Así no compiten de frente con Farma Carmicheal. Yo tuve algo que ver con el lanzamiento del Neuralax… pero, como ves, la patente se la quedó la empresa.
+guide_p1_carmicheal_name,Farma Carmicheal
+guide_p1_carmicheal_use,Phagimycin\nOxyplús\nInmunivax\nDisipadina
+guide_p1_pastel_name,pastel Inc.
+guide_p1_pastel_use,Inyector de Neuralax
+guide_p1_trade_name,Venta de medicamentos
+guide_p1_trade,Un lote sin certificar es contrabando. Lo rechazan los clientes del nivel superior y quienes no aceptan contrabando. También cuentan el tipo y la pureza. Pagan el {0} del valor, o el {1} con analizador si no son de Seguridad. Si descubren la copia, la tasan como lote sin licencia.
+
+guide_p2_sec,Isótopos y registro en línea
+guide_p2_print,Las farmacéuticas marcan sus gamas baja y media con un sello óptico y añaden un isótopo marcador para una segunda comprobación. Los medicamentos de gama alta figuran además en un registro en línea. Hace cincuenta años conectarse costaba poco. Hoy no todo el mundo se lo puede permitir.
+guide_p2_buyers,A casi todos les basta con ver el logotipo, siempre que hayas impreso el correcto. Quien traiga un analizador químico comprobará también el isótopo. Y si el fármaco admite consulta en línea, el comprador con oficio revisará hasta la última dosis. Fíjate en quién tienes delante.
+guide_p2_iso_name,Extracción e irradiación
+guide_p2_iso_use,Comida, fármacos, hasta una herramienta: si el artículo de fábrica lleva isótopo marcador, la máquina lo extrae. Si se lo quitas todo a un medicamento original, ya no pasará el control. Para eso ideamos la extracción selectiva: con suficiente eficiencia, la máquina le deja el isótopo que necesita.
+guide_p2_reg_name,Registro en línea
+guide_p2_reg_use,El chip de la izquierda te abre los registros de la gama alta. Acumula potencia de cálculo cada noche, más deprisa cuanto mayor sea el rendimiento de la certificadora. Por cada {0} puntos puedes entrar en el registro del fabricante de la matriz e inscribir todo el lote.
+
+guide_p3_sec,Separación, envasado y certificación
+guide_p3_cent_name,Centrifugadora
+guide_p3_cent_use,Mejora la calidad para separar partículas más finas y el rendimiento para obtener más cantidad por ciclo.
+guide_p3_cent_quality,Calidad\nnecesaria
+guide_p3_cent_coarse,Materia vegetal  {0}\nContaminantes físicos  {1}\nBacterias  {2}
+guide_p3_cent_fine,Gel activo  {0}\nAgua  {1}\nPhagimycin  {2}
+guide_p3_fin_name,Estación de acabado
+guide_p3_fin_use,Envasa aquí el principio activo. Después podrás llevar el medicamento a certificar.
+guide_p3_cert_name,Certificadora de medicamentos
+guide_p3_cert_use,Se la puedes comprar al Dr. Jackson. Extrae el isótopo marcador de los productos de cada fabricante y úsalo para certificar tus fármacos. Con un chip de intrusión, la máquina consigue números de serie válidos en la base de datos de la empresa. Dicen que el doctor a veces vende el chip los lunes.\nRendimiento para extraer isótopos: Carmicheal +{0} %, Ashvin +{1} % y pastel +{2} %.
+
+guide_part_nightmare_extract,Extracto de amanita sombría
+guide_part_microbe,Bacterias
+guide_part_dream_cap_extract,Extracto de amanita onírica
+guide_part_acid,Ácido
+guide_part_pe_antibiotic,Phagimycin
+guide_part_plant_matter,Materia vegetal
+guide_part_caffeine,Cafeína
+guide_part_methylol,Base de n-metilol
+guide_part_fanta,Phanta
+guide_part_pe_immunivax,Base de Inmunivax
+liq_gel_mash,Pasta de gel activo
+liq_active_gel,Gel activo
+liq_biogel,«sangre azul»
+liq_naloxgone,Disipadina
+drug_blueblood_short,Sangre azul
+drug_naloxgone_short,Disipadina
+guide_r_naloxgone_title,Inyector de Disipadina
+guide_r_naloxgone_mat,Mezcla volúmenes iguales de extracto de amanita onírica y materia vegetal.
+guide_r_naloxgone_react,Mantén la mezcla a {0} en un medio alcalino.
+guide_r_naloxgone_form,Separa la Disipadina y evapora el líquido. Envasa {0} por inyector en la estación de acabado.
+guide_r_blueblood_title,Bolsa de «sangre azul»
+guide_r_blueblood_mat,Tritura huevas de tilapia injerto o un injerto de su piel para obtener pasta de gel activo.
+guide_r_blueblood_react,Por cada volumen de pasta, añade {1} volúmenes de estabilizador. Extrae el gel activo a {2}. Mézclalo a {0} con un volumen igual de Phagimycin para obtener {3}.
+guide_r_blueblood_form,Separa la {1} y evapora el líquido. Envasa {0} por bolsa.
+guide_cert_blueblood,Usa la matriz de Ashvin Medical para imprimir el logotipo y registrar el lote en línea. La sangre azul no resiste la irradiación.
+guide_cert_naloxgone,Es un producto básico de Farma Carmicheal. Basta con imprimir el logotipo con la matriz del fabricante.
+guide_cert_oxymo,El Oxyplús exige tanto el logotipo de Farma Carmicheal como su isótopo marcador.
+cert_label_wrong_registry,Registro a nombre de otro fabricante
+purity_baseline_section,Medicamentos
+purity_baseline_label,Pureza comercial de los medicamentos con receta de fabricación (base del precio)
+purity_baseline_tip,El valor predeterminado es Aceptable. Cuanto mayor sea la pureza comercial, menor será el margen de beneficio al vender medicamentos más puros. El ajuste afecta a los medicamentos cuyas recetas añade el mod. Los que ya se podían fabricar en el juego conservan sus precios.
+purity_standard_street,Aceptable
+purity_standard_near,Pseudofarmacéutica
+purity_standard_pharma,Farmacéutica

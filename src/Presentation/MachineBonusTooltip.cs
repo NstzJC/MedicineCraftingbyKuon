@@ -18,7 +18,7 @@ namespace MedicineCraftingbyKuon
                 int bonus = item.GetTagReadonly(tag).GetInt();
                 if (bonus == 0) return;
                 string effect = item.identifier == MedicineCatalog.Centrifuge ? Centrifuge.ModuleEffect(tag, bonus) : CertificateMachine.ModuleEffect(tag, bonus);
-                string percent = bonus.ToString("+0;-0") + "%";
+                string percent = bonus.ToString("+0;-0", L.NumberCulture) + L.PercentSuffix;
                 // The left and right halves form one native row. Tooltip mods need no second annotation.
                 builder.Add($"{label}  {percent,-5}  ", bonus > 0 ? RenderHandler.ColorPalette.LightGreen : RenderHandler.ColorPalette.LightOrange);
                 builder.AddLine(effect, color: RenderHandler.ColorPalette.Gray);

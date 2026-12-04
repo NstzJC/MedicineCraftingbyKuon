@@ -1,0 +1,341 @@
+# Wytwarzanie i certyfikacja leków patentowych — polski
+mod_name,Wytwarzanie i certyfikacja leków patentowych
+type_chemical,Odczynnik chemiczny
+list_sep,", "
+none,Brak
+volume_ml,{0} ml
+volume_ul,{0} µl
+
+# Substancje czynne i leki
+liq_antibiotic,Fagomicyna
+liq_salve,Balsam Nightingale
+liq_immunivax,Baza leku Immunivax
+liq_synaprest,Synaprest
+liq_oxymo,Oxymore
+liq_unknown,Nieznany składnik
+
+drug_phagimycin_short,Fagomicyna
+drug_oxymo_short,Oxymore
+drug_immunivax_short,Immunivax
+drug_synaprest_short,Synaprest
+immunivax_self_batch,Partia własnej produkcji
+
+# Kontakty i postępy
+channel_chemist,Chemik
+channel_chemist_tier,Chemik {0}
+upgrade_chemist_2,Dostajesz poradnik z recepturami na tabletki fagomicyny, Oxymore i Naloxgone. Chemik zaczyna sprzedawać matrycę firmy Carmicheal.
+upgrade_chemist_3,Do poradnika trafiają receptury na balsam Nightingale, Immunivax i „Niebieską krew”. Chemik zaczyna sprzedawać matrycę Ashvin Medical.
+upgrade_chemist_4,Do poradnika trafia receptura na Synaprest. Chemik oferuje matrycę pastel Inc. Przy każdej wizycie sprzedaje też oryginalne strzykawki Synaprest: {0} szt. po {1}% zwykłej ceny.
+chemist_visit_discount,Oferta emerytowanego chemika: {0}% zwykłej ceny
+notify_guide_delivered,Poradnik wytwarzania i certyfikacji leków już dotarł. Sprawdź tylną ladę lub swój ekwipunek.
+mod_disabled_restart,Mod „Wytwarzanie i certyfikacja leków patentowych” jest wyłączony. Uruchom grę ponownie.
+locked_marking_unavailable,Produkcja wstrzymana: nie można zapisać pochodzenia gotowego leku.
+locked_chemistry_failed,Nie udało się uruchomić systemu chemicznego. Uruchom grę ponownie.
+locked_definition_conflict,Produkcja wstrzymana z powodu konfliktu definicji leków lub cieczy.
+locked_licensed_pill,Najpierw wytwórz nielegalną tabletkę fagomicyny, a potem użyj certyfikatora leków. Instrukcję znajdziesz w poradniku.
+locked_need_save,Włącz mod „Wytwarzanie i certyfikacja leków patentowych” i wczytaj zapis gry.
+
+# Stosowanie leku Synaprest
+synaprest_cannot_use,Nie można podać leku Synaprest: {0}
+synaprest_err_not_black,Potrzebna jest strzykawka Synaprest.
+synaprest_err_disabled,Mod jest wyłączony. Przed użyciem leku Synaprest uruchom grę ponownie.
+synaprest_err_no_save,Brak wczytanego zapisu gry.
+synaprest_err_not_in_inv,Lek jest poza dostępnym ekwipunkiem.
+synaprest_err_not_owned,Lek musi należeć do ciebie.
+synaprest_err_no_comp,Brak danych o składzie lub czystości leku Synaprest.
+synaprest_err_low_purity,Czystość poniżej {0}%.
+synaprest_err_no_addiction,Brak uzależnień, które można wyleczyć.
+synaprest_tip_effect,Przy czystości co najmniej {0}% jedna dawka usuwa jedno z obecnych uzależnień, wybrane losowo.
+synaprest_tip_purity,Rzeczywista czystość: {0}%
+synaprest_tip_blocked,Nie można użyć: {0}
+
+# Certyfikacja i pochodzenie
+cert_public_yes,Certyfikat ważny
+cert_public_no,Brak certyfikatu
+cert_defect_poor,Tylko nadruk
+cert_defect_wrong_iso,Izotop nie odpowiada właścicielowi patentu
+cert_defect_flawed,Niepełna dokumentacja certyfikacji
+cert_defect_wrong,Niezgodny producent
+cert_label_full,Pełna certyfikacja
+cert_label_isotope,Certyfikacja izotopowa
+cert_label_network,Wpis w rejestrze online
+cert_label_stamp,Tylko logo producenta
+cert_label_pending,Brak certyfikatu
+cert_tip_status,Stan certyfikacji: {0}
+cert_label_wrong_stamp,Logo innego producenta
+cert_label_wrong_iso,Niewłaściwy izotop
+cert_record_isotope,Izotop producenta
+cert_record_network,Wpis w rejestrze online
+cert_label_missing_stamp,Brak logo ({0})
+cert_tip_origin_factory,Pochodzenie: oryginalny producent
+cert_tip_origin_nonfactory,Pochodzenie: spoza fabryki producenta
+cert_tip_extract_none,Brak izotopu znacznikowego do odzyskania
+cert_tip_extract_done,Izotop znacznikowy już odzyskany
+cert_tip_extract_ready,Można odzyskać izotop znacznikowy
+
+# Matryce i rozmowy przy ladzie
+company_carmicheal,Carmicheal Pharmaceutical
+company_ashvins,Ashvin Medical
+company_pastel,pastel Inc.
+plate_carmicheal_name,Matryca firmy Carmicheal Pharmaceutical
+plate_ashvins_name,Matryca firmy Ashvin Medical
+plate_pastel_name,Matryca firmy pastel Inc.
+plate_desc,<size=100%>Włóż matrycę do certyfikatora, aby nanieść logo producenta na całą partię leków.</size>\n<size=100%>Matrycy można używać wielokrotnie.</size>
+confront_poor,Tu jest tylko nadruk. Coś mi w tej certyfikacji nie gra.
+confront_wrong_iso,Według analizatora ten izotop nie pochodzi od właściciela patentu.
+confront_flawed,Analizator pokazuje braki w dokumentacji certyfikacji.
+confront_wrong,Ta firma w ogóle nie produkuje tego leku.
+confront_dec_upper," Nie kupię tej partii."
+confront_dec_chem," Za tę partię dam najwyżej {0} tego, co płacę za leki bez licencji. Ani kredytu więcej."
+confront_dec_lower," Zapłacę jak za lek bez licencji."
+
+# Czip do włamań sieciowych
+chip_name,Czip do włamań sieciowych
+chip_desc,W darknecie schodzi na pniu. Kto go zrobił? Nikt się nie chwali. Z takim cackiem można by narobić niezłego zamieszania, ale jeśli ci życie miłe, nie rzucaj się w oczy. Włóż je choćby do certyfikatora i dopisz parę prawdziwych numerów seryjnych do bazy koncernu.
+chip_tip_night_label,"Postęp włamania na noc: "
+chip_tip_night_val,+{0} pkt{1}
+chip_tip_perf_label,"Za każdy dodatkowy 1% działania: "
+chip_tip_perf_val,+{0} pkt na noc
+chip_tip_prog_label,"Postęp włamania: "
+chip_tip_charges_label,"Dostępne rejestracje: "
+chip_tip_charges_val,{0}
+chip_note_uninstalled," (poza maszyną, bazowo {0} pkt)"
+chip_note_not_ready," (maszyna niegotowa)"
+chip_note_no_power," (za mało energii)"
+
+# Certyfikator leków
+certifier_name,Certyfikator leków
+certifier_desc,Odzyskuje izotopy z oryginalnych leków i markowych wyrobów. Przechowuje je osobno dla każdego producenta. Włóż matrycę, by certyfikować leki, lub czip, by nocą gromadzić moc do rejestracji.
+panel_modules,Moduły
+panel_drugs,Leki i źródła izotopów
+panel_plate,Matryca
+panel_certify,Certyfikacja
+cert_btn_0,Nanieś logo
+cert_btn_1,Użyj izotopu
+cert_btn_2,Zarejestruj online
+cert_btn_3,Pełna certyfikacja
+cert_btn_extract,Odzyskaj izotop
+certifier_smart_extract,Odzysk selektywny
+certifier_smart_extract_tip,Pozostawia w oryginalnym leku izotop potrzebny do potwierdzenia autentyczności. Ilość odzyskana z leku zależy od wydajności. Z pozostałych wyrobów odzyskuje się tyle samo w obu trybach.
+certifier_err_smart_zero,Odzysk selektywny daje teraz 0 µl na dawkę oryginalnego leku. Zwiększ premię do wydajności do +{0}% albo wyłącz odzysk selektywny.
+certifier_mod_perf,Nocny postęp włamania: {0} pkt
+certifier_mod_eff,Energia na partię: {0} kJ, zmiana zużycia energii na noc: {1}%, izotopu na napromienianą dawkę: {2}%
+certifier_mod_qual,Dostępne leki do certyfikacji: {0}/{1}
+certifier_err_machine,Maszyna musi być sprawna i należeć do ciebie
+certifier_err_plate,Włóż własną matrycę
+certifier_offline_plate,Tańsze leki i produkty ze średniej półki firmy Carmicheal nie wymagają rejestracji online.
+certifier_err_quality,Zwiększ jakość maszyny, aby certyfikować tę partię
+certifier_err_no_drugs,Brak leków spełniających warunki certyfikacji
+certifier_err_iso_short,Za mało izotopu tego producenta. Potrzeba {0} µl
+certifier_err_chip,Rejestracje potrzebne dla partii: {0}. Dostępne na czipie: {1}.
+certifier_tray_size,Podajnik: {0} × {1} (wiersze × kolumny). Rejestracje na partię: {2}
+certifier_tray_next,Przeciągnij sztabki metalu na maszynę ({0}/{1}).\nPo rozbudowie — dodatkowe kolumny: {2}, rejestracje na partię: {3}.
+certifier_tray_max,Podajnik osiągnął maksymalną pojemność.
+certifier_tray_progress,Rozbudowa podajnika · Włożone sztabki: {0}/{1}
+certifier_tray_expanded,Nowy rozmiar podajnika: {0} × {1} (wiersze × kolumny). Rejestracje na partię: {2}.
+certifier_err_power,Za mało energii
+certifier_err_perf,Zwiększ parametr działania, aby odzyskać izotop
+certifier_err_no_donors,Brak przedmiotów, z których można odzyskać izotop
+certifier_err_stock_full,Zbiornik izotopu jest pełny
+certifier_err_batch_too_large,Ta partia wymaga więcej izotopu, niż mieści zbiornik. Podziel ją na mniejsze partie.
+certifier_locked_perf,{0} (wymagana premia do działania: {1}%)
+certifier_locked_qual,{0} (wymagana premia do jakości: {1}%)
+certifier_plate_readout,Matryca: {0}
+certifier_plate_stock,"  Zapas izotopu: {0}"
+certifier_extract_preview,Przewidywany odzysk: {0}.
+certifier_issuer_placeholder,wskazany na matrycy
+certifier_drugs_count,Liczba dawek: {0}
+certifier_drugs_generic,Partia: leki w podajniku
+certifier_tip_print,Nanieś logo na leki. Producent: {1}\n{0}
+certifier_tip_reprint_only,{0}\nW tej partii trzeba tylko uzupełnić nadruk.
+certifier_tip_iso_batch,Liczba dawek do napromienienia: {0}. Izotop na dawkę: {1} µl.\nŁączne zużycie izotopu ({2}): {3} µl.
+certifier_tip_iso_generic,Napromień leki czekające na certyfikację.\nIzotop producenta ({0}): {1} µl na dawkę.
+certifier_tip_net_head,Użyj mocy zgromadzonej na czipie. Potrzebne rejestracje: {1}.\nUzyskaj dostęp do bazy producenta ({0}).
+certifier_tip_net_both,\nZarejestruj wszystkie oczekujące dawki. Producent: {0}
+certifier_tip_net_only,\nZarejestruj partię w bazie producenta ({1}). {0}
+certifier_cap_drugs,Do certyfikacji: {0}
+certifier_cap_verb,certyfikacji
+certifier_cap_extract,Brakuje {0}% premii do działania, by odzyskać izotop producenta ({1}).
+certifier_btn_power,Energia na partię: {0} kJ.
+certifier_btn_locked_perf,Za słabe działanie ({0} szt.): {1}
+certifier_btn_locked_qual,Za niska jakość ({0} szt.): {1}
+certifier_notify_extract,Izotop trafił do zbiornika: {0}.
+certifier_notify_cert,Ukończono: {0}. Liczba dawek: {1}.
+
+# Wirówka
+centrifuge_name,Wirówka
+centrifuge_desc,Kliknij podkreśloną nazwę składnika, by sprawdzić spodziewany uzysk. Kliknij „Uruchom”, aby wykonać jeden cykl. Maszyna domyślnie wybiera największe cząstki, a przy równych rozmiarach składnik o większej objętości.
+panel_input,Butelka wejściowa
+panel_output,Butelka odbiorcza
+panel_centrifuge,Wirowanie
+centrifuge_btn_start,Uruchom
+centrifuge_mod_perf,Maksymalnie {0} ml na cykl
+centrifuge_mod_eff,Energia na cykl: {0} kJ
+centrifuge_mod_qual,Min. rozmiar cząstek: {0}
+centrifuge_avail_label,"Do oddzielenia: "
+centrifuge_sep_verb,oddzielenia
+centrifuge_yield,Spodziewany uzysk ({0}): {1}
+centrifuge_upto,do {0}
+centrifuge_err_no_in,Włóż butelkę wejściową
+centrifuge_err_no_out,Włóż butelkę odbiorczą
+centrifuge_err_containers,Po obu stronach umieść osobne naczynia na ciecz
+centrifuge_err_no_bat,Włóż baterię
+centrifuge_err_not_owned,Użyj własnych butelek i baterii
+centrifuge_err_out_full,Butelka odbiorcza jest pełna
+centrifuge_err_low_perf,Za słabe działanie. Zmień moduły
+centrifuge_err_small_particle,Pozostałe cząstki są mniejsze niż {0}
+centrifuge_err_empty,Butelka wejściowa jest pusta
+centrifuge_err_power,Za mało energii. Potrzeba {0} kJ
+centrifuge_err_unavail,Tego składnika nie da się już oddzielić
+centrifuge_err_disabled,Mod jest wyłączony
+centrifuge_err_buy,Najpierw kup maszynę
+centrifuge_err_broken,Najpierw napraw maszynę
+
+# Ustawienia modułów i animacji
+stat_perf,Działanie
+stat_eff,Wydajność
+stat_qual,Jakość
+machine_need_quality,"Jeszcze {0}% jakości do {1}: "
+motion_cfg_cat,Animacja maszyn
+module_factor_section,Wpływ modułów na maszyny
+module_performance_factor,Mnożnik działania
+module_factor_tip,Im wyższy mnożnik, tym mniejsza premia z modułu wystarcza do uzyskania tego samego efektu.
+module_performance_example,Przy premii do działania +{0}% wirówka oddziela do {1} na cykl. Certyfikator zyskuje {2} pkt postępu włamania na noc.
+module_extract_ready,Certyfikator może już odzyskiwać izotopy znacznikowe następujących producentów: {0}.
+module_extract_next,Do odzysku izotopów od następujących producentów brakuje {0}% premii do działania: {1}.
+module_extract_all,Certyfikator może odzyskiwać izotopy znacznikowe wszystkich producentów.
+module_efficiency_example,Przy premii do wydajności +{0}% wirówka zużywa {1} kJ na cykl. Certyfikator zużywa {2} kJ na partię oraz {3} kJ na noc włamywania się do rejestru.
+module_efficiency_isotope,Napromienienie dawki zużywa {0} µl izotopu. Odzysk selektywny daje {1} µl na dawkę.
+module_quality_example,Przy premii do jakości +{0}% wirówka oddziela cząstki o rozmiarze co najmniej {1}.
+module_certify_ready,Certyfikator może już certyfikować następujące leki: {0}.
+module_certify_next,Do certyfikacji następujących leków brakuje {0}% premii do jakości: {1}.
+module_certify_all,Maszyna osiągnęła jakość wymaganą dla wszystkich leków podlegających certyfikacji.
+module_efficiency_factor,Mnożnik wydajności
+module_quality_factor,Mnożnik jakości
+motion_mode_always,Zawsze
+motion_mode_on_use,Tylko podczas pracy
+motion_mode_static,Obraz nieruchomy
+motion_mode_follow,Według Vanilla Machine Animations
+motion_cfg_label,Tryb odtwarzania
+motion_cfg_tip,Stosuje ustawienia odtwarzania, modułów, zasilania i niskiej liczby klatek z moda Vanilla Machine Animations. Gdy ten mod jest wyłączony, animacje obu maszyn są odtwarzane bez przerwy.
+
+# Poradnik chemika
+guide_item_name,Poradnik wytwarzania i certyfikacji leków patentowych
+guide_item_desc,Poradnik emerytowanego chemika. W miarę postępów we współpracy chemik dopisuje kolejne receptury. Opisuje też sprzęt, producentów i zasady certyfikacji.
+guide_book_title,Poradnik farmaceutyczny
+guide_temp_range,{0}–{1} °C
+guide_sec_recipe,Receptura
+guide_lbl_materials,Składniki i proporcje
+guide_lbl_reaction,Warunki reakcji
+guide_lbl_forming,Postać i dawka
+guide_lbl_cert,Certyfikacja
+guide_cert_body,Nanieś logo i użyj izotopu do certyfikacji. Potrzebna matryca: {0}.
+guide_cert_with_registry,Nanieś logo, użyj izotopu i zarejestruj partię online. Potrzebna matryca: {0}.
+guide_plate_carmicheal,Matryca Carmicheal
+guide_plate_pastel,Matryca pastel Inc.
+
+guide_r_pill_title,Tabletka fagomicyny
+guide_r_pill_mat,Do papki z koszmarówki dodaj pięciokrotność jej objętości w alkoholu. Prowadź ekstrakcję w 40–50 °C. Oddziel co najmniej {0} ekstraktu.\nDodaj co najmniej {0} mikrobów jako katalizator.
+guide_r_pill_react,Utrzymuj temperaturę w zakresie {0}. Mikrobów można użyć ponownie.
+guide_r_pill_form,Oddziel składnik czynny ({1}) i odparuj ciecz do sucha. Odmierz {0} na tabletkę i sprasuj.
+
+guide_r_oxymo_title,Oxymore
+guide_r_oxymo_mat,Ekstrakt ze snówki: do papki ze snówki dodaj alkohol w proporcji objętościowej 1 do 5 (papka do alkoholu) i prowadź ekstrakcję w 40–50 °C.\nDodaj tyle kwasu, ile jest ekstraktu.
+guide_r_oxymo_react,Zakres temperatur: {0}. Reakcja przyspiesza od {1} °C.
+guide_r_oxymo_form,Oddziel Oxymore i odparuj ciecz do sucha. W wykańczaczu chemicznym odmierz {0} na strzykawkę.
+
+guide_r_salve_mat,Proporcje objętościowe: {4} × {0}, {5} × {1}.
+guide_r_salve_react,Utrzymuj {0} przez ok. {1} s. Produkt: {3}. Liczba części: {2}.
+guide_r_salve_form,Oddziel składnik czynny ({1}) i odparuj ciecz do sucha. Odmierz {0} na porcję. Gotowy balsam można od razu sprzedać.
+
+guide_r_immunivax_title,Immunivax
+guide_r_immunivax_mat,Proporcje objętościowe: {4} × {0}, {5} × {1}, {6} × {2}.
+guide_r_immunivax_react,Utrzymuj {0} przez ok. {1} s. Produkt reakcji: {3}.
+guide_r_immunivax_form,Oddziel składnik czynny ({1}) i odparuj ciecz do sucha. Odmierz {0} na strzykawkę.
+
+guide_r_synaprest_title,Synaprest
+guide_r_synaprest_mat,Zmieszaj w równych proporcjach: {4}, {5}, {6} i {7}. Liczba części każdego składnika: {0}.
+guide_r_synaprest_react,Zmieszaj w temperaturze pokojowej. Produkt: {3}. Liczba części: {2}.
+guide_r_synaprest_form,Oddziel składnik czynny ({1}) i odparuj ciecz do sucha. Odmierz {0} na strzykawkę.
+
+guide_foreword_title,Przedmowa
+guide_foreword_debt,Gdyby wypłacili mi emeryturę i zapłacili za konsultacje, ten poradnik nigdy by do ciebie nie trafił. Co oni sobie myślą? Chyba za bardzo wierzą w Ochronę i we własne podsłuchy.
+guide_foreword_monopoly,Zresztą, mniejsza z tym.\nTe koncerny zbijają fortuny na monopolach. Każdy pilnuje własnego podwórka i śpi spokojnie.
+guide_foreword_security,I ma po temu powody. Zwykły człowiek nie zdobędzie receptury. Kto ma znajomości, może i ją dostanie, ale licencji już nie. Koncerny dobrze płacą Ochronie. Jeśli znajdą u ciebie leki bez licencji, nie licz na pobłażliwość.
+guide_foreword_li,Jeden wpadł na pomysł, żeby wynaleźć własny lek i dać sobie spokój z certyfikacją. Li Bei Wen, o ile pamiętam. Widzisz, jak na tym wyszedł. Wątpię, żeby dożył jutra.
+guide_foreword_cost,Ja obrałem inną drogę: zrobić podróbkę nie do odróżnienia od oryginału.\nNie ja pierwszy próbowałem. Tyle że koncerny nie na darmo zatrudniają aktuariuszy. Tak wyliczyli ceny, że podrobienie leku kosztuje znacznie więcej niż zakup oryginału.
+guide_foreword_continued,Przedmowa (ciąg dalszy)
+guide_foreword_machine,Na szczęście Wild i doktor Jackson mają wyjątkowe znajomości. Razem znaleźliśmy tani sposób na dobrą podróbkę: certyfikator. Nadruk optyczny, odzysk izotopów, napromienianie, automatyczne włamania… Kawał porządnej techniki.
+guide_foreword_plates,Mam jeszcze szansę zdobyć ich receptury i matryce do znakowania optycznego.
+guide_foreword_carm,Twoja część jest prosta. Zrób lek według receptury. Włóż matrycę do certyfikatora, odzyskaj izotop z wyrobu tej firmy i użyj obu do certyfikacji własnej partii. Tańszym lekom Carmicheal i tym ze średniej półki to wystarczy.
+guide_foreword_pastel,Z górną półką jest więcej zachodu. Żeby sprzedać strzykawkę Synaprest od pastel Inc., trzeba jeszcze wykraść prawdziwe numery seryjne z bazy firmy. Łatwiej sięgnąć gwiazd. Chociaż doktor chyba kogoś zna.
+guide_foreword_deal,Jeśli Wild za ciebie poręczy, dostaniesz ode mnie receptury i załatwię ci matryce. Może w końcu odzyskam choć część emerytury i honorarium.
+guide_foreword_closing,Oby nam się dobrze handlowało.
+guide_foreword_signature,Emerytowany chemik
+
+guide_p1_sec,Leki patentowe i producenci
+guide_p1_intro,Firma Carmicheal Pharmaceutical niemal całkiem opanowała rynek leków tanich i ze średniej półki. Na szczęście zwykle nie trzeba ich rejestrować online. Gdy nasza współpraca osiągnie poziom II, spróbuję zdobyć matrycę tej firmy. Zostawię ją na sprzedaż u doktora.
+guide_p1_drug_label,Lek patentowy
+guide_p1_quality_label,Min. premia do jakości
+guide_p1_ashvins_intro,Preparaty Ashvin Medical mają wzięcie na górnej półce. Na razie mam tylko recepturę ich popisowego wyrobu, „Niebieskiej krwi”. Sfinansuj III poziom współpracy, a powinienem dostać ich matrycę. Promieniowanie niszczy „Niebieską krew”. Ich wyroby zwykle nie mają izotopu, ale zawsze figurują w rejestrze online.
+guide_p1_pastel_intro,Firma pastel Inc. celuje w najdroższe leki. Dzięki temu nie wchodzi w drogę Carmicheal. Sam przyłożyłem rękę do wprowadzenia leku Synaprest na rynek… ale patent, jak widzisz, należy teraz do firmy.
+guide_p1_carmicheal_name,Carmicheal Pharmaceutical
+guide_p1_carmicheal_use,Fagomicyna\nOxymore\nImmunivax\nNaloxgone
+guide_p1_pastel_name,pastel Inc.
+guide_p1_pastel_use,Strzykawka Synaprest
+guide_p1_trade_name,Sprzedaż leków
+guide_p1_trade,Leki bez licencji to kontrabanda. Klienci z górnych poziomów i ci, którzy nie kupują kontrabandy, odmówią. Liczą się też rodzaj i czystość. Cena: {0} wartości, z analizatorem {1} (poza Ochroną). Wykryta podróbka podlega ponownej wycenie jako lek bez licencji.
+
+guide_p2_sec,Izotopy i rejestr online
+guide_p2_print,Na lekach z niższej i średniej półki koncerny umieszczają znak optyczny, a na wypadek drugiej kontroli dodają izotop znacznikowy. Najdroższe leki trafiają też do rejestru online. Pięćdziesiąt lat temu dostęp do sieci był tani. Dziś nie każdego na niego stać.
+guide_p2_buyers,Większości klientów wystarczy nadruk, o ile nie pomylisz producenta. Kto nosi analizator chemiczny, zbada również izotop. A jeśli lek można sprawdzić online, stary wyga sprawdzi każdą dawkę z osobna. Patrz, komu sprzedajesz.
+guide_p2_iso_name,Odzysk i napromienianie
+guide_p2_iso_use,Żywność, lekarstwa, choćby narzędzie: jeśli wyrób ma izotop znacznikowy, maszyna go odzyska. Zabierz cały izotop z oryginalnego leku, a nie przejdzie kontroli. Dlatego dodaliśmy odzysk selektywny. Przy odpowiedniej wydajności maszyna zostawia w leku tyle izotopu, ile trzeba.
+guide_p2_reg_name,Rejestracja online
+guide_p2_reg_use,Czip po lewej otwiera drogę do rejestru drogich leków. Co noc gromadzi moc obliczeniową. Premia do działania certyfikatora przyspiesza ten proces. Za {0} pkt możesz raz włamać się do bazy producenta matrycy i wpisać do rejestru całą partię.
+
+guide_p3_sec,Oddzielanie, pakowanie i certyfikacja
+guide_p3_cent_name,Wirówka
+guide_p3_cent_use,Zwiększ jakość, by oddzielać drobniejsze cząstki. Premia do działania zwiększa objętość oddzielaną w jednym cyklu.
+guide_p3_cent_quality,Premia do\njakości
+guide_p3_cent_coarse,Materia roślinna  {0}\nZaniecz. fizyczne  {1}\nMikroby  {2}
+guide_p3_cent_fine,Aktywny żel  {0}\nWoda  {1}\nFagomicyna  {2}
+guide_p3_fin_name,Wykańczacz chemiczny
+guide_p3_fin_use,Tutaj pakujesz składnik czynny. Gotowy lek możesz już zanieść do certyfikacji.
+guide_p3_cert_name,Certyfikator leków
+guide_p3_cert_use,Kupisz go u doktora Jacksona. Odzyskuje izotopy znacznikowe z wyrobów producenta, żeby nadać certyfikat twoim lekom. Z czipem do włamań sam wykradnie z bazy prawdziwe numery seryjne. Podobno w poniedziałki doktor czasem sprzedaje takie czipy.\nPremia do działania potrzebna do odzysku: Carmicheal +{0}%, Ashvin +{1}%, pastel +{2}%.
+
+guide_part_nightmare_extract,Ekstrakt z koszmarówki
+guide_part_microbe,Mikroby
+guide_part_dream_cap_extract,Ekstrakt ze snówki
+guide_part_acid,Kwas
+guide_part_pe_antibiotic,Fagomicyna
+guide_part_plant_matter,Materia roślinna
+guide_part_caffeine,Kofeina
+guide_part_methylol,Baza N-metylolowa
+guide_part_fanta,Fenta
+guide_part_pe_immunivax,Baza leku Immunivax
+liq_gel_mash,Pasta z aktywnego żelu
+liq_active_gel,Aktywny żel
+liq_biogel,„Niebieska krew”
+liq_naloxgone,Naloxgone
+drug_blueblood_short,Niebieska krew
+drug_naloxgone_short,Naloxgone
+guide_r_naloxgone_title,Strzykawka Naloxgone
+guide_r_naloxgone_mat,Zmieszaj równe objętości ekstraktu ze snówki i materii roślinnej.
+guide_r_naloxgone_react,Utrzymuj {0} w środowisku zasadowym.
+guide_r_naloxgone_form,Oddziel lek Naloxgone i odparuj ciecz do sucha. W wykańczaczu chemicznym odmierz {0} na strzykawkę.
+guide_r_blueblood_title,Torba „Niebieskiej krwi”
+guide_r_blueblood_mat,Rozdrobnij ikrę tilapii przeszczepowej albo przeszczep jej skóry, aby otrzymać pastę z aktywnego żelu.
+guide_r_blueblood_react,Zmieszaj pastę i stabilizator w stosunku objętościowym 1:{1}. W temperaturze {2} wyodrębnij aktywny żel. Połącz go z równą objętością fagomicyny w temperaturze {0}. Produkt: {3}.
+guide_r_blueblood_form,Oddziel składnik czynny ({1}) i odparuj ciecz do sucha. Odmierz {0} na torbę.
+guide_cert_blueblood,Użyj matrycy Ashvin Medical do naniesienia logo i rejestracji online. Napromienienie zniszczyłoby „Niebieską krew”.
+guide_cert_naloxgone,To podstawowy lek firmy Carmicheal. Wystarczy znak optyczny naniesiony matrycą producenta.
+guide_cert_oxymo,Oxymore wymaga zarówno logo firmy Carmicheal, jak i jej izotopu znacznikowego.
+cert_label_wrong_registry,Wpis w rejestrze wskazuje innego producenta
+purity_baseline_section,Leki
+purity_baseline_label,Czystość rynkowa leków patentowych z receptur moda (podstawa ceny)
+purity_baseline_tip,Domyślnie obowiązuje jakość uliczna. Wyższy standard rynkowy obniża zysk ze sprzedaży leków o wysokiej czystości. Ustawienie dotyczy cen leków, których receptury dodaje mod. Leki wytwarzane w podstawowej grze zachowują dotychczasowe ceny.
+purity_standard_street,Jakość uliczna
+purity_standard_near,Jakość bliska farmaceutycznej
+purity_standard_pharma,Jakość farmaceutyczna

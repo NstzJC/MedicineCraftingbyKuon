@@ -23,8 +23,18 @@ namespace MedicineCraftingbyKuon
         }
 
         internal static bool IsChinese => LocaleCode.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-        internal static CultureInfo NumberCulture => LocaleCode == "ru"
-            ? CultureInfo.GetCultureInfo("ru-RU") : CultureInfo.InvariantCulture;
+        internal static bool UsesCjkLayout => IsChinese || LocaleCode == "ja";
+        internal static CultureInfo NumberCulture => LocaleCode switch
+        {
+            "de" => CultureInfo.GetCultureInfo("de-DE"),
+            "es" => CultureInfo.GetCultureInfo("es-ES"),
+            "fr" => CultureInfo.GetCultureInfo("fr-FR"),
+            "pl" => CultureInfo.GetCultureInfo("pl-PL"),
+            "ru" => CultureInfo.GetCultureInfo("ru-RU"),
+            _ => CultureInfo.InvariantCulture
+        };
+
+        internal static string PercentSuffix => LocaleCode is "de" or "es" or "fr" ? "\u00a0%" : "%";
 
         internal static string QuoteFraction(int percent)
         {
@@ -33,7 +43,7 @@ namespace MedicineCraftingbyKuon
                 if (percent >= 10 && percent < 100 && percent % 5 == 0)
                     return "零一二三四五六七八九"[percent / 10] + "成" + (percent % 10 == 5 ? "半" : "");
             }
-            return percent.ToString(NumberCulture) + "%";
+            return percent.ToString(NumberCulture) + PercentSuffix;
         }
 
         internal static string Millilitres(int microlitres) =>
@@ -46,11 +56,9 @@ namespace MedicineCraftingbyKuon
             {
                 if (ModLoader.Mods != null && ModLoader.Mods.Count > 0)
                 {
-                    string raw = args != null && args.Length > 0
-                        ? ModHelper.GetLocalized(Entry.Id, key, args)
-                        : ModHelper.GetLocalized(Entry.Id, key);
+                    string raw = ModHelper.GetLocalized(Entry.Id, key);
                     if (!string.IsNullOrEmpty(raw) && raw != key)
-                        resolved = raw;
+                        resolved = args != null && args.Length > 0 ? string.Format(NumberCulture, raw, args) : raw;
                 }
             }
             catch

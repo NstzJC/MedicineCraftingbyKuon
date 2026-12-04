@@ -147,7 +147,7 @@ public static partial class WaterQualityChecks
                 Check(factor.HasRange && factor.Min == 0.2f && factor.Max == 2f && factor.Default == 1f &&
                     factor.Value == (restarting ? chosen[i] : 1f) && factor.Label() == ModHelper.GetLocalized(ModId, keys[i]) &&
                     factor.Tooltip().StartsWith(ModHelper.GetLocalized(ModId, "module_factor_tip") + "\n\n") &&
-                    factor.Tooltip().Contains("+50%"), Locale + " native slider example " + keys[i]);
+                    factor.Tooltip().Contains(ExpectedPercent("+50")), Locale + " native slider example " + keys[i]);
                 widgets[keys[i]] = StandIn<CustomUIElement>();
                 AccessTools.Field(typeof(CustomUIElement), "root").SetValue(widgets[keys[i]], StandIn<UnityEngine.GameObject>());
                 var input = AccessTools.Field(typeof(CustomUIElement), "input");
@@ -192,7 +192,7 @@ public static partial class WaterQualityChecks
             rates.Invoke(null, new object[] { menu });
             var perfSlider = widgets[keys[0]];
             onSlide[perfSlider](0.7358f);
-            Check(sliderValues[perfSlider] == 0.74f && factorLabels[perfSlider] == (Locale == "ru" ? "0,74" : "0.74") &&
+            Check(sliderValues[perfSlider] == 0.74f && factorLabels[perfSlider] == (UsesDecimalComma ? "0,74" : "0.74") &&
                 factorLabels[widgets["label_" + keys[0]]].EndsWith("[info]") &&
                 factors[0].Value == (restarting ? chosen[0] : 1f), "Dragging previews the rounded multiplier and preserves the help link without applying");
             string Msg(string id, params object[] args) => ModHelper.GetLocalized(ModId, id, args);
@@ -204,7 +204,7 @@ public static partial class WaterQualityChecks
             onEnd[perfSlider]("1,60");
             onType[perfSlider]("");
             onEnd[perfSlider]("1.2.3");
-            Check(sliderValues[perfSlider] == 1.6f && factorLabels[perfSlider] == (Locale == "ru" ? "1,6" : "1.6"), "Invalid input restores the previous confirmed draft");
+            Check(sliderValues[perfSlider] == 1.6f && factorLabels[perfSlider] == (UsesDecimalComma ? "1,6" : "1.6"), "Invalid input restores the previous confirmed draft");
             onEnd[perfSlider]("0.194");
             Check(sliderValues[perfSlider] == 0.2f && factors[0].Tooltip().Contains(Msg("module_extract_next", 200, Company("carmicheal"))) &&
                 !factors[0].Tooltip().Contains(Msg("module_extract_ready", Company("carmicheal"))), "Lower bound shows the first still-locked issuer");
@@ -242,7 +242,7 @@ public static partial class WaterQualityChecks
             AccessTools.Method(typeof(ModConfigWindow), "ResetWidgets").Invoke(null, new object[] { menu, config });
             resetCaptions();
             Check(dropdownIndices[widget] == 0 && dropdownIndices[purityWidget] == 0 && ActiveBaseline() == purityOptions[restarting ? purityIndex : 0] &&
-                keys.All(k => sliderValues[widgets[k]] == 1f && factorLabels[widgets[k]] == (Locale == "ru" ? "1,0" : "1.0")) &&
+                keys.All(k => sliderValues[widgets[k]] == 1f && factorLabels[widgets[k]] == (UsesDecimalComma ? "1,0" : "1.0")) &&
                 factors[0].Tooltip().Contains(Msg("module_extract_next", 30, Company("ashvins"))) && BatchPower() == (restarting ? 1 : 5) &&
                 before.SequenceEqual(File.ReadAllBytes(path)), "Reset is pending until Apply");
             dropdownIndices[widget] = expected;
@@ -263,9 +263,9 @@ public static partial class WaterQualityChecks
             var edition = (PaperBookData)AccessTools.Method(mod.GetType(ModId + ".PharmaGuide"), "Edition").Invoke(null, new object[] {guide, 4});
             var slots = edition.pages.SelectMany(p => p.slots).ToList();
             string SlotText(string name) => slots.Single(pair => pair.Key == name).Value;
-            Check(SlotText("guide_p3_cert_use").Contains("+100%") && SlotText("guide_p3_cert_use").Contains("+240%") &&
-                SlotText("guide_p3_cent_coarse").Contains("+650%") && SlotText("guide_p3_cent_fine").Contains("+850%") &&
-                SlotText("pastel_quality").Contains("+500%"),
+            Check(SlotText("guide_p3_cert_use").Contains(ExpectedPercent("+100")) && SlotText("guide_p3_cert_use").Contains(ExpectedPercent("+240")) &&
+                SlotText("guide_p3_cent_coarse").Contains(ExpectedPercent("+650")) && SlotText("guide_p3_cent_fine").Contains(ExpectedPercent("+850")) &&
+                SlotText("pastel_quality").Contains(ExpectedPercent("+500")),
                 Locale + " handbook shows configured separation, extraction and certification requirements");
             if (restarting)
             {

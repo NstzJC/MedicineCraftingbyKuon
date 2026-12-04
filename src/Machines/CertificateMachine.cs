@@ -268,11 +268,12 @@ namespace MedicineCraftingbyKuon
 
         internal static string CapabilityText(int quality, int performance)
         {
-            int maxLine = L.IsChinese ? 25 : 36;
+            bool cjk = L.UsesCjkLayout;
+            int maxLine = cjk ? 25 : 36;
             var ratings = Ratings(performance, quality);
             var available = MedicineCatalog.CertifiableMedicines.Where(ratings.CanCertify);
             var text = L.T("certifier_cap_drugs", "可认证的药品：{0}",
-                MachineReadout.Value(MachineReadout.Names(available.Select(DrugName), L.IsChinese ? 7 : 13, maxLine)));
+                MachineReadout.Value(MachineReadout.Names(available.Select(DrugName), cjk ? 7 : 13, maxLine)));
             var next = ratings.NextMedicine;
             if (next.Id != null)
                 text += MachineReadout.Next((long)ratings.QualityGate(next) - quality, L.T("certifier_cap_verb", "认证"), new[] { DrugName(next) }, maxLine);

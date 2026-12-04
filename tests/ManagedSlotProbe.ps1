@@ -2,7 +2,7 @@
 # Runs only in a managed PowerShell worker. SaveFiles and Easy Save are bound to the same private directory before any game assembly executes.
 param([Parameter(Mandatory)][string]$GameRoot,[Parameter(Mandatory)][string]$ModFolder,
       [Parameter(Mandatory)][string]$PrivateRoot,[ValidateSet('NormalWrite','NormalRead','CurrentWrite','CurrentRead','ClaimSeed','PublishedCold','MigratedCold','Historical','WithoutGuideSeed','PlayerMedicine115','PlayerMedicine117','PlayerDonorWrite','PlayerDonorRead','PlayerSmuggler')][string]$Scenario='NormalWrite',
-      [switch]$VerifyPlayerReadback,
+      [switch]$VerifyPlayerReadback, [switch]$WithRetiredBottle,
       [ValidateSet('C1','Vanilla','Foreign')][string]$ExpectedGuideCover='C1',
       [ValidateSet('Vanilla','Foreign')][string]$SaveNextGuideCover)
 $ErrorActionPreference='Stop'
@@ -326,6 +326,15 @@ function Add-PublishedClaim($store,$shop) {
     $directories=[DirectoryMaster].GetProperty('directories',$static).GetValue($null)
     $directories[[GameItem]]=[Collections.Generic.List[object]]::new()
     $directories[[GameItem]].Add($directory)
+    if ($WithRetiredBottle) {
+        [ItemMouseDragHandler]::current=Empty ([ItemMouseDragHandler])
+        $food=Empty ([FoodItemDirectory])
+        [FoodItemDirectory].GetProperty('factoryDictionary',$inst).SetValue($food,[Collections.Generic.Dictionary[string,Func[GameItem]]]::new())
+        [FoodItemDirectory].GetMethod('InitDirectory',$inst).Invoke($food,@())
+        $directories[[GameItem]].Add($food)
+        $mod.GetType('MedicineCraftingbyKuon.ItemFactories').GetMethod('Register',$static).Invoke($null,@($directory))
+        if ($factories.ContainsKey('PE_caffeine_solution')) { throw 'Retired bottle factory is still registered' }
+    }
     $newGame=Empty ([NewGameData])
     [UnityEngine.Object].GetField('m_CachedPtr',$inst).SetValue($newGame,[IntPtr]1)
     [NewGameData].GetField('<Instance>k__BackingField',$static).SetValue($null,$newGame)
@@ -467,6 +476,16 @@ function Add-PublishedClaim($store,$shop) {
             }
             [GameGridInventory].GetField('items',$inst).GetValue($shop.soldElement).Add($sample)
             [GameItem].GetProperty('parentInventory',$inst).SetValue($sample,$shop.soldElement)
+            if ($WithRetiredBottle) {
+                foreach ($id in 'PE_caffeine_solution','mini_bottle') {
+                    $bottle=[DirectoryMaster]::Item('mini_bottle',$true)
+                    $bottle.identifier=$id
+                    $bottle.uniqueId=if ($id -eq 'mini_bottle') {713} else {712}
+                    [ChemicalHelper]::SetChemContentUL($bottle,'caffeine',5000)
+                    [GameGridInventory].GetField('items',$inst).GetValue($shop.invElement).Add($bottle)
+                    [GameItem].GetProperty('parentInventory',$inst).SetValue($bottle,$shop.invElement)
+                }
+            }
         }
         $store.SaveGame()
         if(!(Test-Path $savedSlot) -or !(Test-Path (Join-Path $private.FullName 'saves_index.es3'))) { throw 'Host did not write a slot and preview index' }
@@ -527,12 +546,13 @@ function Add-PublishedClaim($store,$shop) {
         $canPlace=$adapterType.GetMethod('CanPlace',$static)
         $readback=$Scenario -eq 'PlayerDonorRead'
         $spent='PE_PHARMA_EXTRACTED_V2'
-        foreach ($excluded in $fruit,$seed) {
-            if ($canPlace.Invoke($null,@($certifier,$excluded)) -or $excluded.IsTag($spent)) {throw "Fresh fruit or seed wrongly accepted or marked: #$($excluded.uniqueId)"}
+        if ($canPlace.Invoke($null,@($certifier,$seed)) -or $seed.IsTag($spent)) {throw 'Nutrifruit seed wrongly accepted or marked'}
+        $carmichealBefore=if ($readback) {28L} else {25L}
+        $pastelBefore=if ($readback) {243L} else {240L}
+        if ($stock.Invoke($null,@($certifier,'carmicheal')) -ne $carmichealBefore -or $stock.Invoke($null,@($certifier,'pastel')) -ne $pastelBefore) {throw 'Unexpected initial machine stock'}
+        foreach ($donor in $scanner,$fruit) {
+            if ($donor.IsTag($spent) -ne $readback -or $canPlace.Invoke($null,@($certifier,$donor)) -eq $readback) {throw "Unexpected extraction eligibility for #$($donor.uniqueId)"}
         }
-        $initial=if ($readback) {28L} else {25L}
-        if ($stock.Invoke($null,@($certifier,'carmicheal')) -ne $initial -or $stock.Invoke($null,@($certifier,'pastel')) -ne 240L -or
-            $scanner.IsTag($spent) -ne $readback -or $canPlace.Invoke($null,@($certifier,$scanner)) -eq $readback) {throw 'Unexpected initial machine stock or scanner extraction eligibility'}
         # Retain each original parent and slot while presenting these three objects to the
         # real planner. The actual machine receives the stock; only tray and battery are fixtures.
         $tray=New-Grid
@@ -548,8 +568,9 @@ function Add-PublishedClaim($store,$shop) {
         $plan=$adapterType.GetMethod('ExtractionPreview',$inst).Invoke($ops,@())
         $units=$plan.GetType().GetField('Count',$inst).GetValue($plan)
         $paid=$adapterType.GetMethod('Commit',$inst).Invoke($ops,(,$plan))
-        if ($paid -eq $readback -or $units -ne [int](!$readback) -or !$scanner.IsTag($spent) -or $fruit.IsTag($spent) -or $seed.IsTag($spent) -or
-            $stock.Invoke($null,@($certifier,'carmicheal')) -ne 28L -or $stock.Invoke($null,@($certifier,'pastel')) -ne 240L -or
+        $expectedUnits=if ($readback) {0} else {2}
+        if ($paid -eq $readback -or $units -ne $expectedUnits -or !$scanner.IsTag($spent) -or !$fruit.IsTag($spent) -or $seed.IsTag($spent) -or
+            $stock.Invoke($null,@($certifier,'carmicheal')) -ne 28L -or $stock.Invoke($null,@($certifier,'pastel')) -ne 243L -or
             $scanner.unitValue -ne 400 -or $scanner.unitCount -ne 1 -or [ContrabandHelper]::IsContraband($scanner) -or
             ![object]::ReferenceEquals($scanner.onItemTargetItemFunc,$action)) {throw "Unexpected $Scenario commit, stock balance, scanner properties or excluded donor state (paid=$paid count=$units)"}
         $store.SaveGame()
@@ -559,7 +580,7 @@ function Add-PublishedClaim($store,$shop) {
             if (!$next -or $before.Id -cne $next.Id -or $before.Root -cne $next.Root -or $before.Parent -ne $next.Parent -or
                 $before.Slot -ne $next.Slot -or $before.Count -ne $next.Count) {throw "Private save lost or moved #$id"}
         }
-        Write-Output "OK  $Scenario scanner #8198 paid=$paid units=$units, Carmicheal $initial -> 28 uL, Pastel 240; #69094 and seed #81275 unmarked, original locations and scanner action retained"
+        Write-Output "OK  $Scenario paid=$paid units=$units, scanner #8198 Carmicheal $carmichealBefore -> 28 uL, Nutrifruit #69094 Pastel $pastelBefore -> 243 uL, seed #81275 unmarked, original locations and scanner action retained"
         return
     }
     if ($playerSample) {
@@ -745,6 +766,16 @@ function Add-PublishedClaim($store,$shop) {
         if($pink.unitCount -ne 2 -or $pink.GetTagReadonly('CURRENT_PART_PE_OXYMO').GetInt() -ne 2800) {throw 'Native round trip did not restore the two pink doses at 70% purity'}
         if($Scenario -eq 'CurrentRead' -and ((CallBrand 'Status' @($pink)).ToString() -ne 'Correct' -or $pink.IsTag('PE_PHARMA_NETWORK_V2') -or
             (CallBrand 'Source' @($pink)) -ne 'self')){throw 'Canonical new-save credentials changed on a cold start'}
+    }
+    if ($WithRetiredBottle) {
+        $old=$shop.invElement.childItems | Where-Object uniqueId -eq 712
+        $native=$shop.invElement.childItems | Where-Object uniqueId -eq 713
+        if ($old.identifier -cne 'PE_caffeine_solution' -or $null -ne $old.onThisTargetItemFunc -or
+            $native.identifier -cne 'mini_bottle' -or $null -eq $native.onThisTargetItemFunc -or
+            $native.GetTagReadonly('CURRENT_PART_CAFFEINE').GetInt() -ne 5000) {
+            throw 'Expected a host placeholder beside a functional native bottle with its saved mixture'
+        }
+        Write-Output 'OK  Unregistered reagent bottle uses the host fallback; the adjacent mini_bottle retains its contents and targeting action'
     }
     $store.SaveGame()
     Write-Output "OK  $Scenario native LoadGame / SaveGame / WriteSlotFile returned $((Get-Item $savedSlot).Length) bytes"

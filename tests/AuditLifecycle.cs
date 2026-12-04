@@ -18,11 +18,13 @@ public static partial class WaterQualityChecks
         Console.WriteLine("STAGE\t" + WantedLocale + "\t" + stage + "\t" + targets.Length + "\t" + subscriptions.Length);
         Console.WriteLine("EVENTS\t" + stage + "\t" + string.Join(",", subscriptions));
         int expected = stage == "disabled" ? 0 : stage == "menu" || stage == "reenabled-menu" ? 2 :
-            stage == "difficulty" ? 31 : stage == "inventory" ? 37 : 49;
+            stage == "difficulty" ? 32 : stage == "inventory" ? 39 : 51;
         Check(targets.Length == expected && subscriptions.Length == (stage == "disabled" ? 0 : 22) &&
             subscriptions.Distinct().Count() == subscriptions.Length,
             stage + " reached its expected owner and event counts");
         bool localized = stage == "localized" || stage == "reenabled-session";
+        Check(targets.Any(m => m.DeclaringType == typeof(ExchangeBarter) && m.Name == nameof(ExchangeBarter.GetRequiredItems))
+            == (stage == "inventory" || localized), stage + " installs the exchange rule when inventory becomes available");
         Check(targets.Any(m => m.DeclaringType == typeof(LabelerElement) && m.Name == "CreateOptionList") == localized &&
             targets.Any(m => m.DeclaringType == typeof(ChemicalProductHelper) && m.Name == "SetPurityFeature") == localized,
             stage + " only installs grade ownership and labeler price hooks after localization is ready");

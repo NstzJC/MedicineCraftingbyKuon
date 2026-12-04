@@ -6,10 +6,22 @@
     "previewfile"     "@PACKAGE@/preview.gif"
     "changenote"      "@VERSION@
 
+新增完整法语、西班牙语、德语、日语和波兰语翻译，覆盖游戏内指南、机器、设置与柜台对白。
+Le mod est désormais disponible en français, du guide du chimiste aux répliques au comptoir.
+El mod ya está disponible en español, desde el manual del químico hasta las conversaciones en el mostrador.
+Das Handbuch, die Geräte, die Einstellungen und die Gespräche am Tresen sind jetzt auch auf Deutsch verfügbar.
+化学者の手引き、機械の操作、設定、店頭での会話が日本語に対応しました。
+Poradnik chemika, maszyny, ustawienia i rozmowy przy ladzie są już dostępne po polsku.
+
 调整了开局和读档时的制药初始化，避免本 MOD 过早读取原版液体名和配方名。已验证可与 Liquid Locale Guard 同时启用。
+地下交易所用两支奥克西莫换一支免疫宁时，每支的真实纯度须达到 60%。
+自制免疫宁现在可以倒回自己的瓶子，每次一支，瓶满时按原版规则溢出。
 
 Gameplay updates
 
+• The Underground Exchange now requires at least 60% actual Oxymo purity in each of the two injectors traded for Immunivax.
+
+• Removed ten retired reagent bottle IDs from the item list. Bottles still saved under those IDs can be discarded.
 • Nightingale Salve now reacts at 100–120°C. Hold the mixture in this range for about 20 seconds.
 • I refactored the code around adapters, brought related gameplay rules together, improved compatibility, and added automatic migration for older saves. This should make bugs less likely.
 • Added crafting recipes for the Naloxgone Injector and a bag of Blue Blood.
@@ -25,6 +37,7 @@ Gameplay updates
 
 Bug fixes
 
+• You can pour a crafted Immunivax dose back into a bottle, including doses crafted before this update.
 • Saved centrifuges, certifiers, master plates and network chips now show their correct artwork when the inventory first opens after loading.
 • You can now drag all three Master Plates from the visible artwork, including the lower half.
 • Fixed labels sometimes appearing in a different language from the one selected in the settings.

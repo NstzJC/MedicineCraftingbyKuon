@@ -275,7 +275,7 @@ function Read-LocCsv([string]$path) {
 }
 $enLoc = Read-LocCsv (Join-Path $ModFolder 'Localization/en.csv')
 $argumentPattern = [regex]'(?<!\{)\{(\d+)(?:,-?\d+)?(?::[^{}]+)?\}'
-foreach ($language in 'en','zh','ru') {
+foreach ($language in 'en','zh','ru','fr','es','de','ja','pl') {
     $table = if ($language -eq 'en') { $enLoc } else { Read-LocCsv (Join-Path $ModFolder "Localization/$language.csv") }
     $keyDiff = Compare-Object @($enLoc.Keys) @($table.Keys) -CaseSensitive
     if ($keyDiff) { throw "Mismatched $language keys: $($keyDiff.InputObject -join ', ')" }

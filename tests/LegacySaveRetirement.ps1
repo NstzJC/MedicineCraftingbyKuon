@@ -99,8 +99,9 @@ try {
         & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'WaterQuality.ps1') -GameRoot $game -ModFolder $package -Audit Config
         if($LASTEXITCODE){throw 'Canonical animation config failed a cold restart after physical legacy-config retirement'}
     }
-    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'BottleSlotRoundTrip.ps1') -GameRoot $game -ModFolder $candidate -RetiredFolder $variants.neither
-    if($LASTEXITCODE){throw 'The converted historical bottle did not pour after physical retirement'}
+    Run-Native $candidate NormalWrite -WithRetiredBottle
+    Run-Native $candidate NormalRead -WithRetiredBottle
+    Run-Native $variants.neither NormalRead -WithRetiredBottle
 } finally {
     $after=(Get-FileHash -LiteralPath $slot).Hash
     Write-Output "Original slot before=$originalHash after=$after"

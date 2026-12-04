@@ -105,7 +105,7 @@
         {"type":"text","id":"foreword_pastel","loc":"guide_foreword_pastel","text":"但是高端产品就得更麻烦点。像帕斯泰尔的塞纳普斯注射器，还得黑进他们的数据库，搞点正版序列号。那可比登天还难。不过，博士好像有点门路。","x":42,"y":255,"w":250,"h":46,"fontSize":9.5,"style":"body","align":"left","valign":"top"},
         {"type":"text","id":"foreword_deal","loc":"guide_foreword_deal","text":"只要王尔德给你背书，我就给你配方，并且搞来母版，挣点退休金和顾问费。","x":42,"y":307,"w":250,"h":35,"fontSize":9.5,"style":"body","align":"left","valign":"top"},
         {"type":"text","id":"foreword_closing","loc":"guide_foreword_closing","text":"合作愉快。","x":42,"y":342,"w":246,"h":15,"fontSize":10,"style":"body","align":"left","valign":"top"},
-        {"type":"text","id":"foreword_signature","loc":"guide_foreword_signature","text":"退休化学家","x":175,"y":357,"w":113,"h":15,"fontSize":10,"style":"section","align":"right","valign":"top"}
+        {"type":"text","id":"foreword_signature","loc":"guide_foreword_signature","text":"退休化学家","x":116,"y":357,"w":172,"h":15,"fontSize":10,"style":"section","align":"right","valign":"top"}
       ]
     },
     {
@@ -118,7 +118,7 @@
         {"type":"text","id":"centrifuge_use","text":"机器的质量越高，你能分离出来的物质就越微小。性能越高，你每次能分离出来的量就越多。","x":76,"y":79,"w":216,"h":34,"fontSize":8.5,"style":"body","align":"left","valign":"top","loc":"guide_p3_cent_use"},
         {"type":"text","id":"centrifuge_quality","text":"分离所需\n质量加成","loc":"guide_p3_cent_quality","x":40,"y":114,"w":44,"h":36,"fontSize":8.5,"style":"section","align":"left","valign":"middle"},
         {"type":"text","id":"coarse_materials","text":"植物质　{0}\n物理污染物　{1}\n微生物　{2}","slot":"guide_p3_cent_coarse","x":89,"y":115,"w":112,"h":37,"fontSize":8.5,"style":"body","align":"left","valign":"top"},
-        {"type":"text","id":"fine_materials","text":"活性凝胶　{0}\n水　{1}\n噬菌霉素　{2}","slot":"guide_p3_cent_fine","x":204,"y":115,"w":89,"h":37,"fontSize":8.5,"style":"body","align":"left","valign":"top"},
+        {"type":"text","id":"fine_materials","text":"活性凝胶　{0}\n水　{1}\n噬菌霉素　{2}","slot":"guide_p3_cent_fine","x":204,"y":115,"w":94,"h":37,"fontSize":8.5,"style":"body","align":"left","valign":"top"},
         {"type":"text","id":"finisher_name","text":"化学制剂成型机","loc":"guide_p3_fin_name","x":76,"y":153,"w":216,"h":15,"fontSize":10.5,"style":"section","align":"left","valign":"top"},
         {"type":"image","id":"finisher_art","sprite":"items_tool2/chem_finisher","x":42,"y":156,"w":26,"h":26,"fit":"fit"},
         {"type":"text","id":"finisher_use","text":"用它来包装有效成分，之后你就可以把成型后的药拿去认证了。","loc":"guide_p3_fin_use","x":76,"y":170,"w":216,"h":25,"fontSize":8.5,"style":"body","align":"left","valign":"top"},

@@ -42,8 +42,36 @@ namespace MedicineCraftingbyKuon
         }
 
         // Retail and recalled injectors retain the callbacks installed by the native factory.
-        internal static void BindCrafted(GameItem dose) =>
+        internal static void BindCrafted(GameItem dose)
+        {
             DoseActivationBindings.Bind(dose, IsCrafted, CanUse, Activate, nameof(ConsumableHelper.InitImmunivax));
+            // InitChemItem would empty the finished dose. Bind only its bottle interaction here.
+            dose.EnableTag("SOLUBLE_TAG");
+            dose.maySelectSlotItemFunc ??= SelectCrafted;
+            dose.canSelectSlotItemFunc ??= SelectCrafted;
+            dose.mayThisTargetItemFunc -= CanPour;
+            dose.mayThisTargetItemFunc += CanPour;
+            dose.canThisTargetItemFunc -= CanPour;
+            dose.canThisTargetItemFunc += CanPour;
+            dose.onThisTargetItemFunc -= Pour;
+            dose.onThisTargetItemFunc += Pour;
+        }
+
+        private static bool SelectCrafted(GameItem dose, GameInventory inventory, SlotMarker slot) =>
+            Entry.Enabled && IsCrafted(dose);
+
+        private static bool CanPour(GameItem dose, GameItem bottle) =>
+            Entry.Enabled && IsCrafted(dose) && dose.unitCount > 0 && DoseComposition.CanDissolve(dose, bottle) &&
+            ChemistryRegistry.CanUseDose(dose) && ChemistryRegistry.CanReadContents(bottle) &&
+            ChemicalHelper.GetTotalVolume(dose) > 0;
+
+        private static void Pour(GameItem dose, GameItem bottle)
+        {
+            if (!CanPour(dose, bottle) || dose is GameItemElement view && view.IsDestroyed()) return;
+            // DissolveInto destroys its source. A saved or modded stack supplies one physical dose.
+            var single = dose.unitCount == 1 ? dose : dose.GetSplitItem(1);
+            ChemicalHelper.DissolveInto(single, bottle);
+        }
 
         private static bool IsEffective(GameItem item) =>
             DoseComposition.Matches(item, Liquids.Immunivax) && DoseComposition.Reaches(item, MinimumPurity);

@@ -1464,7 +1464,6 @@ Check ((PlanFields (ExtractPlan) 'Count') -eq 0) 'Switching back to ordinary ext
     $machine.GetField('drugs',$inst).SetValue($logic,$grid)
     $scanner=CatalogItem ([MedsItemDirectory]) 'chem_scanner' 2
     $pouch=CatalogItem ([FoodItemDirectory]) 'galaxy_blend' 3
-    $fruit=CatalogItem ([HydroponicDirectory]) 'nutrifruit'
     $seed=CatalogItem ([HydroponicDirectory]) 'nutrifruit_seed'
     $fake=Item 'large_purple_injector'
     $null=$fake.EnableTag('ISSUE_COLOR')
@@ -1477,8 +1476,8 @@ Check ((PlanFields (ExtractPlan) 'Count') -eq 0) 'Switching back to ordinary ext
     PutInteger $scanner 'external_tool_state' 73
     $external=[ItemFeature]::new('external_tool_feature')
     $scanner.itemFeatures.Add($external)
-    Check ($scannerUse -and (CanPlace $scanner) -and (CanPlace $pouch) -and !(CanPlace $fruit) -and !(CanPlace $seed)) 'The tray accepts the native Carmicheal scanner and Pastel pouch, excluding the branded fresh crop and seed'
-    Check (!(HighlightAt $fake 240) -and !(HighlightAt $fruit 240) -and !(HighlightAt $seed 240)) 'Counterfeit medicine, Nutrifruit and seed never supply isotope'
+    Check ($scannerUse -and (CanPlace $scanner) -and (CanPlace $pouch) -and !(CanPlace $seed)) 'The tray accepts the native Carmicheal scanner and Pastel pouch and excludes the seed'
+    Check (!(HighlightAt $fake 240) -and !(HighlightAt $seed 240)) 'Counterfeit medicine and seed never supply isotope'
     $looseFood=Item 'unpackaged_processed_food'
     $looseFood.EnableManufacturer('pastel')
     $looseFood.SetGameItemType('PROCESSED_FOOD')
@@ -1496,7 +1495,7 @@ Check ((PlanFields (ExtractPlan) 'Count') -eq 0) 'Switching back to ordinary ext
     $original=Item 'pink_injector'
     CallBrand 'Restore' @($original)
     $tray.Add($original)
-    foreach($excluded in $fruit,$seed,$fake) { $tray.Add($excluded) }
+    foreach($excluded in $seed,$fake) { $tray.Add($excluded) }
     $proposal=ExtractPlan
     $gain=PlanFields $proposal 'ExtractedUL'
     Check ((PlanFields $proposal 'Count') -eq 6 -and $gain.Count -eq 2 -and
@@ -1528,7 +1527,7 @@ Check ((PlanFields (ExtractPlan) 'Count') -eq 0) 'Switching back to ordinary ext
     Check ((Commit $proposal) -and !(Commit $proposal) -and (Stock $unit 'carmicheal') -eq 26 -and (Stock $unit 'pastel') -eq 9 -and
         $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 88) 'Replaying a paid mixed plan cannot credit or debit a second time'
     Check ($scanner.IsTag($spent) -and $pouch.IsTag($spent) -and $original.IsTag($spent) -and
-        !$fruit.IsTag($spent) -and !$seed.IsTag($spent) -and !$fake.IsTag($spent) -and !(HighlightAt $scanner 240)) 'Only units actually credited receive the spent marker'
+        !$seed.IsTag($spent) -and !$fake.IsTag($spent) -and !(HighlightAt $scanner 240)) 'Only units actually credited receive the spent marker'
     Check ($scanner.uniqueId -eq 8198 -and $scanner.unitCount -eq 2 -and $pouch.unitCount -eq 3 -and
         $scanner.unitValue -eq $scannerValue -and $scanner.GetTagReadonly('manufacturer').GetString() -ceq 'carmicheal' -and
         $scanner.GetTagReadonly('CONTRABAND_LEVEL').GetInt() -eq 2 -and $scanner.GetTagReadonly('external_tool_state').GetInt() -eq 73 -and
@@ -1681,6 +1680,32 @@ Check ((PlanFields (ExtractPlan) 'Count') -eq 0) 'Switching back to ordinary ext
     Check ((Commit (CertPlan 3)) -and (Stock $unit 'carmicheal') -eq 0 -and (HeaderLabel $white) -ceq '完整认证' -and
         (HeaderLabel $pinkBatch) -ceq '完整认证' -and !(CallItemAdapter 'HasCredential' @($white,'PE_PHARMA_ISOTOPE_V2')) -and
         (CallItemAdapter 'HasCredential' @($pinkBatch,'PE_PHARMA_ISOTOPE_V2'))) 'Mixed full certification charges exactly one dose and leaves both correctly certified'
+
+    $machine.GetField('plate',$inst).SetValue($logic,(Slot $null))
+    foreach ($smartMode in $false,$true) {
+        $tray.Clear()
+        $chew=CatalogItem ([MedsItemDirectory]) 'zerochew' 2
+        $fruit=CatalogItem ([HydroponicDirectory]) 'nutrifruit' 3
+        $tray.Add($chew)
+        $tray.Add($fruit)
+        $tray.Add($seed)
+        $toggle.Invoke($logic,@($smartMode))
+        PutInteger $cell 'power_source_item_energy' 100
+        Check ((CanPlace $chew) -and (CanPlace $fruit) -and !(HighlightAt $chew 49) -and (HighlightAt $chew 50) -and
+            !(HighlightAt $fruit 119) -and (HighlightAt $fruit 120)) "ZeroChew and Nutrifruit use the Carmicheal and Pastel highlight thresholds (smart=$smartMode)"
+        SetPerformance 119
+        $gain=PlanFields (ExtractPlan) 'ExtractedUL'
+        Check ($gain.Count -eq 1 -and $gain['carmicheal'] -eq 6) 'Below the Pastel threshold only the two ZeroChew packs contribute'
+        SetPerformance 120
+        $carmichealBefore=Stock $unit 'carmicheal'
+        $pastelBefore=Stock $unit 'pastel'
+        $plan=ExtractPlan
+        $gain=PlanFields $plan 'ExtractedUL'
+        Check ((PlanFields $plan 'Count') -eq 5 -and $gain['carmicheal'] -eq 6 -and $gain['pastel'] -eq 9 -and
+            (Commit $plan) -and (Stock $unit 'carmicheal') -eq ($carmichealBefore+6) -and (Stock $unit 'pastel') -eq ($pastelBefore+9)) "Both foods credit 3 µL per unit to their own brand (smart=$smartMode)"
+        Check ($chew.unitCount -eq 2 -and $fruit.unitCount -eq 3 -and $chew.IsTag($spent) -and $fruit.IsTag($spent) -and
+            !$seed.IsTag($spent) -and !(CanPlace $chew) -and !(CanPlace $fruit) -and !(Commit (ExtractPlan))) 'Both food stacks keep their quantity and cannot supply isotope twice'
+    }
 }
 
 # Exercise the same batch planner used by the component links and by the Start button.

@@ -55,13 +55,13 @@ namespace MedicineCraftingbyKuon
                 old.Remove(key);
             }
             if (!ReceiptData.ValidVisit(old)) return old;
-            // A container's new physical SKU does not change the identity of the ordered product.
+            // Keep the original order IDs except for the renamed master plate.
             string MapOffer(string id) => id == PublishedItems.OldMaster && blocked?.Contains(id) != true ? PublishedItems.Canonical(id) : id;
             var plan = old["StockItemIds"].Values<string>().ToList();
             var offered = old["StockOfferedIds"].Values<string>().ToList();
             var cancelled = old["StockCancelledIds"]?.Values<string>().ToList() ?? new System.Collections.Generic.List<string>();
             foreach (string id in SupplyRules.Remaining(plan, offered.Concat(cancelled)))
-                if ((bool)old["StockDone"] || PublishedItems.IsBottle(id) ||
+                if ((bool)old["StockDone"] ||
                     !(MapOffer(id) == MedicineCatalog.CarmichealPlate || id == MedicineCatalog.PastelPlate ||
                     id == MedicineCatalog.GuideItem || id == MedicineCatalog.Black)) cancelled.Add(id);
             old["StockItemIds"] = new JArray(plan.Select(MapOffer));

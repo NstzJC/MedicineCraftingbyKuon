@@ -34,7 +34,7 @@ dotnet build ./src/MedicineCraftingbyKuon.csproj -c Release
 
 ## 3. 运行回归测试
 
-用 PowerShell 7 分别运行以下三组测试。第一组检查启动、开局配方、贴图，以及中英俄三份语言表的键、占位符和富文本标签。第二组模拟物品、机器、认证与实物交易，包括倒液后的制药批次。第三组在游戏自带的 Unity Mono 中分别冷启动中文、英文和俄文环境，通过原版加载器读取包内语言表，验证各等级指南、认证机读数和买家质疑文本，并检查品质标签、标签打印机和原版买家对纯水的验货结果。三组默认读取上一步的本地安装包。
+用 PowerShell 7 分别运行以下三组测试。第一组检查启动、开局配方、贴图，以及八份语言表的键、占位符和富文本标签。第二组模拟物品、机器、认证与实物交易，包括倒液后的制药批次。第三组在游戏自带的 Unity Mono 中分别冷启动简中、英语、俄语、法语、西语、德语、日语和波兰语环境，通过原版加载器读取包内语言表，验证各等级指南、认证机读数和买家质疑文本，并检查品质标签、标签打印机和原版买家对纯水的验货结果。三组默认读取上一步的本地安装包。
 
 ```powershell
 pwsh -NoProfile -File ./tests/StartupAndSprites.ps1
@@ -53,7 +53,7 @@ pwsh -NoProfile -File ./tests/WaterQuality.ps1 -GameRoot $env:PROBABLY_STOLEN_DI
 
 非药品同位素供体的堆叠与跨进程回读，另用 `pwsh -NoProfile -File ./tests/BrandedDonorStacking.ps1 -GameRoot $env:PROBABLY_STOLEN_DIR -ModFolder $package` 核对。
 
-认证回归还覆盖辐照所需同位素超过 64 位库存容量、报价后堆叠数量增加、以及可正常结算的大批次。三语指南测试在同一窗口往返切换语言，逐一核对配方正文、药名和附录的字号。旧档退役测试在独立进程中回读 C1、原版替代封面和其他 MOD 的封面，检查宿主实际选中的精灵图。
+认证回归还覆盖辐照所需同位素超过 64 位库存容量、报价后堆叠数量增加、以及可正常结算的大批次。八语指南测试在同一窗口往返切换语言，逐一核对配方正文、药名和附录的字号。旧档退役测试在独立进程中回读 C1、原版替代封面和其他 MOD 的封面，检查宿主实际选中的精灵图。
 
 测试通过时各项会输出 `OK` 并以状态码 0 结束。实机验证时可在游戏中打开物品指南、查看机器动画并完成一笔认证药交易。
 
@@ -65,7 +65,7 @@ pwsh -NoProfile -File ./tests/WaterQuality.ps1 -GameRoot $env:PROBABLY_STOLEN_DI
 dotnet run --project ./tests/CoreRules/CoreRules.csproj -c Release
 ```
 
-`WaterQuality.ps1` 还会在游戏自带的 Mono 中运行官方控制台命令 `mod-scan MedicineCraftingbyKuon` 的处理方法，扫描传入的 Release 包。测试使用游戏加载器从实际安装目录收集程序集，检查清单和扫描结果中的能力均为空、没有拒绝项；随后用临时配置验证三语手册、现行平衡配置及旧格式拒绝行为。实机打开 F8 控制台运行同一命令，核对输出指纹与待发包一致。验收要求 `declared: none`、`detected: none`，没有 `DEPRECATED`、未声明能力、拒绝标记或扫描错误。在 100-Rev14 上还要核对 `from December 10, 2026` 没有发现，且 `game versions` 中的 `1.0.0` 匹配当前修订版，模组详情显示绿色。只输出旧版本号 `0.46D` 的安装可用于当前规则扫描，Rev14 项目需在相应游戏版本上另验。
+`WaterQuality.ps1` 还会在游戏自带的 Mono 中运行官方控制台命令 `mod-scan MedicineCraftingbyKuon` 的处理方法，扫描传入的 Release 包。测试使用游戏加载器从实际安装目录收集程序集，检查清单和扫描结果中的能力均为空、没有拒绝项；随后用临时配置验证八语手册、现行平衡配置及旧格式拒绝行为。实机打开 F8 控制台运行同一命令，核对输出指纹与待发包一致。验收要求 `declared: none`、`detected: none`，没有 `DEPRECATED`、未声明能力、拒绝标记或扫描错误。在 100-Rev14 上还要核对 `from December 10, 2026` 没有发现，且 `game versions` 中的 `1.0.0` 匹配当前修订版，模组详情显示绿色。只输出旧版本号 `0.46D` 的安装可用于当前规则扫描，Rev14 项目需在相应游戏版本上另验。
 
 `CertificationDisplayAndDose.ps1` 通过原版 `SaveItemNode.OnAfterDeserialize` 读取 2026 年 11 月 28 日旧档中的药品、认证机和芯片 Tag 样例，并用一组自定义数值比对按钮、模组悬停及实际扣费。
 
@@ -73,7 +73,7 @@ dotnet run --project ./tests/CoreRules/CoreRules.csproj -c Release
 
 ### 冷启动与 Liquid Locale Guard
 
-运行 `WaterQuality.ps1 -Audit ColdLocale`，可在游戏自带 Mono 中检查中、英、俄冷启动、失效句柄、晚到的字符串表、开局药立即存读，以及原版液体类型先前初始化失败的情况。传入 `-LocaleGuardSource` 和玩家提供的 `LiquidLocaleGuardMod.cs` 文件路径，还会在隔离目录编译 Guard，增加两种加载顺序；每种顺序和语言都使用新进程。
+运行 `WaterQuality.ps1 -Audit ColdLocale`，可在游戏自带 Mono 中检查中、英、俄、法、西、德、日、波冷启动、失效句柄、晚到的字符串表、开局药立即存读，以及原版液体类型先前初始化失败的情况。传入 `-LocaleGuardSource` 和玩家提供的 `LiquidLocaleGuardMod.cs` 文件路径，还会在隔离目录编译 Guard，增加两种加载顺序；每种顺序和语言都使用新进程。
 
 ### 按玩法查找代码
 

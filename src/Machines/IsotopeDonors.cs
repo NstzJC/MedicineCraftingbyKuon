@@ -17,6 +17,8 @@ namespace MedicineCraftingbyKuon
             if (string.IsNullOrWhiteSpace(issuer)) return null;
             if (item.IsTag("SEED_ITEM_TAG") || HasType("SEED") || HasType("MODIFIED_SEED") || item.IsTag("CHEMICAL_PRODUCT_TAG") ||
                 item.IsTag("injector") || HasType("NARCOTIC")) return null;
+            // ZeroChew also carries medical tags; Nutrifruit is sold as fresh produce.
+            if (item.identifier is "zerochew" or "nutrifruit") return issuer;
             if ((HasType("MEDICAL") || item.IsTag("ITEM_MEDICAL_TAG")) && !HasType("MEDICAL_TOOL") && !HasType("TOOL") &&
                 item.identifier is not ("bandage_item" or "hemostatic_bandage_item" or "topical_bandage_item" or "tilapia_skin_graft" or "chem_scanner")) return null;
 

@@ -36,6 +36,7 @@ namespace MedicineCraftingbyKuon
             Install(ModuleTooltip);
             Install(Inspection);
             Install(LabelProtection);
+            Install(ImmunivaxExchange);
             inventoryReady = true;
             if (!WaitingForLocale) InstallFinisherWindow();
         }
@@ -234,6 +235,8 @@ namespace MedicineCraftingbyKuon
             batch.Add(typeof(InspectionUIManager), "CanOpenConfrontPanel", typeof(ImmunivaxInspection), hooks: Hooks.Prefix);
         private static void LabelProtection(PatchBatch batch) =>
             batch.Add(typeof(LabelerHelper), "CanEditLabel", typeof(CertificateLabelProtection), hooks: Hooks.Prefix);
+        private static void ImmunivaxExchange(PatchBatch batch) =>
+            batch.Add(typeof(ExchangeBarter), nameof(ExchangeBarter.GetRequiredItems), typeof(ImmunivaxBarter), hooks: Hooks.Transpiler);
         private static void FinisherWindow(PatchBatch batch) =>
             batch.Add(typeof(ChemFinisherUIManager), "OpenUI", typeof(FinisherOptionsGuard));
 
@@ -339,9 +342,21 @@ namespace MedicineCraftingbyKuon
 
             internal void RollBack()
             {
-                // Groups have disjoint targets. Leave other owners intact.
                 foreach (var binding in bindings)
-                    harmony.Unpatch(binding.target, HarmonyPatchType.All, harmony.Id);
+                {
+                    var info = Harmony.GetPatchInfo(binding.target);
+                    if (info == null) continue;
+                    // Pricing and PurityPricing share a target and owner. Remove only this group's callbacks.
+                    void Remove(HarmonyMethod hook, IEnumerable<Patch> patches)
+                    {
+                        if (hook != null && Present(hook, patches)) harmony.Unpatch(binding.target, hook.method);
+                    }
+                    // Postfixes and finalizers can read __state supplied by the prefix.
+                    Remove(binding.finalizer, info.Finalizers);
+                    Remove(binding.postfix, info.Postfixes);
+                    Remove(binding.transpiler, info.Transpilers);
+                    Remove(binding.prefix, info.Prefixes);
+                }
             }
         }
     }

@@ -35,7 +35,7 @@ namespace MedicineCraftingbyKuon
 
         internal static PaperBookData Edition(PaperBookData source, int tier)
         {
-            bool compact = !L.IsChinese;
+            bool compact = !L.UsesCjkLayout;
             bool wasCompact = fullSizeLayouts.TryGetValue(source, out var layout);
             if (!wasCompact) layout = source;
             var recipes = chapters.Where(chapter => chapter.Tier <= tier)
@@ -202,7 +202,7 @@ namespace MedicineCraftingbyKuon
             string RegisteredQuality(string id)
             {
                 if (!Liquid.LiquidDict.TryGetValue(id, out var liquid) || liquid == null || liquid.particleSize < 0) return "—";
-                return MachineReadout.Signed(System.Math.Max(0m, centrifuge.QualityNeeded(liquid.particleSize))) + "%";
+                return MachineReadout.Signed(System.Math.Max(0m, centrifuge.QualityNeeded(liquid.particleSize))) + L.PercentSuffix;
             }
             foreach (var page in book.pages.Where(p => p.template != Template))
             foreach (var element in page.elements)
@@ -210,7 +210,7 @@ namespace MedicineCraftingbyKuon
                 string slot = element.slot;
                 string Format(params object[] args) => L.T(slot, element.text, args);
                 string Gates(string issuer) => string.Join("\n", MedicineCatalog.CertifiableMedicines.Where(m => m.Company == issuer)
-                    .Select(m => "+" + baseRatings.QualityGate(m) + "%"));
+                    .Select(m => "+" + baseRatings.QualityGate(m).ToString(L.NumberCulture) + L.PercentSuffix));
                 string text = slot switch {
                     "carmicheal_quality" => Gates(MedicineCatalog.Carmicheal),
                     "ashvins_quality" => Gates(MedicineCatalog.Ashvins),

@@ -37,6 +37,9 @@ namespace MedicineCraftingbyKuon
 
     internal static class TradeRules
     {
+        internal static bool AcceptsOxymoForImmunivax(int oxymoUL, int totalUL) =>
+            totalUL > 0 && oxymoUL <= totalUL && 100L * oxymoUL >= 60L * totalUL;
+
         internal static TradeVerdict Evaluate(in DrugSnapshot drug, in BuyerSnapshot buyer, in TradeTuning tuning,
             bool contraband = false)
         {

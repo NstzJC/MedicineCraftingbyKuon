@@ -259,6 +259,7 @@ public static partial class WaterQualityChecks
             var player = StandIn<PlayerStore>();
             playerSlot.SetValue(null, player);
             player.ActivePermits = new List<(string,int)>();
+            player.startingPerks = new List<StartingPerk>();
             player.savedItemFeatureList = new List<ItemFeature>();
             player.soldItemsTracker = new List<SoldItem>();
             OverlayHandler.current = StandIn<OverlayHandler>();
@@ -316,6 +317,7 @@ public static partial class WaterQualityChecks
                 new[] { typeof(GameItem), typeof(int), typeof(int), typeof(int), typeof(string) }), nameof(CountStockMixRoll));
             AuditReleaseFactories(factories, ids);
             AuditItemsStackAndSplit(factories);
+            AuditImmunivaxExchange(player, shopSlot);
             AuditLocalTargeting();
             AuditItemsTrade(scene, shopSlot);
             if (itemsMod.GetType(ModId + ".DoseActivationBindings") != null) AuditReleasedDoseControls(scene);
@@ -336,6 +338,90 @@ public static partial class WaterQualityChecks
             playerSlot.SetValue(null, playerBefore);
             OverlayHandler.current = overlayBefore;
             scene.UnpatchAll(scene.Id);
+        }
+    }
+
+    private static void AuditImmunivaxExchange(PlayerStore player, FieldInfo shopSlot)
+    {
+        var shop = StandIn<EmporiumEntry>();
+        var trash = NewItem("trashcan");
+        var window = StandIn<PixelWindow>();
+        var grid = StandIn<GameGridInventory>();
+        var items = new List<GameItem>();
+        AccessTools.Field(typeof(EmporiumEntry), "<trashcan>k__BackingField").SetValue(shop, trash);
+        AccessTools.Field(typeof(GameItem), "<contentWindow>k__BackingField").SetValue(trash, window);
+        AccessTools.Field(typeof(PixelWindow), "<childElement>k__BackingField").SetValue(window, grid);
+        AccessTools.Field(typeof(PixelWindow), "<parentItems>k__BackingField").SetValue(window, new List<GameItem> { trash });
+        AccessTools.Field(typeof(GameGridInventory), "items").SetValue(grid, items);
+        grid.AddParent(window);
+
+        GameItem PutDose(int activeUL, string ingredient = "pe_oxymo")
+        {
+            var dose = DirectoryMaster.Item("pink_injector", true);
+            ChemicalHelper.InitChemItem(dose, true, true);
+            ChemicalHelper.SetChemContentUL(dose, ingredient, activeUL);
+            ChemicalHelper.SetChemContentUL(dose, "starch", 4000 - activeUL);
+            ChemicalProductHelper.InitChemicalProduct(dose, ingredient);
+            AccessTools.Field(typeof(GameItemElement), "<handler>k__BackingField").SetValue(dose, StandIn<TreeNodeRender>());
+            dose.parentInventory = grid;
+            items.Add(dose);
+            return dose;
+        }
+
+        var previousShop = shopSlot.GetValue(null);
+        var previousManager = player.exchangeManager;
+        var previousReputations = player.storeReputations;
+        try
+        {
+            shopSlot.SetValue(null, shop);
+            var manager = player.exchangeManager = new ExchangeManager();
+            player.storeReputations = new List<StoreReputation> { new StoreReputation { factionId = "FACTION_BLACK_MARKET" } };
+            var order = manager.promotionalBarter.Single(offer => offer.identifier == "immunivax_barter");
+            manager.activeBarter.Clear();
+            manager.activePromotionalBarterIds.Add(order.identifier);
+            order.Reset();
+
+            PutDose(0);
+            PutDose(0);
+            Check(!order.CanAccept() && order.GetRequiredItems().Count == 0, "BARTER two starch-only pink injectors do not qualify");
+            var other = new ExchangeBarter { identifier = "foreign_pink_offer", currentBarterCounter = 1 };
+            other.conditions.AddRange(order.conditions);
+            Check(other.CanAccept(), "BARTER another offer can accept the same items even with shared material conditions");
+
+            var under = PutDose(2399);
+            var feature = ChemicalProductHelper.GetChemicalFeature(under);
+            feature.fakeCondition = ItemConditionList.CreatePharmaGrade();
+            feature.isFeatureMatch = false;
+            PutDose(4000, "caffeine");
+            var unknown = PutDose(2400);
+            unknown.ModifyTag("CURRENT_PART_BARTER_UNKNOWN", tag => tag.Enable().SetInt(1000), skipValidate: true);
+            var full = PutDose(4000);
+            Check(!order.CanAccept() && order.GetRequiredItems().SequenceEqual(new[] { full }),
+                "BARTER 100% cannot compensate for relabeled 59.975%, caffeine and unreadable mixtures");
+            var before = items.ToArray();
+            order.Accept();
+            manager.HandleExchange();
+            Check(items.SequenceEqual(before) && manager.itemsBuffer.Count == 0 && order.currentBarterCounter == 1,
+                "BARTER a rejected direct or nightly exchange preserves every dose and the offer quota");
+
+            grid.Expel(full);
+            var rejected = items.ToArray();
+            var first = PutDose(2400);
+            var second = PutDose(2400);
+            var selected = order.GetRequiredItems();
+            Check(order.CanAccept() && selected.Count == 2 && selected.Contains(first) && selected.Contains(second),
+                "BARTER two exact 60% doses are selected from mixed stock");
+            manager.HandleExchange();
+            manager.HandleExchange();
+            Check(items.SequenceEqual(rejected) && manager.itemsBuffer.Count == 1 &&
+                manager.itemsBuffer[0].identifier == "large_purple_injector" && order.currentBarterCounter == 0,
+                "BARTER nightly settlement consumes just the two selected doses and awards one Immunivax");
+        }
+        finally
+        {
+            player.exchangeManager = previousManager;
+            player.storeReputations = previousReputations;
+            shopSlot.SetValue(null, previousShop);
         }
     }
 

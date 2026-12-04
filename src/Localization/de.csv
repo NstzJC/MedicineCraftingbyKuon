@@ -1,0 +1,341 @@
+# Herstellung und Zertifizierung patentierter Arzneimittel – Deutsch
+mod_name,Herstellung und Zertifizierung patentierter Arzneimittel
+type_chemical,Chemisches Reagenz
+list_sep,", "
+none,Keine
+volume_ml,{0} mL
+volume_ul,{0} µL
+
+# Wirkstoffe und Arzneimittel
+liq_antibiotic,Phagimyzin
+liq_salve,Nachtigallsalbe
+liq_immunivax,Immunivax-Basis
+liq_synaprest,Synaprest
+liq_oxymo,OxyMore
+liq_unknown,Unbekannter Bestandteil
+
+drug_phagimycin_short,Phagimyzin
+drug_oxymo_short,OxyMore
+drug_immunivax_short,Immunivax
+drug_synaprest_short,Synaprest
+immunivax_self_batch,Eigenproduktion
+
+# Kontakte und Fortschritt
+channel_chemist,Chemiker
+channel_chemist_tier,Chemiker {0}
+upgrade_chemist_2,Du erhältst das Handbuch mit den Rezepturen für Phagimyzin-Pillen, OxyMore und Naloxgone. Der Chemiker bietet jetzt die Druckmatrize von Carmicheal an.
+upgrade_chemist_3,Das Handbuch enthält jetzt auch die Rezepturen für Nachtigallsalbe, Immunivax und „blaues Blut“. Der Chemiker verkauft die Druckmatrize von Ashvin Medical.
+upgrade_chemist_4,Das Handbuch enthält jetzt die Synaprest-Rezeptur. Der Chemiker bringt die Druckmatrize von pastel Inc. mit. Pro Besuch verkauft er außerdem Originalinjektoren mit Synaprest zum Preis von {1} % des üblichen Angebots. Stückzahl: {0}.
+chemist_visit_discount,Besuchspreis des Chemikers im Ruhestand · {0} % des üblichen Preises
+notify_guide_delivered,Dein Arzneimittelhandbuch ist da. Schau am hinteren Tresen oder in deinem Inventar nach.
+mod_disabled_restart,Die Mod für patentierte Arzneimittel ist deaktiviert. Starte das Spiel neu.
+locked_marking_unavailable,Die Herstellung ist gesperrt, weil sich die Herkunft des fertigen Medikaments nicht vermerken lässt.
+locked_chemistry_failed,Das Chemiesystem konnte nicht gestartet werden. Starte das Spiel neu.
+locked_definition_conflict,Widersprüchliche Arzneimittel- oder Flüssigkeitsdefinitionen verhindern die Herstellung.
+locked_licensed_pill,Stelle zuerst eine illegale Phagimyzin-Pille her und zertifiziere sie anschließend im Zertifizierungsgerät. Die Anleitung findest du im Handbuch.
+locked_need_save,Lade einen Spielstand mit aktivierter Arzneimittel-Mod.
+
+# Synaprest anwenden
+synaprest_cannot_use,Synaprest kann nicht angewendet werden: {0}
+synaprest_err_not_black,Du brauchst einen Synaprest-Injektor.
+synaprest_err_disabled,Die Mod ist deaktiviert. Starte das Spiel neu, bevor du Synaprest verwendest.
+synaprest_err_no_save,Kein Spielstand geladen.
+synaprest_err_not_in_inv,Das Medikament ist in keinem zugänglichen Inventar.
+synaprest_err_not_owned,Das Medikament muss dir gehören.
+synaprest_err_no_comp,Angaben zur Zusammensetzung oder Reinheit von Synaprest fehlen.
+synaprest_err_low_purity,Reinheit unter {0} %.
+synaprest_err_no_addiction,Du hast keine behandelbare Abhängigkeit.
+synaprest_tip_effect,Ab {0} % Reinheit heilt eine Dosis eine zufällig ausgewählte bestehende Abhängigkeit.
+synaprest_tip_purity,Tatsächliche Reinheit: {0} %
+synaprest_tip_blocked,Anwendung gesperrt: {0}
+
+# Zertifizierung und Herkunft
+cert_public_yes,Zertifiziert
+cert_public_no,Nicht zertifiziert
+cert_defect_poor,Nur das Logo ist aufgedruckt
+cert_defect_wrong_iso,Isotop passt nicht zum Patentinhaber
+cert_defect_flawed,Zertifizierungsnachweis unvollständig
+cert_defect_wrong,Falscher Hersteller
+cert_label_full,Vollständig zertifiziert
+cert_label_isotope,Isotopisch zertifiziert
+cert_label_network,Online registriert
+cert_label_stamp,Nur Herstellerlogo
+cert_label_pending,Nicht zertifiziert
+cert_tip_status,Zertifizierungsstatus: {0}
+cert_label_wrong_stamp,Falsches Herstellerlogo
+cert_label_wrong_iso,Falsches Isotop
+cert_record_isotope,Passendes Herstellerisotop
+cert_record_network,Online-Eintrag vorhanden
+cert_label_missing_stamp,Herstellerlogo fehlt ({0})
+cert_tip_origin_factory,Herkunft: Originalhersteller
+cert_tip_origin_nonfactory,Herkunft: nicht vom Originalhersteller
+cert_tip_extract_none,Kein extrahierbares Markerisotop
+cert_tip_extract_done,Markerisotop bereits extrahiert
+cert_tip_extract_ready,Markerisotop zur Extraktion verfügbar
+
+# Druckmatrizen und Gespräche am Tresen
+company_carmicheal,Carmicheal Pharmaceutical
+company_ashvins,Ashvin Medical
+company_pastel,pastel Inc.
+plate_carmicheal_name,Druckmatrize von Carmicheal Pharmaceutical
+plate_ashvins_name,Druckmatrize von Ashvin Medical
+plate_pastel_name,Druckmatrize von pastel Inc.
+plate_desc,<size=100%>Ins Zertifizierungsgerät einsetzen, um eine ganze Charge mit dem Herstellerlogo zu bedrucken.</size>\n<size=100%>Die Matrize ist wiederverwendbar.</size>
+confront_poor,Hier ist nur ein Logo aufgedruckt. Mit der Zertifizierung dieser Charge stimmt was nicht.
+confront_wrong_iso,Laut meinem Analysegerät passt das Isotop nicht zum Patentinhaber.
+confront_flawed,Mein Analysegerät zeigt Lücken im Zertifizierungsnachweis.
+confront_wrong,Dieser Hersteller produziert das Mittel gar nicht.
+confront_dec_upper," Die Charge kaufe ich nicht."
+confront_dec_chem," Für die Charge zahle ich {0} vom Preis für Ware ohne Lizenz. Mehr ist nicht drin."
+confront_dec_lower," Dafür zahle ich nur den Preis für Ware ohne Lizenz."
+
+# Netzwerkchip
+chip_name,Netzwerk-Hackchip
+chip_desc,Im Darknet heiß begehrt. Woher der Chip kommt, weiß keiner. Damit ließe sich ordentlich Ärger machen. Wenn dir dein Leben lieb ist, lass es lieber klein angehen. Wie wär’s mit ein paar gültigen Seriennummern für deine Medikamente? Steck ihn ins Zertifizierungsgerät und lass ihn die Einträge beim Hersteller erledigen.
+chip_tip_night_label,"Hackfortschritt pro Nacht: "
+chip_tip_night_val,+{0} Pkt.{1}
+chip_tip_perf_label,"Je +1 % Leistung: "
+chip_tip_perf_val,+{0} Pkt. pro Nacht
+chip_tip_prog_label,"Hackfortschritt: "
+chip_tip_charges_label,"Gespeicherte Registrierungen: "
+chip_tip_charges_val,{0}
+chip_note_uninstalled," (nicht eingebaut, Basis: {0} Pkt.)"
+chip_note_not_ready," (Gerät nicht bereit)"
+chip_note_no_power," (zu wenig Energie)"
+
+# Zertifizierungsgerät
+certifier_name,Zertifizierungsgerät für Arzneimittel
+certifier_desc,Extrahiert Isotope aus Originalmedikamenten und Markenartikeln und lagert sie nach Hersteller getrennt. Mit einer Druckmatrize lassen sich Medikamente zertifizieren. Mit einem Chip sammelt das Gerät nachts Registrierungen.
+panel_modules,Module
+panel_drugs,Arzneien und Spender
+panel_plate,Matrize
+panel_certify,Zertifizierung
+cert_btn_0,Logo aufdrucken
+cert_btn_1,Mit Isotop zertifizieren
+cert_btn_2,Online registrieren
+cert_btn_3,Vollständig zertifizieren
+cert_btn_extract,Isotop extrahieren
+certifier_smart_extract,Schonende Extraktion
+certifier_smart_extract_tip,Belässt genug Markerisotop im Originalmedikament. Die Effizienz bestimmt, wie viel Isotop dabei gewonnen wird. Bei anderen Markenartikeln ist die Ausbeute in beiden Modi gleich.
+certifier_err_smart_zero,Die schonende Extraktion ergibt 0 µL pro Originalmedikament. Effizienz auf +{0} % erhöhen oder die schonende Extraktion ausschalten.
+certifier_mod_perf,Hackfortschritt pro Nacht: {0} Pkt.
+certifier_mod_eff,Energie je Charge: {0} kJ, nächtlicher Hackbedarf: {1} %, Isotop je bestrahlter Dosis: {2} %
+certifier_mod_qual,Zertifizierbare Arzneimittel: {0}/{1}
+certifier_err_machine,Das Gerät muss dir gehören und intakt sein
+certifier_err_plate,Eine eigene Druckmatrize einsetzen
+certifier_offline_plate,Die günstigen und mittleren Produktlinien von Carmicheal benötigen keine Online-Registrierung.
+certifier_err_quality,Zum Zertifizieren die Qualität des Geräts erhöhen
+certifier_err_no_drugs,Keine geeigneten Medikamente eingelegt
+certifier_err_iso_short,Zu wenig Isotop dieses Herstellers. Benötigt: {0} µL
+certifier_err_chip,Registrierungen für die Charge: {0}. Auf dem Chip verfügbar: {1}.
+certifier_tray_size,Arzneifach: {0} × {1} (Zeilen × Spalten). Registrierungen je Charge: {2}
+certifier_tray_next,Metallbarren auf das Gerät ziehen ({0}/{1}).\nNächste Stufe: +{2} Spalten. Registrierungen je Charge: {3}.
+certifier_tray_max,Das Arzneifach ist vollständig ausgebaut.
+certifier_tray_progress,Fachausbau · Eingesetzte Barren: {0}/{1}
+certifier_tray_expanded,Arzneifach auf {0} × {1} erweitert (Zeilen × Spalten). Registrierungen je Charge: {2}.
+certifier_err_power,Zu wenig Energie
+certifier_err_perf,Zum Extrahieren die Leistung erhöhen
+certifier_err_no_donors,Keine geeigneten Isotopenspender eingelegt
+certifier_err_stock_full,Isotopenspeicher voll
+certifier_err_batch_too_large,Diese Charge benötigt mehr Isotop, als in den Speicher passt. Die Charge aufteilen.
+certifier_locked_perf,{0} (Leistungsbonus: {1} % nötig)
+certifier_locked_qual,{0} (Qualitätsbonus: {1} % nötig)
+certifier_plate_readout,Matrize: {0}
+certifier_plate_stock,"  Isotopenvorrat: {0}"
+certifier_extract_preview,Voraussichtliche Ausbeute: {0}.
+certifier_issuer_placeholder,laut Matrize
+certifier_drugs_count,die eingelegten Medikamente (Stückzahl: {0})
+certifier_drugs_generic,die eingelegten Medikamente
+certifier_tip_print,Logo auf {0} drucken. Hersteller: {1}.
+certifier_tip_reprint_only,{0}\nDer Charge fehlt nur der Aufdruck.
+certifier_tip_iso_batch,Dosen zur Bestrahlung: {0}, je {1} µL.\nIsotopenbedarf ({2}): insgesamt {3} µL.
+certifier_tip_iso_generic,Die zu zertifizierenden Dosen bestrahlen.\nIsotopenbedarf ({0}): {1} µL je Dosis.
+certifier_tip_net_head,Gespeicherte Rechenleistung für {1} Registrierungen einsetzen.\nDatenbankzugriff beim Hersteller ({0}).
+certifier_tip_net_both,\nAlle ausstehenden Dosen registrieren. Hersteller: {0}.
+certifier_tip_net_only,\nOnline-Eintrag für {0} anlegen. Hersteller: {1}.
+certifier_cap_drugs,Zertifizierbar:\n{0}
+certifier_cap_verb,Zertifizierung
+certifier_cap_extract,Noch {0} % Leistung für die Extraktion des Markerisotops von {1}.
+certifier_btn_power,Energie je Charge: {0} kJ.
+certifier_btn_locked_perf,Leistung zu gering ({0}): {1}
+certifier_btn_locked_qual,Qualität zu gering ({0}): {1}
+certifier_notify_extract,Isotop eingelagert: {0}.
+certifier_notify_cert,Vorgang abgeschlossen: {0}. Stückzahl: {1}.
+
+# Zentrifuge
+centrifuge_name,Zentrifuge
+centrifuge_desc,Klicke auf einen unterstrichenen Bestandteil, um die erwartete Ausbeute zu sehen. „Starten“ löst einen Durchlauf aus. Vorrang haben die größten Partikel. Bei gleicher Größe wird der Bestandteil mit dem größten Volumen gewählt.
+panel_input,Eingangsflasche
+panel_output,Auffangflasche
+panel_centrifuge,Zentrifugieren
+centrifuge_btn_start,Starten
+centrifuge_mod_perf,Höchstens {0} mL je Durchlauf
+centrifuge_mod_eff,Energie je Durchlauf: {0} kJ
+centrifuge_mod_qual,Mindestpartikelgröße: {0}
+centrifuge_avail_label,"Trennbar: "
+centrifuge_sep_verb,Trennung
+centrifuge_yield,Erwartete Ausbeute ({0}): {1}
+centrifuge_upto,bis zu {0}
+centrifuge_err_no_in,Eingangsflasche einsetzen
+centrifuge_err_no_out,Auffangflasche einsetzen
+centrifuge_err_containers,Auf jeder Seite ein eigenes Gefäß einsetzen
+centrifuge_err_no_bat,Batterie einsetzen
+centrifuge_err_not_owned,Flaschen und Batterie müssen dir gehören
+centrifuge_err_out_full,Auffangflasche voll
+centrifuge_err_low_perf,Leistung zu gering. Module anpassen
+centrifuge_err_small_particle,Verbleibende Partikel sind kleiner als {0}
+centrifuge_err_empty,Eingangsflasche leer
+centrifuge_err_power,Energiebedarf: {0} kJ
+centrifuge_err_unavail,Dieser Bestandteil lässt sich nicht mehr abtrennen
+centrifuge_err_disabled,Mod deaktiviert
+centrifuge_err_buy,Gerät vor der Nutzung kaufen
+centrifuge_err_broken,Gerät zuerst reparieren
+
+# Maschineneinstellungen
+stat_perf,Leistung
+stat_eff,Effizienz
+stat_qual,Qualität
+machine_need_quality,"Noch {0} % Qualität bis zur {1}: "
+motion_cfg_cat,Maschinenanimation
+module_factor_section,Wirkung der Maschinenmodule
+module_performance_factor,Leistungsmultiplikator
+module_factor_tip,Je höher der Multiplikator, desto weniger Modulbonus ist für dieselbe Wirkung nötig.
+module_performance_example,Bei +{0} % Leistung trennt die Zentrifuge bis zu {1} pro Durchlauf. Das Zertifizierungsgerät sammelt pro Nacht {2} Hackpunkte.
+module_extract_ready,Das Gerät kann bereits Markerisotope dieser Hersteller extrahieren: {0}.
+module_extract_next,Noch {0} % Leistung bis zur Isotopenextraktion bei folgenden Herstellern: {1}.
+module_extract_all,Das Gerät kann die Markerisotope aller Hersteller extrahieren.
+module_efficiency_example,Bei +{0} % Effizienz verbraucht die Zentrifuge {1} kJ pro Durchlauf. Das Zertifizierungsgerät benötigt {2} kJ pro Charge und {3} kJ je Nacht mit aktivem Chip.
+module_efficiency_isotope,Die Bestrahlung kostet {0} µL Isotop je Dosis. Die schonende Extraktion gewinnt {1} µL je Dosis zurück.
+module_quality_example,Bei +{0} % Qualität trennt die Zentrifuge Partikel ab Größe {1}.
+module_certify_ready,Das Gerät kann folgende Arzneimittel bereits zertifizieren: {0}.
+module_certify_next,Noch {0} % Qualität bis zur Zertifizierung folgender Arzneimittel: {1}.
+module_certify_all,Die Qualität reicht für alle zertifizierbaren Arzneimittel.
+module_efficiency_factor,Effizienzmultiplikator
+module_quality_factor,Qualitätsmultiplikator
+motion_mode_always,Immer
+motion_mode_on_use,Nur bei Betrieb
+motion_mode_static,Standbild
+motion_mode_follow,Vanilla Machine Animations folgen
+motion_cfg_label,Wiedergabemodus
+motion_cfg_tip,Übernimmt die Regeln von Vanilla Machine Animations für Wiedergabe, Module, Stromversorgung und niedrige Bildraten. Ist die Mod inaktiv, laufen die Animationen beider Maschinen durchgehend.
+
+# Handbuch des Chemikers
+guide_item_name,Handbuch zur Herstellung und Zertifizierung patentierter Arzneimittel
+guide_item_desc,Das Handbuch des Chemikers im Ruhestand. Mit jeder Stufe der Zusammenarbeit kommen Rezepturen hinzu. Es erklärt auch die Geräte, die Hersteller und deren Zertifizierungsverfahren.
+guide_book_title,Arzneimittelhandbuch
+guide_temp_range,{0}–{1} °C
+guide_sec_recipe,Rezeptur
+guide_lbl_materials,Zutaten und Mischverhältnis
+guide_lbl_reaction,Reaktionsbedingungen
+guide_lbl_forming,Abfüllung und Dosis
+guide_lbl_cert,Zertifizierung
+guide_cert_body,Herstellerlogo aufdrucken und mit dem Isotop zertifizieren. Benötigte Matrize: {0}.
+guide_cert_with_registry,Logo aufdrucken, mit dem Isotop zertifizieren und online registrieren. Benötigte Matrize: {0}.
+guide_plate_carmicheal,Carmicheal-Druckmatrize
+guide_plate_pastel,Druckmatrize von pastel Inc.
+
+guide_r_pill_title,Phagimyzin-Pille
+guide_r_pill_mat,Albtraumkappenbrei mit der fünffachen Menge Alkohol bei 40–50 °C extrahieren. Mindestens {0} Extrakt abtrennen.\nMindestens {0} Mikroben als Katalysator zugeben.
+guide_r_pill_react,Temperatur bei {0} halten. Die Mikroben lassen sich wiederverwenden.
+guide_r_pill_form,Wirkstoff abtrennen und eindampfen: {1}. Je {0} zu einer Pille pressen.
+
+guide_r_oxymo_title,OxyMore
+guide_r_oxymo_mat,Für den Traumkappenextrakt den Traumkappenbrei mit der fünffachen Menge Alkohol bei 40–50 °C extrahieren.\nSäure und Extrakt zu gleichen Volumenteilen mischen.
+guide_r_oxymo_react,Temperaturbereich: {0}. Ab {1} °C läuft die Reaktion schneller.
+guide_r_oxymo_form,OxyMore abtrennen und eindampfen. Im Chemikalien-Konfektionsmodul je {0} in einen Injektor füllen.
+
+guide_r_salve_mat,Volumenverhältnis: {4} × {0}, {5} × {1}.
+guide_r_salve_react,Etwa {1} s bei {0} halten. Ausbeute: {2} Teile des Endprodukts ({3}).
+guide_r_salve_form,Wirkstoff abtrennen und eindampfen: {1}. Je {0} als eine Dosis abfüllen. Die Salbe ist sofort verkäuflich.
+
+guide_r_immunivax_title,Immunivax
+guide_r_immunivax_mat,Volumenverhältnis: {4} × {0}, {5} × {1}, {6} × {2}.
+guide_r_immunivax_react,Etwa {1} s bei {0} halten. Endprodukt: {3}.
+guide_r_immunivax_form,Wirkstoff abtrennen und eindampfen: {1}. Je {0} in einen Injektor füllen.
+
+guide_r_synaprest_title,Synaprest
+guide_r_synaprest_mat,Zu gleichen Teilen mischen: {4}, {5}, {6} und {7}. Volumenanteil je Zutat: {0}.
+guide_r_synaprest_react,Bei Raumtemperatur mischen. Ausbeute: {2} Teile des Endprodukts ({3}).
+guide_r_synaprest_form,Wirkstoff abtrennen und eindampfen: {1}. Je {0} in einen Injektor füllen.
+
+guide_foreword_title,Vorwort
+guide_foreword_debt,Sie haben dieses Heft nur, weil man mir noch die Rente und mein Beraterhonorar schuldet. Was geht in diesen Köpfen vor? Vielleicht verlassen sie sich zu sehr auf die Security und ihre Wanzen.
+guide_foreword_monopoly,Aber was soll’s.\nDiese Pharmabuden verdienen an ihren Monopolen. Jede hütet ihr eigenes kleines Revier und schläft in aller Seelenruhe.
+guide_foreword_security,Und das mit gutem Grund. Normalsterbliche kommen an keine Rezeptur. Mit Beziehungen bekommt man vielleicht eine, aber noch lange keine Lizenz. Die Firmen bezahlen die Security gut. Wer mit Ware ohne Lizenz erwischt wird, hat nichts zu lachen.
+guide_foreword_li,Einer dachte mal, ein neues Mittel brauche keine Zertifizierung. Li Bei Wen hieß er, glaube ich. Sie sehen ja, wie es ihm ergangen ist. Ob er morgen noch die Sonne aufgehen sieht?
+guide_foreword_cost,Ich bin einen anderen Weg gegangen: eine Kopie, die als Original durchgeht.\nDas haben andere vor mir versucht. Die Pharmabuden haben ihre Aktuare schließlich nicht umsonst. Die Preise sind so geschickt angesetzt, dass die Fälschung viel teurer kommt als das Original.
+guide_foreword_continued,Vorwort (Fortsetzung)
+guide_foreword_machine,Zum Glück kennen Wild und Dr. Jackson die richtigen Leute. Gemeinsam haben wir die Kopie bezahlbar gemacht: mit dem Zertifizierungsgerät. Optischer Druck, Isotopenextraktion, Bestrahlung, automatisches Hacken … In dem Ding steckt einiges.
+guide_foreword_plates,An ihre Rezepturen und optischen Druckmatrizen komme ich vielleicht auch noch heran.
+guide_foreword_carm,Ihr Teil ist einfach. Halten Sie sich an die Rezeptur. Matrize einsetzen, aus einem Produkt der Firma das Markerisotop gewinnen und damit Ihre Charge zertifizieren. Für die günstigen und mittleren Produktlinien von Carmicheal reicht das.
+guide_foreword_pastel,Bei der Spitzenware wird es knifflig. Für Synaprest von pastel Inc. brauchen Sie echte Seriennummern aus der Firmendatenbank. Da kommen Sie kaum ran. Wobei … der Doktor kennt da vielleicht jemanden.
+guide_foreword_deal,Wenn Wild für Sie bürgt, liefere ich die Rezepte und besorge die Matrizen. Dann sehe ich ja vielleicht doch noch etwas von meiner Rente und meinem Honorar.
+guide_foreword_closing,Auf gute Geschäfte!
+guide_foreword_signature,Der Chemiker im Ruhestand
+
+guide_p1_sec,Patentierte Mittel und Hersteller
+guide_p1_intro,Carmicheal Pharmaceutical beherrscht fast den gesamten Markt für günstige und mittelpreisige Arzneien. Zum Glück müssen die meist nicht ins Online-Register. Auf Stufe II unserer Zusammenarbeit besorge ich Ihnen nach Möglichkeit eine optische Druckmatrize. Kaufen können Sie sie dann beim Doktor.
+guide_p1_drug_label,Arzneimittel
+guide_p1_quality_label,Nötiger Qualitätsbonus
+guide_p1_ashvins_intro,Die teuren Präparate von Ashvin Medical kommen gut an. Bisher habe ich nur das Rezept für ihr Zugpferd, das „blaue Blut“. Finanzieren Sie Stufe III, dann lässt sich wohl eine Matrize auftreiben. Bei Bestrahlung denaturiert „blaues Blut“. Ihre Mittel tragen meist kein Markerisotop, haben aber immer einen Online-Eintrag.
+guide_p1_pastel_intro,pastel Inc. hält sich ans obere Preissegment. So kommt man Carmicheal nicht ins Gehege. An der Einführung von Synaprest hatte ich auch meinen Anteil … aber das Patent gehört heute, wie Sie sehen, der Firma.
+guide_p1_carmicheal_name,Carmicheal Pharmaceutical
+guide_p1_carmicheal_use,Phagimyzin\nOxyMore\nImmunivax\nNaloxgone
+guide_p1_pastel_name,pastel Inc.
+guide_p1_pastel_use,Synaprest-Injektor
+guide_p1_trade_name,Arzneimittel verkaufen
+guide_p1_trade,Ohne Lizenz: Schmuggelware. Oberschicht und Käufer mit Schmuggelverbot lehnen ab. Art und Reinheit müssen passen. Gebot: {0} des Werts, mit Analysegerät {1} (außer Security). Entlarvte Ware wird als lizenzlos neu bewertet.
+
+guide_p2_sec,Isotope und Online-Register
+guide_p2_print,Für günstige und mittelpreisige Medikamente nutzen die Firmen ein optisches Sicherheitsmerkmal und als zweite Prüfung ein Markerisotop. Spitzenware steht auch im Online-Register. Vor fünfzig Jahren war der Netzzugang billig. Heute kann sich das längst nicht jeder leisten.
+guide_p2_buyers,Den meisten Käufern genügt der Aufdruck, sofern Sie das richtige Logo erwischen. Wer ein chemisches Analysegerät hat, prüft auch das Isotop. Steht das Mittel im Online-Register, schlägt ein alter Hase jede einzelne Dosis nach. Schauen Sie, wen Sie vor sich haben.
+guide_p2_iso_name,Extraktion und Bestrahlung
+guide_p2_iso_use,Lebensmittel, Arzneien, selbst Werkzeug: Trägt ein Original ein Markerisotop, kann das Gerät es extrahieren. Entziehen Sie einem Medikament das ganze Isotop, fällt es bei der Prüfung durch. Dafür gibt es die schonende Extraktion. Ist das Gerät effizient genug, lässt es den nötigen Rest im Mittel.
+guide_p2_reg_name,Online-Registrierung
+guide_p2_reg_use,Der Chip links bringt Ihre Spitzenware ins Register. Er sammelt nachts Rechenleistung. Je mehr Leistung das Gerät hat, desto schneller geht das. Für je {0} Punkte kommt der Chip einmal in die Datenbank der Firma, deren Matrize eingelegt ist, und registriert die ganze Charge.
+
+guide_p3_sec,Trennen, abfüllen, zertifizieren
+guide_p3_cent_name,Zentrifuge
+guide_p3_cent_use,Mehr Qualität trennt feinere Partikel. Mehr Leistung erhöht die Menge pro Durchlauf.
+guide_p3_cent_quality,Qualitäts-\nbonus
+guide_p3_cent_coarse,Pflanzenmaterial  {0}\nPhys. Kontaminant  {1}\nMikroben  {2}
+guide_p3_cent_fine,Aktivgel  {0}\nWasser  {1}\nPhagimyzin  {2}
+guide_p3_fin_name,Chemikalien-Konfektionsmodul
+guide_p3_fin_use,Hier wird der Wirkstoff abgefüllt. Danach können Sie die fertigen Medikamente zertifizieren.
+guide_p3_cert_name,Zertifizierungsgerät
+guide_p3_cert_use,Dr. Jackson verkauft das Gerät. Es entnimmt Firmenprodukten das Markerisotop für Ihre eigenen Medikamente. Mit einem Netzwerk-Hackchip holt es sogar gültige Seriennummern aus der Firmendatenbank. Der Doktor soll montags gelegentlich so einen Chip dabeihaben.\nLeistungsbonus für die Extraktion: Carmicheal +{0} %, Ashvin +{1} %, pastel +{2} %.
+
+guide_part_nightmare_extract,Albtraumextrakt
+guide_part_microbe,Mikroben
+guide_part_dream_cap_extract,Traumkappenextrakt
+guide_part_acid,Säure
+guide_part_pe_antibiotic,Phagimyzin
+guide_part_plant_matter,Pflanzenmaterial
+guide_part_caffeine,Koffein
+guide_part_methylol,N-Methylol-Base
+guide_part_fanta,Phanta
+guide_part_pe_immunivax,Immunivax-Basis
+liq_gel_mash,Aktivgelbrei
+liq_active_gel,Aktivgel
+liq_biogel,„blaues Blut“
+liq_naloxgone,Naloxgone
+drug_blueblood_short,Blaues Blut
+drug_naloxgone_short,Naloxgone
+guide_r_naloxgone_title,Naloxgone-Injektor
+guide_r_naloxgone_mat,Traumkappenextrakt und Pflanzenmaterial zu gleichen Volumenteilen mischen.
+guide_r_naloxgone_react,In alkalischer Umgebung bei {0} reagieren lassen.
+guide_r_naloxgone_form,Naloxgone abtrennen und eindampfen. Im Chemikalien-Konfektionsmodul je {0} in einen Injektor füllen.
+guide_r_blueblood_title,Beutel mit „blauem Blut“
+guide_r_blueblood_mat,Transgen-Tilapia-Laich oder ein Hauttransplantat des Fischs zu Aktivgelbrei zerkleinern.
+guide_r_blueblood_react,Dem Brei die {1}-fache Menge Stabilisator zugeben. Bei {2} Aktivgel gewinnen. Das Gel bei {0} mit der gleichen Menge Phagimyzin reagieren lassen. Endprodukt: {3}.
+guide_r_blueblood_form,Den Wirkstoff ({1}) abtrennen und eindampfen. Je {0} in einen Beutel füllen.
+guide_cert_blueblood,Mit der Matrize von Ashvin Medical das Logo aufdrucken und online registrieren. Die Substanz verträgt keine Bestrahlung.
+guide_cert_naloxgone,Ein Basisprodukt von Carmicheal. Das optische Sicherheitsmerkmal der Carmicheal-Matrize genügt.
+guide_cert_oxymo,OxyMore benötigt sowohl das Logo als auch das Markerisotop von Carmicheal.
+cert_label_wrong_registry,Online-Eintrag gehört zu einem anderen Hersteller
+purity_baseline_section,Arzneimittel
+purity_baseline_label,Reinheit handelsüblicher patentierter Arzneimittel (Preisgrundlage)
+purity_baseline_tip,Voreinstellung: Straßenstandard. Je höher die handelsübliche Reinheit, desto geringer ist die Gewinnspanne bei besonders reinen Medikamenten. Die Einstellung betrifft die Preise der Arzneimittel, deren Rezepturen diese Mod hinzufügt. Für die Rezepturen des Grundspiels gelten die bisherigen Preise.
+purity_standard_street,Straßenstandard
+purity_standard_near,Beinahe pharmazeutische Qualität
+purity_standard_pharma,Pharmazeutische Qualität

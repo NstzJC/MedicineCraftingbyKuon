@@ -61,6 +61,9 @@ internal static class WaterQualityProbe
 public static partial class WaterQualityChecks
 {
     public static string Locale = "en";
+    private static bool UsesSpacedPercent => Locale is "de" or "es" or "fr";
+    private static bool UsesDecimalComma => UsesSpacedPercent || Locale is "ru" or "pl";
+    private static string ExpectedPercent(string value) => value + (UsesSpacedPercent ? "\u00a0%" : "%");
     public static UnityEngine.Localization.Locale SelectedLocale;
     public static string WantedLocale;
     public static bool Ready;
@@ -77,7 +80,7 @@ public static partial class WaterQualityChecks
     }
     private sealed class StandInLocales : UnityEngine.Localization.Settings.ILocalesProvider
     {
-        public List<UnityEngine.Localization.Locale> Locales { get; } = new List<string> { "en", "zh", "ru" }.Select(code => {
+        public List<UnityEngine.Localization.Locale> Locales { get; } = new List<string> { "en", "zh", "ru", "fr", "es", "de", "ja", "pl" }.Select(code => {
             var locale = (UnityEngine.Localization.Locale)FormatterServices.GetUninitializedObject(typeof(UnityEngine.Localization.Locale));
             AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(locale, new IntPtr(3));
             locale.Identifier = new UnityEngine.Localization.LocaleIdentifier(code);
@@ -248,9 +251,12 @@ public static partial class WaterQualityChecks
         register(directory);
         register(directory);
         bool hasSaveReader = mod.GetType(ModId + ".November2026Save") != null;
+        string[] retiredBottles = { "PE_raw_pe_antibiotic", "PE_raw_pe_salve", "PE_raw_synaprest", "PE_raw_pe_immunivax",
+            "PE_raw_pe_oxymo", "PE_reducing_agent", "PE_caffeine_solution", "PE_stabilizer_solution", "PE_fanta_solution", "PE_fat_solution" };
+        Check(!retiredBottles.Any(factories.ContainsKey), "All ten retired reagent bottle IDs stay out of the item directory");
         Check(factories.ContainsKey("PE_centrifuge") && !factories.ContainsKey("large_purple_injector") &&
-            factories.ContainsKey("PE_raw_pe_immunivax") == hasSaveReader && factories.ContainsKey("PE_book_2") == hasSaveReader,
-            "Historical factories exist only in the transition package; vanilla owns the canonical injector");
+            factories.ContainsKey("PE_immunivax") == hasSaveReader && factories.ContainsKey("PE_book_2") == hasSaveReader,
+            "Transition packages register the historical injector and notes; vanilla owns the canonical injector");
         Check(recipeLookups == 0 && liquidLookups == 0, "Own assets and directory stay cold while localization is pending");
         if (language == "en") { Ready = true; SelectLanguage(language); }
         Check(language == "en" ? HasOxymo() : recipeLookups == 0 && liquidLookups == 0,
@@ -423,6 +429,16 @@ public static partial class WaterQualityChecks
             "Refreshing names preserves live recipe settings and another mod's label");
         Check(manifest.Name == package.Localization[nextLanguage]["mod_name"], "Menu title after switching to " + nextLanguage);
         SelectLanguage("fr");
+        Check(manifest.Name == package.Localization["fr"]["mod_name"], "Menu title switches to French");
+        SelectLanguage("es");
+        Check(manifest.Name == package.Localization["es"]["mod_name"], "Menu title switches to Spanish");
+        SelectLanguage("de");
+        Check(manifest.Name == package.Localization["de"]["mod_name"], "Menu title switches to German");
+        SelectLanguage("ja");
+        Check(manifest.Name == package.Localization["ja"]["mod_name"], "Menu title switches to Japanese");
+        SelectLanguage("pl");
+        Check(manifest.Name == package.Localization["pl"]["mod_name"], "Menu title switches to Polish");
+        SelectLanguage("qaa"); // Private-use test locale with no translation in the package.
         Check(manifest.Name == package.Localization["en"]["mod_name"], "Untranslated menu title falls back to English");
         entry.OnDisable();
         Check(!(bool)AccessTools.Property(typeof(LocalizationSettings), "HasSelectedLocaleChangedSubscribers")
@@ -549,11 +565,12 @@ public static partial class WaterQualityChecks
 
     private static void CheckGuideAndReadout(Assembly mod, Dictionary<string, string> text)
     {
-        if (Locale == "ru")
+        if (UsesDecimalComma)
         {
             var volume = AccessTools.Method(mod.GetType(ModId + ".L"), "Millilitres");
-            Check((string)volume.Invoke(null, new object[] { 3777 }) == "3,777 мл",
-                "Russian fractional volumes use the game language and the localized unit");
+            string expected = Locale switch { "ru" => "3,777 мл", "pl" => "3,777\u00a0ml", _ => "3,777\u00a0mL" };
+            Check((string)volume.Invoke(null, new object[] { 3777 }) == expected,
+                Locale + " fractional volumes use the game language and the localized unit");
         }
         var book = ModHelper.ParsePaperBook(File.ReadAllText("certification_guide.json"));
         var edition = AccessTools.Method(mod.GetType(ModId + ".PharmaGuide"), "Edition");
@@ -583,8 +600,8 @@ public static partial class WaterQualityChecks
             text["guide_r_oxymo_mat"].Contains("\n"), Locale + " Oxymo puts the acid on its own line");
         var isotopePage = book.pages.Single(p => p.name == "同位素与联网登记");
         var equipment = book.pages.Single(p => p.name == "分离、成型与认证");
-        Check(equipment.slots["guide_p3_cent_coarse"] == string.Format(text["guide_p3_cent_coarse"], "0%", "+80%", "+130%") &&
-            equipment.slots["guide_p3_cent_fine"] == string.Format(text["guide_p3_cent_fine"], "+160%", "+170%", "+175%") &&
+        Check(equipment.slots["guide_p3_cent_coarse"] == string.Format(text["guide_p3_cent_coarse"], ExpectedPercent("0"), ExpectedPercent("+80"), ExpectedPercent("+130")) &&
+            equipment.slots["guide_p3_cent_fine"] == string.Format(text["guide_p3_cent_fine"], ExpectedPercent("+160"), ExpectedPercent("+170"), ExpectedPercent("+175")) &&
             equipment.slots.ContainsKey("guide_p1_trade"), Locale + " equipment page lists the six separation gates and sale terms");
         var paragraphs = isotopePage.elements.Where(e => e.type == "text" && e.style == "body").ToArray();
         Check(paragraphs.Select(e => ui.ResolveText(e, isotopePage)).SequenceEqual(new[] {
@@ -615,6 +632,28 @@ public static partial class WaterQualityChecks
             .Invoke(null, new object[] { 100, 120 });
         Check(new[] { "drug_phagimycin_short", "drug_oxymo_short", "drug_immunivax_short", "drug_synaprest_short", "drug_naloxgone_short", "drug_blueblood_short" }
             .All(k => readout.Contains(text[k])), Locale + " certifier lists all six patent medicines");
+        if (Locale == "ja")
+        {
+            var section = readout.Substring(0, readout.IndexOf("</color>", StringComparison.Ordinal));
+            var lines = System.Text.RegularExpressions.Regex.Replace(section, "<[^>]+>", "").Split('\n');
+            Check(lines.Length > 1 && lines.All(line => line.Length <= 25 && !line.StartsWith("、")) &&
+                blueBlood.slots["reaction"].Contains("2倍"), "Japanese readout wraps between names; the handbook uses the Japanese numeric multiplier");
+        }
+        if (Locale == "pl")
+        {
+            var tip = AccessTools.Method(mod.GetType(ModId + ".CertificateMachine"), "CertificationTip");
+            var print = Enum.Parse(tip.GetParameters()[0].ParameterType, "Print");
+            var batch = Activator.CreateInstance(mod.GetType(ModId + ".CertifierBatch"), true);
+            var countField = AccessTools.Field(batch.GetType(), "Count");
+            foreach (long count in new long[] { 0, 1, 2, 5, 12, 22 })
+            {
+                countField.SetValue(batch, count);
+                string actual = (string)tip.Invoke(null, new object[] { print, "Ashvin Medical", batch });
+                string quantity = count == 0 ? "Partia: leki w podajniku" : "Liczba dawek: " + count;
+                Check(actual == "Nanieś logo na leki. Producent: Ashvin Medical\n" + quantity,
+                    "Polish certifier renders the quantity for " + count + " doses: " + quantity);
+            }
+        }
     }
 
     private static int guideTier;
@@ -642,13 +681,13 @@ public static partial class WaterQualityChecks
             var ui = ModHelper.OpenPaper(ModId, id);
             void CheckTypeSizes()
             {
-                bool zh = Locale == "zh";
+                bool cjk = Locale is "zh" or "ja";
                 var recipe = ui.Data.pages.Single(p => p.name == "oxymo");
                 var body = ui.Data.GetTemplate("medicine_recipe").elements.Single(e => e.id == "materials_body");
                 var header = recipe.elements.Single(e => e.id == "product_name");
                 var appendix = ui.Data.pages.Single(p => p.name == "专利药与厂牌").elements.Single(e => e.id == "intro");
-                Check(body.fontSize == (zh ? 10f : 8f) && header.fontSize == (zh ? 14f : 12f) &&
-                    appendix.fontSize == (zh ? 9f : 8f), Locale + " applies the correct recipe, title and appendix type sizes");
+                Check(body.fontSize == (cjk ? 10f : 8f) && header.fontSize == (cjk ? 14f : 12f) &&
+                    appendix.fontSize == (cjk ? 9f : 8f), Locale + " applies the correct recipe, title and appendix type sizes");
             }
             CheckTypeSizes();
             // Native ShowPage requires a live canvas root before it updates CurrentPage.
@@ -750,18 +789,25 @@ public static partial class WaterQualityChecks
             Check(Gain() == 100, "Default +50% performance grants an entire registration overnight");
             var moduleEffect = AccessTools.Method(mod.GetType(ModId + ".CertificateMachine"), "ModuleEffect");
             string Effect(string tag, int bonus) => (string)moduleEffect.Invoke(null, new object[] { tag, bonus });
-            Check(Effect(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT, 10).Contains(Locale == "ru" ? "−6,9%" : "−6.9%"),
+            Check(Effect(ModuleHelper.TOTAL_PERCENTAGE_POWER_BONUS_INT, 10).Contains(ExpectedPercent(UsesDecimalComma ? "−6,9" : "−6.9")),
                 Locale + " module tooltip formats the actual reduction from 29 to 27 isotope units");
             var source = ModHelper.ParsePaperBook(File.ReadAllText("certification_guide.json"));
             var edition = (PaperBookData)AccessTools.Method(mod.GetType(ModId + ".PharmaGuide"), "Edition").Invoke(null, new object[] { source, 4 });
             var slots = edition.pages.SelectMany(p => p.slots).ToList();
             var oxymo = edition.pages.Find(p => p.name == "oxymo").slots["reaction"];
             var pillMaterials = edition.pages.Find(p => p.name == "pill").slots["materials"].Split('\n');
-            string minimum = Locale == "ru" ? "3,25 мл" : "3.25 mL";
+            string minimum = Locale switch
+            {
+                "ja" => "3.25mL",
+                "ru" => "3,25 мл",
+                "pl" => "3,25\u00a0ml",
+                "de" or "es" or "fr" => "3,25\u00a0mL",
+                _ => "3.25 mL"
+            };
             Check(oxymo.Contains("57") && !oxymo.Contains("17%") && pillMaterials.Length == 2 &&
                 pillMaterials.All(line => line.Contains(minimum)),
                 Locale + " renders the configured Oxymo fast temperature and minimum volume for both extract and catalyst");
-            Check(edition.pages.Find(p => p.name == "immunivax").slots["forming"].Contains("7") && slots.Single(k => k.Key == "guide_p1_trade").Value.Contains("83%"),
+            Check(edition.pages.Find(p => p.name == "immunivax").slots["forming"].Contains("7") && slots.Single(k => k.Key == "guide_p1_trade").Value.Contains(ExpectedPercent("83")),
                 Locale + " renders the configured dose and quote in the handbook");
             Reload("{\"Certifier\":{\"BaseNightGain\":40,\"NightGainPerPerformance\":2}}");
             Check(Gain() == 140, "Changing the base and performance increment independently updates nightly work");
@@ -1476,7 +1522,26 @@ public static partial class WaterQualityChecks
             Locale + " item load refreshes a previously saved certification label");
 
         // Read the actual title rows after the loader has applied the mod and loaded this locale.
-        AccessTools.Field(typeof(PlayerStore), "instance").SetValue(null, FormatterServices.GetUninitializedObject(typeof(PlayerStore)));
+        var store = StandIn<PlayerStore>();
+        AccessTools.Field(typeof(PlayerStore), "instance").SetValue(null, store);
+        if (Locale is "fr" or "es" or "de" or "ja" or "pl")
+        {
+            var buyer = new StoreClient { clientFaction = "FACTION_MID_LEVEL", CanExposeChem = true };
+            store.currentClientInstance = StandIn<StoreClientInstance>();
+            AccessTools.Field(typeof(StoreClientInstance), "storeClient").SetValue(store.currentClientInstance, buyer);
+            var mismatch = new ItemFeature("PE_PHARMA_BRAND_AUTHENTICITY") { identifier = "PE_PHARMA_BRAND_MISMATCH" };
+            var quote = mismatch.CreateCustomerConfrontDialog().plainText;
+            string expectedQuote = Locale switch
+            {
+                "pl" => "Ta firma w ogóle nie produkuje tego leku. Za tę partię dam najwyżej 75% tego, co płacę za leki bez licencji. Ani kredytu więcej.",
+                "ja" => "このメーカーは、その薬を作っていない。このロットなら、未認可品の相場の75%までだ。それ以上は出せない。",
+                "de" => "Dieser Hersteller produziert das Mittel gar nicht. Für die Charge zahle ich 75\u00a0% vom Preis für Ware ohne Lizenz. Mehr ist nicht drin.",
+                "es" => "Este fabricante ni siquiera produce ese medicamento. Te doy el 75\u00a0% de lo que vale un lote sin licencia. Ni un crédito más.",
+                _ => "Ce fabricant ne produit pas ce médicament. Je vous en donne 75\u00a0% du prix d’un lot sans licence. Pas plus."
+            };
+            Check(quote == expectedQuote, Locale + " counter offer joins both sentences and prices the lot against unlicensed stock: " + quote);
+            store.currentClientInstance = null;
+        }
         OverlayHandler.current = (OverlayHandler)FormatterServices.GetUninitializedObject(typeof(OverlayHandler));
         medicine.name = "Test dose";
         GeneralHelper.SetItemOwned(medicine, true);

@@ -476,7 +476,7 @@ public static partial class WaterQualityChecks
         string progress = ModHelper.GetLocalized(ModId, "certifier_mod_perf", "+480");
         string costs = ModHelper.GetLocalized(ModId, "certifier_mod_eff", 5, "−60", "−60");
         Check(certifier.Contains(progress) && certifier.Contains(costs) && progress.Contains("+480") &&
-            costs.Split(new[] { "−60%" }, StringSplitOptions.None).Length == 3 && costs.IndexOfAny(new[] { '·', '→', '\n' }) < 0,
+            costs.Split(new[] { ExpectedPercent("−60") }, StringSplitOptions.None).Length == 3 && costs.IndexOfAny(new[] { '·', '→', '\n' }) < 0,
             Locale + " narrow certifier tooltip receives both localized effects with all costs in one wrappable sentence");
         owner.Unpatch(bonus, HarmonyPatchType.Prefix, Owner);
         try

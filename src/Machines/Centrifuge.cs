@@ -20,7 +20,7 @@ namespace MedicineCraftingbyKuon
         private static string StartText => L.T("centrifuge_btn_start", "启动");
         private static string MachineName => L.T("centrifuge_name", "离心机");
         private readonly MachineryButton start = new MachineryButton(StartText, width: 54).SetFillWidth(false);
-        private static int ReadoutLineLength => L.IsChinese ? 21 : 34;
+        private static int ReadoutLineLength => L.UsesCjkLayout ? 21 : 34;
         private readonly MachineryText forecast = new MachineryText("", 7, HorizontalAlignmentOptions.Left, false).SetMinHeight(0);
         private readonly GameItem machine;
         private bool busy;
