@@ -104,7 +104,7 @@ namespace MedicineCraftingbyKuon
             MarkingFailed = !marked;
             if (MarkingFailed) ChemistryRegistry.RemoveUnmarkedPatentRecipes();
             InstallReactions();
-            Install("Blender.GelMash", b => b.Add(GelBlender.ButtonAction(), typeof(GelBlender), hooks: Hooks.Transpiler));
+            Install("Blender.GelMash", b => b.Add(GelBlender.ProcessingLoop(), typeof(GelBlender), hooks: Hooks.Transpiler));
             Install(ConsumeSynaprest);
         }
 
@@ -235,8 +235,13 @@ namespace MedicineCraftingbyKuon
             batch.Add(typeof(InspectionUIManager), "CanOpenConfrontPanel", typeof(ImmunivaxInspection), hooks: Hooks.Prefix);
         private static void LabelProtection(PatchBatch batch) =>
             batch.Add(typeof(LabelerHelper), "CanEditLabel", typeof(CertificateLabelProtection), hooks: Hooks.Prefix);
-        private static void ImmunivaxExchange(PatchBatch batch) =>
+        private static void ImmunivaxExchange(PatchBatch batch)
+        {
+            // 1.0.1 settles payments separately from the material preview, including at night.
+            var payment = AccessTools.DeclaredMethod(typeof(ExchangeBarter), "FindPayment", new[] { typeof(bool) });
+            if (payment != null) batch.Add(payment, typeof(ImmunivaxBarter), hooks: Hooks.Transpiler);
             batch.Add(typeof(ExchangeBarter), nameof(ExchangeBarter.GetRequiredItems), typeof(ImmunivaxBarter), hooks: Hooks.Transpiler);
+        }
         private static void FinisherWindow(PatchBatch batch) =>
             batch.Add(typeof(ChemFinisherUIManager), "OpenUI", typeof(FinisherOptionsGuard));
 

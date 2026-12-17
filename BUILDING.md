@@ -42,6 +42,8 @@ pwsh -NoProfile -File ./tests/CertificationDisplayAndDose.ps1
 pwsh -NoProfile -File ./tests/WaterQuality.ps1
 ```
 
+在 1.0.1.5 上用 PowerShell 7.6 运行认证测试。PowerShell 7.7 自带的 CoreCLR 11 不受当前游戏的 Harmony 支持。运行 `tests/WaterQuality.ps1 -Audit Chemistry` 检查手动和自动搅碎、每支药液回瓶与旧针恢复，`-Audit Items` 检查兑换预览和夜间实际付款。运行 `-Audit Scan` 时确认 `1.0.1` 覆盖当前修订号，旧版条目单独显示不匹配是正常现象。
+
 要验证另一个已构建的包，可同时传入 `-GameRoot` 和 `-ModFolder`。例如，验证刚生成的工坊内容目录：
 
 ```powershell

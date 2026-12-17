@@ -174,7 +174,7 @@ namespace MedicineCraftingbyKuon
             if (item.identifier == MedicineCatalog.Immunivax)
             {
                 Immunivax.EnsureNativeComposition(item);
-                if (Immunivax.IsCrafted(item)) Immunivax.BindCrafted(item);
+                Immunivax.RestoreActions(item);
             }
             else if (item.identifier == MedicineCatalog.Pink) Oxymo.RestoreGrade(item);
             else if (RecipeSpec.Find(item.identifier) is RecipeSpec spec) DoseComposition.RestoreComposition(item, spec);

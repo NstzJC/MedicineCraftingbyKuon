@@ -66,10 +66,10 @@ try {
         'UnityEngine.CoreModule' = @{
             'Application' = 'get_dataPath','get_isEditor'
             'Debug' = 'Log','LogWarning'
-            'Object' = 'Destroy','SetName'
+            'Object' = 'Destroy','SetName','GetName'
             'Sprite' = 'get_rect_Injected','get_pixelsPerUnit','get_texture','get_pivot_Injected'
             'Component' = 'get_gameObject'
-            'Time' = 'get_unscaledTime','get_unscaledTimeAsDouble'
+            'Time' = 'get_unscaledTime','get_unscaledTimeAsDouble','get_unscaledDeltaTime','get_frameCount'
             'ColorUtility' = 'DoTryParseHtmlColor'
             'Random' = 'RandomRangeInt'
             'GameObject' = 'SetActive','get_activeSelf','get_transform','Find','Internal_CreateGameObject'

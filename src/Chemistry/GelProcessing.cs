@@ -33,8 +33,18 @@ namespace MedicineCraftingbyKuon
 
     internal static class GelBlender
     {
-        internal static MethodInfo ButtonAction()
+        internal static MethodInfo ProcessingLoop()
         {
+            // 1.0.1 shares this loop between the button, insertion queue and early flush.
+            var loop = AccessTools.DeclaredMethod(typeof(MachineBlender), "BlendContents",
+                new[] { typeof(GameItem), typeof(GameGridInventory), typeof(GameSlotInventory), typeof(GameItem) });
+            if (loop != null)
+            {
+                if (!loop.IsStatic || loop.ReturnType != typeof(bool))
+                    throw new InvalidOperationException("Unexpected MachineBlender.BlendContents signature");
+                return loop;
+            }
+            // 1.0.0 performs the same work inside the button delegate.
             var factory = AccessTools.Method(typeof(MachineBlender), nameof(MachineBlender.Blender));
             var blend = AccessTools.Method(typeof(ChemicalHelper), nameof(ChemicalHelper.BlendInto));
             return PatchProcessor.GetOriginalInstructions(factory).Where(i => i.opcode == OpCodes.Ldftn)
@@ -42,18 +52,30 @@ namespace MedicineCraftingbyKuon
                 .Single(action => PatchProcessor.GetOriginalInstructions(action).Any(i => i.Calls(blend)));
         }
 
-        // The native button first tests BLENDABLE_TAG, then destroys the input stack in BlendInto.
-        // Adapt only these two calls so saved fish need no new tags or replacement medical callbacks.
-        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase original)
         {
             var code = instructions.ToList();
-            int tag = code.FindIndex(i => i.opcode == OpCodes.Ldstr && Equals(i.operand, "BLENDABLE_TAG"));
-            var blend = code.Single(i => i.Calls(AccessTools.Method(typeof(ChemicalHelper), nameof(ChemicalHelper.BlendInto))));
-            if (tag < 0 || tag + 1 >= code.Count || !code[tag + 1].Calls(AccessTools.Method(typeof(GameItem), nameof(GameItem.IsTag), new[] { typeof(string) })))
+            var native = AccessTools.Method(typeof(ChemicalHelper), nameof(ChemicalHelper.BlendInto));
+            int tag = code.IndexOf(code.Single(i => i.opcode == OpCodes.Ldstr && Equals(i.operand, "BLENDABLE_TAG")));
+            int blend = code.IndexOf(code.Single(i => i.Calls(native)));
+            if (tag + 2 >= blend || !code[tag + 1].Calls(AccessTools.Method(typeof(GameItem), nameof(GameItem.IsTag), new[] { typeof(string) })))
                 throw new InvalidOperationException("Missing blender ingredient check");
+            bool shared = original.Name == "BlendContents";
+            if (shared)
+            {
+                // Jump to the native next-item branch on zero yield. Never clear an earlier success.
+                var skip = code[tag + 2];
+                if ((skip.opcode != OpCodes.Brfalse && skip.opcode != OpCodes.Brfalse_S) || !(skip.operand is Label next) ||
+                    blend + 3 >= code.Count || !code[blend + 1].LoadsConstant(1) || !code[blend + 2].IsStloc() ||
+                    !code[blend + 3].labels.Contains(next))
+                    throw new InvalidOperationException("Unexpected BlendContents success branch");
+                code.Insert(blend + 1, new CodeInstruction(OpCodes.Brfalse, next));
+            }
             code[tag + 1].opcode = OpCodes.Call;
             code[tag + 1].operand = AccessTools.Method(typeof(GelBlender), nameof(CanBlend));
-            blend.operand = AccessTools.Method(typeof(GelBlender), nameof(Blend));
+            code[blend].operand = shared
+                ? AccessTools.Method(typeof(GelBlender), nameof(TryBlend))
+                : AccessTools.Method(typeof(GelBlender), nameof(Blend));
             return code;
         }
 
@@ -63,18 +85,21 @@ namespace MedicineCraftingbyKuon
 
         private static bool CanBlend(GameItem item, string tag) => item.IsTag(tag) || Entry.Enabled && YieldML(item) > 0;
 
-        private static void Blend(GameItem item, GameItem bottle, int loss)
+        private static void Blend(GameItem item, GameItem bottle, int loss) => TryBlend(item, bottle, loss);
+
+        private static bool TryBlend(GameItem item, GameItem bottle, int loss)
         {
             int ml = YieldML(item);
-            if (!Entry.Enabled || ml == 0) { ChemicalHelper.BlendInto(item, bottle, loss); return; }
-            if (item.unitCount <= 0 || !ChemistryRegistry.HasLiquid(Liquids.GelMash) || !ChemistryRegistry.CanReadContents(bottle)) return;
+            if (!Entry.Enabled || ml == 0) { ChemicalHelper.BlendInto(item, bottle, loss); return true; }
+            if (item.unitCount <= 0 || !ChemistryRegistry.HasLiquid(Liquids.GelMash) || !ChemistryRegistry.CanReadContents(bottle)) return false;
             int perUnit = ml * 10 * (100 - Math.Max(0, Math.Min(100, loss)));
-            if (perUnit == 0) return;
+            if (perUnit == 0) return false;
             int count = Math.Min(item.unitCount, WaterHelper.GetFreeCapacity(bottle) / perUnit);
-            if (count <= 0) return;
+            if (count <= 0) return false;
             WaterHelper.AddLiquid(bottle, Liquids.GelMash, count * perUnit);
             if (count == item.unitCount) item.Destroy();
             else item.SetUnitCount(item.unitCount - count);
+            return true;
         }
     }
 }

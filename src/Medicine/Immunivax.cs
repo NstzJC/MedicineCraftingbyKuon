@@ -9,6 +9,8 @@ namespace MedicineCraftingbyKuon
         private static void Postfix(GameItem __result)
         {
             if (!Entry.Enabled || __result == null) return;
+            // Vanilla chooses a variant after this factory returns. Check its real condition at use time.
+            BindPour(__result);
             if (!SaveManager.IsDecoding && !SessionItems.DeferFactoryDose(__result, RecipeSpec.Find(MedicineCatalog.Immunivax)))
                 EnsureNativeComposition(__result, newStock: true);
         }
@@ -41,14 +43,26 @@ namespace MedicineCraftingbyKuon
             BindCrafted(dose);
         }
 
-        // Retail and recalled injectors retain the callbacks installed by the native factory.
+        internal static void RestoreActions(GameItem dose)
+        {
+            if (IsCrafted(dose)) BindCrafted(dose);
+            else BindPour(dose);
+        }
+
         internal static void BindCrafted(GameItem dose)
         {
             DoseActivationBindings.Bind(dose, IsCrafted, CanUse, Activate, nameof(ConsumableHelper.InitImmunivax));
             // InitChemItem would empty the finished dose. Bind only its bottle interaction here.
             dose.EnableTag("SOLUBLE_TAG");
-            dose.maySelectSlotItemFunc ??= SelectCrafted;
-            dose.canSelectSlotItemFunc ??= SelectCrafted;
+            BindPour(dose);
+        }
+
+        private static void BindPour(GameItem dose)
+        {
+            dose.maySelectSlotItemFunc -= SelectForPour;
+            dose.maySelectSlotItemFunc += SelectForPour;
+            dose.canSelectSlotItemFunc -= SelectForPour;
+            dose.canSelectSlotItemFunc += SelectForPour;
             dose.mayThisTargetItemFunc -= CanPour;
             dose.mayThisTargetItemFunc += CanPour;
             dose.canThisTargetItemFunc -= CanPour;
@@ -57,19 +71,47 @@ namespace MedicineCraftingbyKuon
             dose.onThisTargetItemFunc += Pour;
         }
 
-        private static bool SelectCrafted(GameItem dose, GameInventory inventory, SlotMarker slot) =>
-            Entry.Enabled && IsCrafted(dose);
+        private static bool IsGenuineStock(GameItem dose)
+        {
+            // Expired and recalled stock also has original provenance. Never trust the printed label.
+            if (!BrandCertification.Original(dose) || dose.IsTag(InsInjectorHelper.ISSUE_BODY) ||
+                dose.IsTag(InsInjectorHelper.ISSUE_INDICATOR) || dose.IsTag(InsInjectorHelper.ISSUE_COLOR) ||
+                dose.IsTag(InsInjectorHelper.ISSUE_LABEL) || dose.IsTag(InsInjectorHelper.ISSUE_SERIAL)) return false;
+            var inspection = dose.FindItemFeatureByCategory(ItemFeatureList.CATEGORY_GENUINE_INJECTOR);
+            if (inspection != null && inspection.realCondition?.identifier != "genuineInjector") return false;
+
+            // DirectoryMaster.Item can supply a genuine dose without an inspection feature.
+            // Match SetGenuine and GenerateCorrectSerial, including the recalled-prefix exclusion.
+            bool Has(string key, int value) => dose.state.IsTag(key) && dose.state.GetTag(key).GetInt() == value;
+            string serial = MedicineItemAdapter.Field(dose, InsInjectorHelper.INJECTOR_SERIAL);
+            return serial?.Length == 7 && int.TryParse(serial, out int number) &&
+                number / 10000 is >= 125 and <= 455 && number % 10000 >= 1000 &&
+                Array.IndexOf(InsInjectorHelper.RECALLED_PREFIX, number / 10000) < 0 &&
+                Has(InsInjectorHelper.INJECTOR_BODY, 0) && Has(InsInjectorHelper.INJECTOR_INDICATOR, 0) &&
+                Has(InsInjectorHelper.INJECTOR_LABEL, 0) && Has(InsInjectorHelper.INJECTOR_COLOR, -1) &&
+                MedicineItemAdapter.Field(dose, InsInjectorHelper.INJECTOR_COMPANY) == InsInjectorHelper.CORRECT_COMPANY &&
+                MedicineItemAdapter.Field(dose, InsInjectorHelper.INJECTOR_MODEL) == InsInjectorHelper.CORRECT_MODEL;
+        }
+
+        private static bool SelectForPour(GameItem dose, GameInventory inventory, SlotMarker slot) =>
+            CanReturnDose(dose);
+
+        private static bool CanReturnDose(GameItem dose) =>
+            Entry.Enabled && dose?.identifier == MedicineCatalog.Immunivax && dose.unitCount > 0 &&
+            (dose.unitCount == 1 || !StorePatches.SplitFailed) && GeneralHelper.IsItemOwned(dose) &&
+            ChemistryRegistry.CanUseDose(dose) && ChemicalHelper.GetTotalVolume(dose) > 0 &&
+            (IsCrafted(dose) || IsGenuineStock(dose));
 
         private static bool CanPour(GameItem dose, GameItem bottle) =>
-            Entry.Enabled && IsCrafted(dose) && dose.unitCount > 0 && DoseComposition.CanDissolve(dose, bottle) &&
-            ChemistryRegistry.CanUseDose(dose) && ChemistryRegistry.CanReadContents(bottle) &&
-            ChemicalHelper.GetTotalVolume(dose) > 0;
+            !ReferenceEquals(dose, bottle) && CanReturnDose(dose) && DoseComposition.CanDissolve(dose, bottle) &&
+            ChemistryRegistry.CanReadContents(bottle);
 
         private static void Pour(GameItem dose, GameItem bottle)
         {
             if (!CanPour(dose, bottle) || dose is GameItemElement view && view.IsDestroyed()) return;
             // DissolveInto destroys its source. A saved or modded stack supplies one physical dose.
             var single = dose.unitCount == 1 ? dose : dose.GetSplitItem(1);
+            if (!ReferenceEquals(single, dose)) MedicineStacking.EnsurePourContents(dose, single);
             ChemicalHelper.DissolveInto(single, bottle);
         }
 

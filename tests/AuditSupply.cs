@@ -113,16 +113,18 @@ public static partial class WaterQualityChecks
         }
         BindVisit(new Dictionary<string, int>());
         void NextVisit() => player.storeClientManager.TrackClientVisit(smuggler);
-        GameItem[] Run(int initial = int.MaxValue, int later = int.MaxValue, int expectedOffers = 5)
+        // The native draft grew from five to six slots in 1.0.1. Preserve its loop bound.
+        int nativeDraws = PatchProcessor.GetOriginalInstructions(action).Any(i => i.LoadsConstant(6)) ? 6 : 5;
+        GameItem[] Run(int initial = int.MaxValue, int later = int.MaxValue, int? expectedOffers = null)
         {
             supplyFirstIndex = initial;
             supplyLaterIndex = later;
             supplyDraws = 0;
             supplyOffers.Clear();
             action.Invoke(compilerObject, null);
-            if (supplyDraws != 5 || supplyOffers.Count != expectedOffers ||
+            if (supplyDraws != nativeDraws || supplyOffers.Count != (expectedOffers ?? nativeDraws) ||
                 supplyOffers.Select(i => i.identifier).Where(onlyOnce.Contains).GroupBy(id => id).Any(g => g.Count() > 1))
-                throw new Exception("Supplier draw count, hand-off count or one-per-visit contract changed");
+                throw new Exception($"Supplier drew {supplyDraws}/{nativeDraws}, handed off {supplyOffers.Count}/{expectedOffers ?? nativeDraws}. Check visit limits.");
             return supplyOffers.ToArray();
         }
         int Chips(GameItem[] items) => items.Where(i => i.identifier == SupplyChipId).Sum(i => i.unitCount);
@@ -153,7 +155,7 @@ public static partial class WaterQualityChecks
             var on = Enumerable.Range(0, snapshot.Length + 1).Select(i => { NextVisit(); return Run(i)[0].identifier; }).ToArray();
             Check(on.SequenceEqual(snapshot.Concat(new[] { SupplyChipId })), "Every original first-draw slot keeps its weight and index, plus one chip slot");
             NextVisit();
-            Check(Chips(Run()) == 1 && Chips(Run()) == 0, "Five forced last-slot draws supply one physical chip; re-entering the same visit supplies zero");
+            Check(Chips(Run()) == 1 && Chips(Run()) == 0, "Forced last-slot draws supply one physical chip; re-entering the same visit supplies zero");
             var saved = new Dictionary<string, string>(player.modData);
             var savedVisits = new Dictionary<string, int>(player.storeClientManager.permanentClientTracker);
             player.modData = new Dictionary<string, string>();
@@ -232,7 +234,7 @@ public static partial class WaterQualityChecks
             {
                 var off = Enumerable.Range(0, snapshot.Length).Select(i => Run(i)[0].identifier).ToArray();
                 Check(off.SequenceEqual(snapshot) && Chips(Run()) == 0,
-                    "Removing the smuggler patch restores the exact vanilla pool and five draws");
+                    "Removing the smuggler patch restores the exact vanilla pool and draw count");
             }
             finally { owner.Patch(action, transpiler: new HarmonyMethod(type, "Transpiler")); }
         }

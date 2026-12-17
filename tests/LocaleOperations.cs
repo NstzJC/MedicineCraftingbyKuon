@@ -36,6 +36,15 @@ public static class LocaleOperations
     {
         var result = (StringTable)FormatterServices.GetUninitializedObject(typeof(StringTable));
         AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(result, new IntPtr(3));
+        // 1.0.1 Liquid.InitLiquid queries optional mechanic keys before using its fallback.
+        var shared = (SharedTableData)FormatterServices.GetUninitializedObject(typeof(SharedTableData));
+        AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(shared, new IntPtr(4));
+        foreach (var name in new[] { "m_KeyDictionary", "m_Entries" })
+        {
+            var field = AccessTools.Field(typeof(SharedTableData), name);
+            field.SetValue(shared, Activator.CreateInstance(field.FieldType));
+        }
+        AccessTools.Field(typeof(LocalizationTable), "m_SharedData").SetValue(result, shared);
         return result;
     }
     public static AsyncOperationHandle<LocalizationSettings> Initialization() =>

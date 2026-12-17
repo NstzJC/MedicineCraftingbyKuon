@@ -2,15 +2,15 @@
 
 [English](#english)
 
-**Patent Medicine Crafting & Certification** 是 Kuon 为《深空当铺》（Probably Stolen）制作的玩法扩展。Mod ID 为 `MedicineCraftingbyKuon`，当前版本为 `2026.12.04.10`，支持简体中文、英语、俄语、法语、西班牙语（西班牙）、德语、日语和波兰语。
+**Patent Medicine Crafting & Certification** 是 Kuon 为《深空当铺》（Probably Stolen）制作的玩法扩展。Mod ID 为 `MedicineCraftingbyKuon`，当前版本为 `2026.12.17.1`，支持简体中文、英语、俄语、法语、西班牙语（西班牙）、德语、日语和波兰语。
 
 七种药从开局即可反应和成型。退休化学家按等级为指南添页，II 级起出售卡迈克尔母版，III 级起出售阿什文医疗母版，IV 级起出售帕斯泰尔母版。阿什文医疗母版基础售价为 1000，提取该厂同位素需要性能 +80%。玩家可以用离心机分离混合液，在制剂成型机完成生产，再选择直接出售或送入药品认证机。认证会改变成品的交易身份，买家的检测能力仍会影响成交。自制免疫宁与市售大紫针使用同一原版物品 ID，来源、真实纯度和认证凭证随实物保存。柜台识破会影响本笔交易，MOD 专属售后索赔已停用。
 
-蓝血每袋 200 mL，以阿什文厂标和联网登记完成认证。纳洛通注射器每支 2 mL，只需卡迈克尔厂标。
+搅碎机可手动或自动将植皮罗非鱼卵和植皮片加工成活性凝胶糊，瓶子装不下的原料会保留。蓝血每袋 200 mL，以阿什文厂标和联网登记完成认证。纳洛通注射器每支 2 mL，只需卡迈克尔厂标。
 
 地下交易用两支奥克西莫换一支免疫宁时，每支奥克西莫的真实纯度都须达到 60%。混放不同纯度的粉针时，交易所只取合格的两支。
 
-将自制免疫宁拖到自己的瓶子上，可把一支针内的混合物倒回瓶中。瓶内空间不足时沿用原版溢出规则。
+把自己的自制免疫宁或原厂正品拖到自己的瓶子上，每次倒入一支的实有成分。假冒、过期、失效或召回的原厂针剂无法回瓶。瓶内空间不足时沿用原版溢出规则。
 
 博士按退休化学家的等级出售你缺少的厂牌母版。放在后柜、装在自有认证机里或交给雇员的母版都算持有。丢失某厂最后一张母版后，可以再到博士处补买。
 
@@ -44,17 +44,17 @@ Steam 玩家可以订阅现版工坊条目，在游戏的模组菜单启用并�
 
 ## English
 
-**Patent Medicine Crafting & Certification** is a gameplay mod for *Probably Stolen* by Kuon. The mod ID is `MedicineCraftingbyKuon`. Version `2026.12.04.10` supports Simplified Chinese, English, Russian, French, Spanish (Spain), German, Japanese, and Polish.
+**Patent Medicine Crafting & Certification** is a gameplay mod for *Probably Stolen* by Kuon. The mod ID is `MedicineCraftingbyKuon`. Version `2026.12.17.1` supports Simplified Chinese, English, Russian, French, Spanish (Spain), German, Japanese, and Polish.
 
 You can make all seven medicines from day one. Use the Centrifuge to separate your mixture, then use the Chem Finisher to turn it into doses. You can sell them straight away or run them through the Medicine Certifier first. Higher Retired Chemist tiers add guide pages and unlock Master Plates for Carmicheal at Tier II, Ashvin Medical at Tier III and Pastel at Tier IV. The Ashvin Medical plate has a base price of 1000. Extracting Ashvin isotopes requires +80% Performance.
 
 Certification affects how buyers assess a dose. A buyer with the right equipment or expertise can spot a defect at the counter and change the deal. Crafted Immunivax uses the same item ID as the large purple injector sold in shops. Each dose keeps its own origin, actual purity, and certification records when you save. Mod-specific post-sale claims are disabled.
 
-Each bag contains 200 mL of “Blue Blood” and requires an Ashvin stamp and online registration. Each Naloxgone Injector uses 2 mL and requires only the Carmicheal stamp.
+The blender can process Graft Tilapia Roe and Skin Grafts into Active Gel Mash manually or automatically. Ingredients that do not fit stay in the blender. Each bag contains 200 mL of “Blue Blood” and requires an Ashvin stamp and online registration. Each Naloxgone Injector uses 2 mL and requires only the Carmicheal stamp.
 
 The Underground Exchange takes two Oxymo injectors for one Immunivax. Each injector must contain at least 60% Oxymo. If the bin contains a mix of purities, the exchange takes only two qualifying injectors.
 
-Drag a crafted Immunivax injector onto a bottle you own to return one dose and all its ingredients. The game's usual overflow rules apply.
+Drag your crafted or genuine factory Immunivax injector onto a bottle you own to transfer one dose with all its ingredients. Counterfeit, expired, unusable and recalled stock cannot be poured. The game's usual overflow rules apply.
 
 Dr. Jackson sells unlocked master plates for brands you are missing. Plates on your back counter, in your certifier or with your hireling count as yours. If you lose your last plate for a brand, you can buy a replacement from him.
 

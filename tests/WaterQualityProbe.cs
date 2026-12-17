@@ -166,14 +166,16 @@ public static partial class WaterQualityChecks
             Console.WriteLine(scan);
             var gameVersions = System.Xml.Linq.XDocument.Load(Path.Combine(releasePackage, "manifest.xml"))
                 .Root.Element("GameVersions").Elements("Version").Select(entry => entry.Value);
-            Check(gameVersions.OrderBy(version => version, StringComparer.Ordinal).SequenceEqual(new[] { "0.46D", "1.0.0" }),
-                "Release manifest declares the Rev13 version and the 1.0.0 revision family");
+            Check(gameVersions.OrderBy(version => version, StringComparer.Ordinal).SequenceEqual(new[] { "0.46D", "1.0.0", "1.0.1" }),
+                "Release manifest covers Rev13, 1.0.0 and 1.0.1");
+            var versions = scan.Split('\n').SingleOrDefault(line => line.TrimStart().StartsWith("game versions:"));
+            if (versions != null && versions.Contains("does not cover"))
+                Check(versions.Contains("(covers "),
+                    "At least one declared version covers the running game");
             var futureRules = scan.Split('\n').Where(line => line.IndexOf("from December 10, 2026", StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
             if (futureRules.Length > 0)
                 Check(futureRules.All(line => line.TrimEnd().EndsWith(": none", StringComparison.OrdinalIgnoreCase)),
                     "The official scanner's December 10 list is empty");
-            else
-                Console.WriteLine("INFO  This scanner does not report the December 10 list; check it on 100-Rev14.");
             Check(!scan.Contains("DEPRECATED") && !scan.Contains("ERROR:") &&
                 scan.Contains("declared: none") && scan.Contains("detected: none") &&
                 !scan.Contains("HARD FLAGS") && !scan.Contains("UNDECLARED") && !scan.Contains("scan error"),

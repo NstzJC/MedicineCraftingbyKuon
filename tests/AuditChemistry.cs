@@ -128,26 +128,45 @@ public static partial class WaterQualityChecks
                 LiquidAmount(bottle, "plant_matter") == 1200 - pairs, "Naloxgone base and temperature boundary " + alkali + "/" + temp);
         }
 
-        var actionType = AccessTools.Inner(typeof(MachineBlender), "<>c__DisplayClass0_0");
+        WithChemistryDirectory(() => AuditBlender(probe));
+    }
+
+    private static void AuditBlender(Harmony probe)
+    {
+        var factory = PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(MachineBlender), "Blender"));
+        var setCallback = AccessTools.Method(typeof(MachineryButton), "SetCallback");
+        var button = factory.Select((i, n) => new { i, n }).Where(x => x.i.Calls(setCallback))
+            .Select(x => (MethodInfo)factory.Take(x.n).Last(i => i.opcode == OpCodes.Ldftn).operand).Single();
+        var shared = AccessTools.DeclaredMethod(typeof(MachineBlender), "BlendContents");
+        Check(Harmony.GetPatchInfo(shared ?? button)?.Transpilers.Count(p => p.owner == Owner) == 1,
+            "The live blender production loop has exactly one release patch");
+        var actionType = button.DeclaringType;
         var action = Activator.CreateInstance(actionType, true);
         var slot = StandIn<GameSlotInventory>();
         var grid = StandIn<GameGridInventory>();
         var inputs = new List<GameItem>();
         AccessTools.Field(typeof(GameGridInventory), "items").SetValue(grid, inputs);
-        AccessTools.Field(actionType, "machine").SetValue(action, NewItem("blender"));
+        var machine = NewItem("blender");
+        GivePourTestHandler((GameItemElement)machine);
+        bool Process() => (bool)shared.Invoke(null, new object[] { machine, grid, slot, null });
+        AccessTools.Field(actionType, "machine").SetValue(action, machine);
         AccessTools.Field(actionType, "inputGrid").SetValue(action, grid);
         AccessTools.Field(actionType, "containerSlot").SetValue(action, slot);
-        var run = (Action)Delegate.CreateDelegate(typeof(Action), action, AccessTools.Method(actionType, "<Blender>b__2"));
+        var run = (Action)Delegate.CreateDelegate(typeof(Action), action, button);
         var audio = AccessTools.Field(typeof(AudioManager), "mInstance");
         var oldAudio = audio.GetValue(null);
+        var overlay = OverlayHandler.current;
         try
         {
+            // Keep the native insertion queue, then drive its IEnumerator without a Unity scheduler.
+            OverlayHandler.current = null;
             audio.SetValue(null, StandIn<AudioManager>());
             probe.Patch(AccessTools.Method(typeof(AudioManager), "Play2", new[] { typeof(string) }), prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(SkipRendering)));
-            foreach (int loss in new[] { 35, 0 })
+            foreach (int loss in new[] { 35, 20, 10, 5, 0 })
             {
-                if (loss == 0) probe.Patch(AccessTools.Method(typeof(MachineBlender), "GetLoss"),
-                    prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(ReadZeroLoss)));
+                blenderLoss = loss;
+                if (loss == 20) probe.Patch(AccessTools.Method(typeof(MachineBlender), "GetLoss"),
+                    prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(ReadBlenderLoss)));
                 foreach (var sample in new[] { ("graft_tilapia_roe", false, 50000), ("graft_tilapia_roe", true, 50000), ("tilapia_skin_graft", false, 20000) })
                 {
                     var raw = NewItem(sample.Item1);
@@ -162,10 +181,51 @@ public static partial class WaterQualityChecks
                     run(); run();
                     Check(raw.unitCount == 1 && LiquidAmount(bottle, "pe_active_gel_mash") == 2 * yield &&
                         raw.IsTag("FISH_FERTILIZED_TAG") == sample.Item2, "Native blender keeps the unfitting unit: " + sample + " at loss " + loss);
+                    if (shared == null) continue;
+                    Check(!Process() && raw.unitCount == 1, "An unfitting fish does not signal automatic success");
+                    machine.ModifyTag("BLENDER_AUTO_BLEND_BOOL", t => t.Enable().SetBool(true));
+                    foreach (bool flush in new[] { false, true })
+                    {
+                        raw.unitCount = 3;
+                        var empty = AuditBottle(26);
+                        empty.ModifyTag("LIQUID_CONTAINER_CAPACITY", t => t.Enable().SetInt(2 * yield + 1));
+                        AccessTools.Field(typeof(GameSlotInventory), "currentItem").SetValue(slot, empty);
+                        AccessTools.Method(typeof(MachineBlender), "OnItemInserted").Invoke(null, new object[] { machine, grid, slot, raw });
+                        Check(raw.unitCount == 3 && WaterHelper.GetTotalVolume(empty) == 0, "Auto-blend defers the newly inserted stack");
+                        if (flush) Check((bool)AccessTools.Method(typeof(MachineBlender), "FlushPendingAutoBlend").Invoke(null, new object[] { grid }) &&
+                            raw.unitCount == 1, "Early flush processes the queued input");
+                        var pending = (System.Collections.IEnumerator)AccessTools.Method(typeof(MachineBlender), "RunPendingAutoBlends").Invoke(null, null);
+                        while (pending.MoveNext()) { }
+                        Check(raw.unitCount == 1 && LiquidAmount(empty, "pe_active_gel_mash") == 2 * yield,
+                            $"Automatic blender {sample} loss={loss} flush={flush} consumes exactly two units");
+                    }
                 }
             }
+            OverlayHandler.current = overlay;
+            var current = AccessTools.Field(typeof(GameSlotInventory), "currentItem");
+            var roe = NewItem("graft_tilapia_roe");
+            roe.unitCount = 2;
+            inputs.Clear();
+            inputs.Add(roe);
+            current.SetValue(slot, null);
+            run();
+            var full = AuditBottle(26, ("water", 20000));
+            current.SetValue(slot, full);
+            run();
+            Check(roe.unitCount == 2 && WaterHelper.GetTotalVolume(full) == 20000, "Missing and full bottles preserve the input");
+            var mixed = AuditBottle(26);
+            current.SetValue(slot, mixed);
+            var pill = DirectoryMaster.Item("unlicensed_phagimycin_pill", true);
+            GivePourTestHandler((GameItemElement)pill);
+            int pillVolume = ChemicalHelper.GetTotalVolume(pill);
+            inputs.Insert(0, pill);
+            if (shared != null) Check(Process(), "Later unfitting roe preserves the earlier native success");
+            else run();
+            Check(pillVolume > 0 && ((GameItemElement)pill).IsDestroyed() && WaterHelper.GetTotalVolume(mixed) == pillVolume &&
+                LiquidAmount(mixed, "pe_active_gel_mash") == 0 && roe.unitCount == 2,
+                "Native blendable medicine is processed normally alongside unfitting fish");
         }
-        finally { audio.SetValue(null, oldAudio); }
+        finally { audio.SetValue(null, oldAudio); OverlayHandler.current = overlay; }
     }
 
     private static void WithChemistryDirectory(Action run)
@@ -272,21 +332,22 @@ public static partial class WaterQualityChecks
             });
             Check(Run() == baseline, "Restoring " + target.Name + " restores yield and notifications");
         }
+        bool charsPlants = AccessTools.DeclaredMethod(typeof(ChemicalHelper), "HandleCharringReaction") != null;
         foreach (var (temp, expectedSalve) in new[] { (99, 0), (100, 100), (120, 100), (121, 0), (155, 0) })
         {
             var bottle = AuditBottle(temp, ("pe_antibiotic", 1000), ("plant_matter", 2000));
             TemperatureReaction.Invoke(null, new object[] { bottle });
             Check(LiquidAmount(bottle, "pe_salve") == expectedSalve &&
                 LiquidAmount(bottle, "pe_antibiotic") == 1000 - expectedSalve / 2 &&
-                LiquidAmount(bottle, "plant_matter") == 2000 - expectedSalve,
+                LiquidAmount(bottle, "plant_matter") == (charsPlants && temp == 155 ? 1600 : 2000) - expectedSalve,
                 "Salve consumes the expected reagents and produces " + expectedSalve + " uL at " + temp + " C");
         }
         var empty = AuditBottle(55);
         ChemicalHelper.InitContainerTempFunction(empty);
         stepTrace.Clear();
         empty.onOneSecondItemFunc(empty, null, null);
-        Check(stepTrace.SequenceEqual(new[] { "HandleAmbientTempDrop", "HandleTemperatureReaction" }),
-            "Empty bottle's real one-second delegate checks cooling and dispatch but no reactions");
+        Check(SkipsEmptyBottles ? stepTrace.Count == 0 : stepTrace.SequenceEqual(new[] { "HandleAmbientTempDrop", "HandleTemperatureReaction" }),
+            "Empty bottles follow the native tick policy and never react");
         var water = AuditBottle(55, ("water", 1000));
         ChemicalHelper.InitContainerTempFunction(water);
         stepTrace.Clear();
@@ -512,6 +573,9 @@ public static partial class WaterQualityChecks
         ChemicalHelper.AddChemContentUL(__0, "plant_matter", 2000);
     }
 
+    private static bool SkipsEmptyBottles => AccessTools.DeclaredMethod(typeof(ChemicalHelper), "IsReactionSkipAllowed") != null;
+    private static int blenderLoss;
+    private static bool ReadBlenderLoss(ref int __result) { __result = blenderLoss; return false; }
     private static bool ReadZeroLoss(ref int __result) { __result = 0; return false; }
 
     private static void AuditChemistryConflicts()
@@ -676,7 +740,7 @@ public static partial class WaterQualityChecks
             wrappedEmpty.onOneSecondItemFunc = (b, inventory, slot) => { extraEmptyCallbacks++; original(b, inventory, slot); };
             stepTrace.Clear();
             ChemicalHelper.RunNightlyChemicalSimulation();
-            Check(extraEmptyCallbacks == 360 && stepTrace.Count(x => x == "HandleTemperatureReaction") == 720 &&
+            Check(extraEmptyCallbacks == 360 && stepTrace.Count(x => x == "HandleTemperatureReaction") == (SkipsEmptyBottles ? 360 : 720) &&
                 stepTrace.Count(x => x == "HandleMicrobeHeat") == 360,
                 "One native night runs 360 nonempty ticks, excludes the ordinary empty bottle, and visits a wrapped empty bottle 360 extra times");
             for (int frame = 0; frame < 360; frame++) day.onOneSecondItemFunc(day, null, null);
@@ -743,19 +807,105 @@ public static partial class WaterQualityChecks
             // Split children have no renderer in this fixture. Native Destroy still removes the item.
             scene.Patch(AccessTools.Method(typeof(GameItemElement), "Destroy"),
                 prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(GivePourTestHandler)));
-            var empty = AuditBottle(20);
-            GeneralHelper.SetItemOwned(empty);
-            var retail = PreBuiltItemHelper.CreateRealGenuineInjector();
-            GeneralHelper.SetItemOwned(retail);
-            GivePourTestHandler((GameItemElement)retail);
-            Check(!retail.MayTarget(empty) && !retail.CanTarget(empty), "Retail Immunivax retains its native targeting");
-
-            var fresh = makeDose();
             void Prepare(GameItem dose)
             {
                 GivePourTestHandler((GameItemElement)dose);
                 GeneralHelper.SetItemOwned(dose);
             }
+            GameItem Bottle()
+            {
+                var bottle = NewItem("test_audit_bottle");
+                WaterHelper.InitLiquidContainerItem(bottle, 20, 5);
+                GeneralHelper.SetItemOwned(bottle);
+                return bottle;
+            }
+            GameItem Reload(GameItem source)
+            {
+                var data = SaveManager.EncodeNodes(source);
+                foreach (var n in data) { n.OnBeforeSerialize(); n.OnAfterDeserialize(); }
+                var loaded = SaveManager.DecodeNodes(data);
+                reproject.Invoke(null, new object[] { loaded });
+                reproject.Invoke(null, new object[] { loaded });
+                return loaded;
+            }
+            void VerifyPour(GameItem dose, string scenario)
+            {
+                Prepare(dose);
+                var inventory = StandIn<GameGridInventory>();
+                AccessTools.Field(typeof(GameGridInventory), "items").SetValue(inventory, new List<GameItem> { dose });
+                dose.parentInventory = inventory;
+                var target = Bottle();
+                var recipe = Liquid.Liquids.ToDictionary(l => l.identifier, l => LiquidAmount(dose, l.identifier));
+                Check(dose.MaySelectSlotItem() && dose.CanSelectSlotItem() && dose.MayTarget(target) && dose.CanTarget(target),
+                    scenario + " can select an owned bottle in the inventory");
+                dose.parentInventory = null;
+                int before = dose.unitCount;
+                dose.Target(target);
+                Check(recipe.Values.Sum() > 0 && recipe.All(p => LiquidAmount(target, p.Key) == p.Value) &&
+                    (before == 1 ? (bool)destroyed.GetValue(dose) :
+                        dose.unitCount == before - 1 && recipe.All(p => LiquidAmount(dose, p.Key) == p.Value)),
+                    scenario + " transfers precisely one real dose");
+            }
+            void Reject(GameItem dose, string scenario)
+            {
+                Prepare(dose);
+                var target = Bottle();
+                int count = dose.unitCount, amount = ChemicalHelper.GetTotalVolume(dose);
+                Check(!dose.MayTarget(target) && !dose.CanTarget(target), scenario + " cannot target the bottle");
+                dose.Target(target);
+                Check(!(bool)destroyed.GetValue(dose) && dose.unitCount == count &&
+                    ChemicalHelper.GetTotalVolume(dose) == amount && WaterHelper.GetTotalVolume(target) == 0,
+                    scenario + " preserves needle and bottle even on direct dispatch");
+            }
+            var retail = PreBuiltItemHelper.CreateRealGenuineInjector();
+            var activation = retail.onActivateSlotItemFunc;
+            reproject.Invoke(null, new object[] { retail });
+            Check(activation != null && activation == retail.onActivateSlotItemFunc && !retail.IsTag("BLENDABLE_TAG"),
+                "Retail Immunivax keeps native injection and cannot be ground");
+            VerifyPour(retail, "Retail genuine");
+            VerifyPour(DirectoryMaster.Item("large_purple_injector"), "Factory stock without inspection");
+            VerifyPour(Reload(PreBuiltItemHelper.CreateRealGenuineInjector()), "Reloaded genuine");
+            var stamped = makeDose();
+            AccessTools.Method(mod.GetType(ModId + ".BrandCertification"), "Stamp")
+                .Invoke(null, new object[] { stamped, "carmicheal", true, false });
+            VerifyPour(stamped, "Certified crafted");
+            var originalStack = PreBuiltItemHelper.CreateRealGenuineInjector();
+            Prepare(originalStack);
+            originalStack.unitCount = 3;
+            var child = originalStack.GetSplitItem(1);
+            Check(child.FindItemFeatureByCategory("CATEGORY_GENUINE_INJECTOR")?.realCondition?.identifier == "genuineInjector",
+                "Split stock retains the real inspection condition");
+            VerifyPour(child, "Split genuine");
+            VerifyPour(originalStack, "Genuine stack");
+            var nonstandard = makeDose();
+            nonstandard.unitCount = 2;
+            ChemicalHelper.SetChemContentUL(nonstandard, "pe_immunivax", 2777);
+            AblateChemicalTarget(AccessTools.Method(typeof(GameItem), "GetSplitItem"),
+                () => VerifyPour(nonstandard, "Nonstandard stack with the split postfix removed"));
+            var unknown = PreBuiltItemHelper.CreateRealGenuineInjector();
+            unknown.ModifyTag("CURRENT_PART_UNKNOWN_DOSE", t => t.Enable().SetInt(1));
+            Reject(unknown, "Unregistered dose component");
+            Reject(PreBuiltItemHelper.CreateRealCounterfeitInjector(), "Counterfeit");
+            Reject(PreBuiltItemHelper.CreateRealExpiredInjector(), "Expired");
+            Reject(PreBuiltItemHelper.CreateRealUnusableInjector(), "Unusable");
+            var relabeled = PreBuiltItemHelper.CreateInjector(ItemFeatureList.InjectorConditionType.Genuine, ItemFeatureList.InjectorConditionType.Expired);
+            relabeled.DisableTag("ISSUE_INDICATOR");
+            relabeled.ModifyTag("INJECTOR_INDICATOR", t => t.Enable().SetInt(0));
+            relabeled.unitCount = 2;
+            Reject(relabeled.GetSplitItem(1), "Split expired with genuine label and concealed issue");
+            Reject(relabeled, "Expired with genuine label and concealed issue");
+            var recalled = DirectoryMaster.Item("large_purple_injector");
+            recalled.ModifyTag("INJECTOR_SERIAL", t => t.Enable().SetString(InsInjectorHelper.RECALLED_PREFIX[0] + "1234"));
+            Reject(recalled, "Recalled serial");
+            var unowned = PreBuiltItemHelper.CreateRealGenuineInjector();
+            Prepare(unowned);
+            var empty = Bottle();
+            Check(unowned.CanTarget(empty), "Purchased stock initially qualifies");
+            GeneralHelper.SetItemOwned(unowned, false);
+            unowned.Target(empty);
+            Check(!unowned.CanTarget(empty) && !(bool)destroyed.GetValue(unowned) && WaterHelper.GetTotalVolume(empty) == 0,
+                "Ownership must still hold when the pour is committed");
+            var fresh = makeDose();
             Prepare(fresh);
             var parts = Liquid.Liquids.ToDictionary(l => l.identifier, l => LiquidAmount(fresh, l.identifier));
             Check(parts.Values.Sum() == 4000 && parts["pe_immunivax"] == 3520, "Finisher gives a measured 4 mL Immunivax dose");

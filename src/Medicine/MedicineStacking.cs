@@ -93,7 +93,9 @@ namespace MedicineCraftingbyKuon
         {
             foreach (var issue in new[] { "ISSUE_BODY", "ISSUE_INDICATOR", "ISSUE_COLOR", "ISSUE_SERIAL", "ISSUE_LABEL" })
                 if (a.IsTag(issue) != b.IsTag(issue)) return false;
-            foreach (string intTag in new[] { "INJECTOR_BODY", "INJECTOR_INDICATOR", "INJECTOR_COLOR" })
+            if (!SameInspection(a.FindItemFeatureByCategory(ItemFeatureList.CATEGORY_GENUINE_INJECTOR),
+                b.FindItemFeatureByCategory(ItemFeatureList.CATEGORY_GENUINE_INJECTOR))) return false;
+            foreach (string intTag in new[] { "INJECTOR_BODY", "INJECTOR_INDICATOR", "INJECTOR_LABEL", "INJECTOR_COLOR" })
             {
                 if (a.IsTag(intTag) != b.IsTag(intTag) ||
                     a.GetTagReadonly(intTag).GetInt() != b.GetTagReadonly(intTag).GetInt())
@@ -137,7 +139,7 @@ namespace MedicineCraftingbyKuon
             "IS_OWNED_TAG", "CUSTOM_NAME_TAG", "manufacturer",
             DoseComposition.ActiveIngredientTag, "CHEM_ITEM_TAG", "CHEMICAL_PRODUCT_TAG", "CHEMICAL_PRODUCT_PURITY_TAG",
             "CHEMICAL_INTENT_TAG", "BLENDABLE_TAG", "SOLUBLE_TAG", "CONTRABAND", "CONTRABAND_ITEM_TAG", "CONTRABAND_LEVEL",
-            "INJECTOR_BODY", "INJECTOR_INDICATOR", "INJECTOR_COLOR", "INJECTOR_COMPANY", "INJECTOR_MODEL",
+            "INJECTOR_BODY", "INJECTOR_INDICATOR", "INJECTOR_LABEL", "INJECTOR_COLOR", "INJECTOR_COMPANY", "INJECTOR_MODEL",
             "INJECTOR_SERIAL", "ISSUE_BODY", "ISSUE_INDICATOR", "ISSUE_COLOR", "ISSUE_SERIAL", "ISSUE_LABEL"
         };
 
@@ -155,6 +157,28 @@ namespace MedicineCraftingbyKuon
                 if (!source.dict.ContainsKey(key)) part.dict.Remove(key);
             foreach (var pair in source.dict)
                 if (IsBatchTag(pair.Key)) part.dict[pair.Key] = pair.Value.Clone();
+        }
+
+        private static void CopyInjectorInspection(GameItem source, GameItem part)
+        {
+            const string category = ItemFeatureList.CATEGORY_GENUINE_INJECTOR;
+            var inspection = source.FindItemFeatureByCategory(category);
+            if (inspection == null) return;
+            var copy = part.FindItemFeatureByCategory(category);
+            if (copy == null)
+            {
+                copy = new ItemFeature(category) { identifier = inspection.identifier };
+                part.AddItemFeature(copy);
+            }
+            copy.SetConditions(CopyCondition(inspection.fakeCondition), CopyCondition(inspection.realCondition));
+            copy.isFeatureMatch = inspection.isFeatureMatch;
+            CopyInspection(inspection, copy);
+        }
+
+        // A later patch can remove the split postfix. Never pour the new factory's random mixture.
+        internal static void EnsurePourContents(GameItem source, GameItem part)
+        {
+            if (!SameChemistry(source, part)) Split(source, part);
         }
 
         internal static void Split(GameItem source, GameItem part)
@@ -205,7 +229,11 @@ namespace MedicineCraftingbyKuon
             // values which exist only on the child and its independently mutable dose tags.
             CopyBatchTags(source.modifiedState, part.modifiedState);
             foreach (var pair in priorOverrides) part.modifiedState.dict[pair.Key] = pair.Value.Clone();
-            if (Immunivax.IsCrafted(part)) Immunivax.BindCrafted(part);
+            if (part.identifier == MedicineCatalog.Immunivax)
+            {
+                CopyInjectorInspection(source, part);
+                Immunivax.RestoreActions(part);
+            }
         }
     }
 

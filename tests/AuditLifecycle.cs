@@ -19,6 +19,12 @@ public static partial class WaterQualityChecks
         Console.WriteLine("EVENTS\t" + stage + "\t" + string.Join(",", subscriptions));
         int expected = stage == "disabled" ? 0 : stage == "menu" || stage == "reenabled-menu" ? 2 :
             stage == "difficulty" ? 32 : stage == "inventory" ? 39 : 51;
+        var payment = AccessTools.DeclaredMethod(typeof(ExchangeBarter), "FindPayment");
+        if (payment != null && (stage == "inventory" || stage == "localized" || stage == "reenabled-session"))
+        {
+            Check(targets.Contains(payment), stage + " filters the actual payment as well as the barter preview");
+            expected++;
+        }
         Check(targets.Length == expected && subscriptions.Length == (stage == "disabled" ? 0 : 22) &&
             subscriptions.Distinct().Count() == subscriptions.Length,
             stage + " reached its expected owner and event counts");

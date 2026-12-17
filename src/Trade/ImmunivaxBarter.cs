@@ -8,7 +8,7 @@ namespace MedicineCraftingbyKuon
 {
     internal static class ImmunivaxBarter
     {
-        // Rev13 selects the first unused match for each material. Filter the candidates
+        // Both preview and payment select the first unused match for each material. Filter the candidates
         // before selection so a weak dose cannot hide a qualifying one later in the bin.
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
@@ -17,7 +17,7 @@ namespace MedicineCraftingbyKuon
                 .MakeGenericMethod(typeof(GameItem));
             int index = code.FindIndex(op => op.Calls(inventory));
             if (index < 0 || code.FindLastIndex(op => op.Calls(inventory)) != index)
-                throw new InvalidOperationException("Expected one item inventory traversal in ExchangeBarter.GetRequiredItems");
+                throw new InvalidOperationException("Expected one item inventory traversal in barter selection");
 
             code.Insert(index + 1, new CodeInstruction(OpCodes.Ldarg_0));
             code.Insert(index + 2, new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(ImmunivaxBarter), nameof(FilterCandidates))));

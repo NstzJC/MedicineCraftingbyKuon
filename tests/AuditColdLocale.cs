@@ -104,7 +104,11 @@ public static partial class WaterQualityChecks
         var water = Liquid.LiquidDict["water"];
         late();
         ((Action)AccessTools.Field(typeof(ModHook), "OnWakingUpLate").GetValue(null))();
-        Check(Liquid.Liquids.Count == 44 && ReferenceEquals(water, Liquid.LiquidDict["water"]) &&
+        // 1.0.1 adds five native liquids. The mod still contributes exactly eight.
+        int nativeCount = PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(Liquid), "InitLiquid"))
+            .Count(i => i.operand is ConstructorInfo ctor && ctor.DeclaringType == typeof(Liquid));
+        Check(Liquid.Liquids.Count == nativeCount + 8 && Liquid.Liquids.Select(l => l.identifier).Distinct().Count() == Liquid.Liquids.Count &&
+            ReferenceEquals(water, Liquid.LiquidDict["water"]) &&
             water.displayName == Locale + ":liquid_water" && ChemFinisherRecipe.chemFinisherRecipes.Count(r =>
                 r.identifier == "large_purple_injector") == 1, "Load and wake preserve translated water and one managed recipe");
     }

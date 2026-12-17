@@ -105,6 +105,13 @@ try {
     $il.Remove($scale.Previous.Previous)
     $il.Remove($scale.Previous)
     $il.Replace($scale,$il.Create([Mono.Cecil.Cil.OpCodes]::Ldc_R4,[single]1))
+    # 1.0.1 caches pricing events per Unity frame. All simulated trades share one frame.
+    $pricing = $module.GetType('StoreEventManager').Methods | Where-Object Name -eq 'GetActiveEventsForPricing'
+    if ($pricing) {
+        $il = $pricing.Body.GetILProcessor()
+        $clock = $pricing.Body.Instructions | Where-Object { $_.Operand -is [Mono.Cecil.MethodReference] -and $_.Operand.FullName -eq 'System.Int32 UnityEngine.Time::get_frameCount()' }
+        $il.Replace($clock, $il.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0))
+    }
     # The fixtures have no Unity renderer. The managed destruction flag still applies.
     $element=$module.GetType('GameItemElement')
     $alive=$element.Methods | Where-Object Name -eq 'IsDestroyed'
