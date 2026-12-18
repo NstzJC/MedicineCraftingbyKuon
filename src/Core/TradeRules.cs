@@ -40,10 +40,9 @@ namespace MedicineCraftingbyKuon
         internal static bool AcceptsOxymoForImmunivax(int oxymoUL, int totalUL) =>
             totalUL > 0 && oxymoUL <= totalUL && 100L * oxymoUL >= 60L * totalUL;
 
-        internal static TradeVerdict Evaluate(in DrugSnapshot drug, in BuyerSnapshot buyer, in TradeTuning tuning,
+        internal static TradeVerdict Evaluate(Certification grade, in BuyerSnapshot buyer, in TradeTuning tuning,
             bool contraband = false)
         {
-            var grade = CertificationRules.Status(drug);
             bool pending = grade == Certification.Pending;
             bool upper = buyer.Faction == "FACTION_UPPER_LEVEL";
             bool refuses = buyer.Present && ((pending && upper && buyer.Buying) || (contraband && buyer.ExcludesContraband));

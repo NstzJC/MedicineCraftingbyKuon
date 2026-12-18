@@ -107,10 +107,18 @@ namespace MedicineCraftingbyKuon
     internal static class ChipProgress
     {
         internal const int PointsPerCharge = 100;
-        internal static (long Charges, int Points) Advance(long charges, int points, int gain)
+        internal static bool TryAdvance(long charges, int points, int gain, out (long Charges, int Points) next)
         {
             long total = (long)points + gain;
-            return (checked(charges + total / PointsPerCharge), (int)(total % PointsPerCharge));
+            long earned = total / PointsPerCharge;
+            // Refuse the whole night before payment if the saved counter cannot represent the result.
+            if (total < 0 || charges > long.MaxValue - earned)
+            {
+                next = default;
+                return false;
+            }
+            next = (charges + earned, (int)(total % PointsPerCharge));
+            return true;
         }
     }
 

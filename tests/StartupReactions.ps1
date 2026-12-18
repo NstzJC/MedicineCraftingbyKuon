@@ -21,7 +21,7 @@ function Check-Reaction([int[]]$start, [int[]]$expected, [bool]$reacted, [string
     $null = $bottle.state.GetTag('CURRENT_PART_WATER').Enable().SetInt(250)
     $bottle.ValidateShapeState()
     $reactionArgs = [object[]]@($bottle,$false)
-    $prefix.Invoke($null,$reactionArgs)
+    for ($tick = 0; $tick -lt 10; $tick++) { $prefix.Invoke($null,$reactionArgs) }
     $actual = foreach ($part in $parts) { $bottle.state.GetTag($part).GetInt() }
     Check ($reactionArgs[1] -eq $reacted -and ($actual -join ',') -ceq ($expected -join ',') -and
         $bottle.state.GetTag('CURRENT_PART_WATER').GetInt() -eq 250) $message

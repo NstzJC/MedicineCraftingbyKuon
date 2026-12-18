@@ -242,6 +242,19 @@ namespace MedicineCraftingbyKuon
             }
         }
 
+        internal static void RefreshCertification()
+        {
+            var store = EmporiumEntry.Instance;
+            if (store == null) return;
+            foreach (var item in StoreItems(store))
+            {
+                if (unreadable.Contains(item) || !BrandCertification.CanLoad(item) ||
+                    BrandCertification.Source(item) != MedicineOrigin.Self || Oxymo.HasOtherContents(item)) continue;
+                try { BrandCertification.Restore(item); }
+                catch (Exception error) { Entry.Warn("切换认证模式 #" + item.uniqueId + "：" + error.Message); }
+            }
+        }
+
         internal static void RefreshLanguage(EmporiumEntry store)
         {
             foreach (var item in StoreItems(store))

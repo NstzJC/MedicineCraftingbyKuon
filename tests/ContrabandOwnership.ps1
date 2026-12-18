@@ -52,6 +52,16 @@ if ($Phase -eq 'Write') {
     Check ((Rank $none) -eq 3 -and (Rank $low) -eq 3 -and (Rank $equal) -eq 3 -and (Rank $high) -eq 4) 'Pending rank is at least three; external critical remains critical'
     Check (!$equal.state.dict.ContainsKey($record) -and !$high.state.dict.ContainsKey($record)) 'Equal and stronger independent restrictions are never claimed'
     Check (!(CallStacking CanStack @($none,$low)) -and !(CallStacking CanStack @($none,$equal))) 'Equal visible doses with different future legal restrictions cannot merge'
+    $waiver = $mod.GetType('MedicineCraftingbyKuon.CertificationSettings').GetProperty('WaiveCertification',$static)
+    try {
+        $waiver.SetValue($null,$true)
+        foreach ($dose in $none,$low,$equal,$high) { CallBrand Restore @($dose) }
+        Check ((Rank $none) -eq 0 -and (Rank $low) -eq 1 -and (Rank $equal) -eq 3 -and (Rank $high) -eq 4) 'Waiver releases only the restriction added by the mod'
+    } finally {
+        $waiver.SetValue($null,$false)
+        foreach ($dose in $none,$low,$equal,$high) { CallBrand Restore @($dose) }
+    }
+    Check ((Rank $none) -eq 3 -and (Rank $low) -eq 3 -and (Rank $equal) -eq 3 -and (Rank $high) -eq 4) 'Switching back reapplies pending levels over independent restrictions'
     $foreign=ForeignFeature $low
     $tag=$low.state.dict[$record]
     CallBrand Restore @($low)

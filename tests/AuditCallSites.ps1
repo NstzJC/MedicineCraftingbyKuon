@@ -19,7 +19,9 @@ try {
         if ($cells[0] -eq 'EVENTS' -and $cells[1] -eq 'menu') {
             foreach ($pair in $cells[2].Split(',')) {
                 $name,$handler = $pair.Split('=')
-                $eventNames['Fire' + $name] = $handler
+                $dispatcher = 'Fire' + $name
+                if (!$eventNames.ContainsKey($dispatcher)) { $eventNames[$dispatcher] = @() }
+                if ($handler -notin $eventNames[$dispatcher]) { $eventNames[$dispatcher] += $handler }
             }
         }
         if ($cells[0] -ne 'TARGET') { continue }
@@ -31,7 +33,9 @@ try {
     $bySignature = @{}
     $allMethods = @($game.GetTypes() | ForEach-Object { $_.Methods })
     foreach ($m in $allMethods) {
-        $key = $m.DeclaringType.FullName + '::' + $m.Name + '(' + (($m.Parameters | ForEach-Object { $_.ParameterType.FullName }) -join ',') + ')'
+        # Reflection prints generic arguments as List`1[T], Cecil uses List`1<T>.
+        $parameters = ($m.Parameters | ForEach-Object { $_.ParameterType.FullName }) -join ','
+        $key = $m.DeclaringType.FullName + '::' + $m.Name + '(' + $parameters.Replace('<','[').Replace('>',']') + ')'
         if ($targetNames.ContainsKey($key)) {
             $bySignature[$m.FullName] = [pscustomobject]@{
                 Key=$key; Signature=$m.FullName; Hooks=$targetNames[$key]; Stage=$seenStages[$key]
@@ -39,12 +43,16 @@ try {
             }
         } elseif ($m.DeclaringType.FullName -eq 'ModHook' -and $eventNames.ContainsKey($m.Name)) {
             $bySignature[$m.FullName] = [pscustomobject]@{
-                Key=$m.Name; Signature=$m.FullName; Hooks=$eventNames[$m.Name]; Stage='ModHook'
+                Key=$m.Name; Signature=$m.FullName; Hooks=$eventNames[$m.Name] -join ','; Stage='ModHook'
                 Token=$m.MetadataToken.ToString(); StaticSites=0
             }
         }
     }
-    if (!$targetNames.Count -or @($bySignature.Values | Where-Object Stage -ne 'ModHook').Count -ne $targetNames.Count) {throw 'Lifecycle targets did not resolve uniquely against this assembly'}
+    $resolved = @($bySignature.Values | Where-Object Stage -ne 'ModHook')
+    $missing = @($targetNames.Keys | Where-Object { $_ -notin $resolved.Key })
+    if (!$targetNames.Count -or $missing.Count -or $resolved.Count -ne $targetNames.Count) {
+        throw "Lifecycle targets did not resolve uniquely against this assembly. Expected $($targetNames.Count), found $($resolved.Count). Missing $($missing -join ', ')"
+    }
     $sites = [Collections.Generic.List[object]]::new()
     $virtualSites = [Collections.Generic.List[object]]::new()
     $baseSlots = @{}

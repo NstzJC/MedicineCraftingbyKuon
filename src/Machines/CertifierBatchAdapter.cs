@@ -147,7 +147,7 @@ namespace MedicineCraftingbyKuon
         {
             foreach (var drug in items)
             {
-                if (!BrandCertification.CanLoad(drug)) continue;
+                if (!BrandCertification.CanLoad(drug) || BrandCertification.IsWaived(drug)) continue;
                 var work = new CertificateWork(MedicineItemAdapter.ReadCredentials(drug), b.Company, b.Mode);
                 if (!work.Required) continue;
                 long gate = ModuleInfluence.Required(BrandCertification.Gate(drug.identifier), MachineModuleSettings.Current.Quality);

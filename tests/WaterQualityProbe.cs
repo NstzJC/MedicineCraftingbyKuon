@@ -208,7 +208,7 @@ public static partial class WaterQualityChecks
 #endif
         harmony.PatchAll(mod);
         var entry = (IMod)Activator.CreateInstance(mod.GetType(ModId + ".Entry", true));
-#if AUDIT_LIFECYCLE || AUDIT_ITEMS || AUDIT_COLDLOCALE
+#if AUDIT_LIFECYCLE || AUDIT_ITEMS || AUDIT_COLDLOCALE || AUDIT_CHEMISTRY
         AuditProfileRoot = Environment.CurrentDirectory;
         entry.Init(manifest);
 #endif
@@ -594,6 +594,10 @@ public static partial class WaterQualityChecks
             Locale + " salve recipe shows " + salveRange + ", a 20-second hold and a two-part yield");
         Check(book.pages.Single(p => p.name == "synaprest").slots["reaction"].Contains("2"), Locale + " Synaprest recipe shows its two-part yield");
         var blueBlood = book.pages.Single(p => p.name == "blueblood");
+        Check(book.pages.Single(p => p.name == "synaprest").slots["reaction"].Contains("10") &&
+            book.pages.Single(p => p.name == "naloxgone").slots["reaction"].Contains("10") &&
+            blueBlood.slots["reaction"].Split(new[] { "20" }, StringSplitOptions.None).Length == 3,
+            Locale + " guide gives both ten-second recipes and both twenty-second Blue Blood stages");
         var liquid = Liquid.LiquidDict["pe_biogel"];
         Check(liquid.displayName == text["liq_biogel"] && blueBlood.slots["reaction"].Contains(liquid.displayName) &&
             blueBlood.slots["forming"].Contains(liquid.displayName) && blueBlood.slots["materials"] == text["guide_r_blueblood_mat"] &&
@@ -1057,21 +1061,30 @@ public static partial class WaterQualityChecks
     }
 
     private static readonly List<string> chemistShelf = new List<string>();
-    private static bool PlaceDoctorPlate(string __0, ref bool __result)
+    private static void AddCounterItem(string id, int columns)
     {
-        if (!__0.EndsWith("_certificate_master", StringComparison.Ordinal)) return true;
         var counter = EmporiumEntry.Instance.frontInvinvElement;
-        var item = NewItem(__0);
-        item.SetShape(new GridShapeBuilder().SetDataFill(3, 3).SetPosition(counter.childItems.Count * 3, 0).Build());
+        int slot = counter.childItems.Count;
+        var item = NewItem(id);
+        item.SetShape(new GridShapeBuilder().SetDataFill(3, 3).SetPosition(slot % columns * 3, slot / columns * 3).Build());
         GeneralHelper.SetItemOwned(item, false);
         ((List<GameItem>)AccessTools.Field(typeof(GameGridInventory), "items").GetValue(counter)).Add(item);
         item.parentInventory = counter;
+    }
+    private static bool PlaceDoctorPlate(string __0, ref bool __result)
+    {
+        if (!__0.EndsWith("_certificate_master", StringComparison.Ordinal)) return true;
+        AddCounterItem(__0, 3);
         __result = true;
         return false;
     }
     private static bool PlaceChemistOffer(string __0, ref bool __1, ref bool __result)
     {
+        AddCounterItem(__0, 5);
         chemistShelf.Add(__0);
+        // A placement callback can reopen the shop before the first receipt is committed.
+        if (chemistShelf.Count == 1)
+            ((Action)AccessTools.Field(typeof(ModHook), "OnShutterOpenedLate").GetValue(null))();
         __1 = false;
         __result = true;
         return false;
@@ -1233,7 +1246,9 @@ public static partial class WaterQualityChecks
             Before(typeof(PlayerStore).GetMethods().Single(m => m.Name == "TryAddDirectSellingItemToTable" &&
                 m.GetParameters()[0].ParameterType == typeof(string)), nameof(PlaceDoctorPlate));
             CheckDoctorPlates(shop, player, early, late, arrive, leave);
-            // Exercise the actual introduction callback and receipts. A recorder supplies shelf space.
+            // Leave room for duplicate deliveries so a full grid cannot hide a reentrancy bug.
+            grid.SetShape(15, 12);
+            chemistShelf.Clear();
             Before(AccessTools.Method(mod.GetType(ModId + ".SupplyCounterAdapter"), "TryOfferItem"), "PlaceChemistOffer");
             player.playerLocation = PlayerStore.PlayerLocation.IN_STORE;
             player.storeState = PlayerStore.StoreState.OPEN;
@@ -1251,8 +1266,15 @@ public static partial class WaterQualityChecks
             chemist.mainDialogue.endAction = () => chemistShelf.Add("vanilla");
             AccessTools.Method(mod.GetType(ModId + ".Progress"), "ConfigureClient").Invoke(null, new object[] { chemist });
             chemist.mainDialogue.endAction();
-            Check(chemistShelf.Take(4).SequenceEqual(new[] { "PE_carmicheal_certificate_master", "PE_ashvins_certificate_master", "PE_pastel_certificate_master", "vanilla" }) &&
-                chemistShelf.Count(id => id == "black_injector") == 5, "All three plates precede vanilla equipment; the completed visit supplies exactly five syringes");
+            var receipt = AccessTools.Method(mod.GetType(ModId + ".SupplySave"), "Read").Invoke(null, null);
+            var offered = (List<string>)AccessTools.Field(receipt.GetType(), "StockOfferedIds").GetValue(receipt);
+            var planned = new[] { "PE_carmicheal_certificate_master", "PE_ashvins_certificate_master",
+                "PE_pastel_certificate_master", ModId + "_certification_guide" }.Concat(Enumerable.Repeat("black_injector", 5)).ToArray();
+            Check(grid.childItems.Select(item => item.identifier).SequenceEqual(planned) && offered.SequenceEqual(planned) &&
+                (bool)AccessTools.Field(receipt.GetType(), "StockDone").GetValue(receipt),
+                "Reentrant opening delivers each planned chemist item once and records the exact counter contents");
+            Check(chemistShelf.SequenceEqual(planned.Take(3).Append("vanilla").Concat(planned.Skip(3))),
+                "All three plates precede vanilla equipment; the completed visit supplies exactly five syringes");
             int delivered = chemistShelf.Count;
             opened();
             Check(chemistShelf.Count == delivered, "A repeated shutter event reuses each chemist stock receipt");

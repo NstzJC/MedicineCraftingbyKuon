@@ -42,7 +42,20 @@ pwsh -NoProfile -File ./tests/CertificationDisplayAndDose.ps1
 pwsh -NoProfile -File ./tests/WaterQuality.ps1
 ```
 
+运行 `tests/WaterQuality.ps1 -Audit Config` 检查八语设置、产率展开、拖动与直接输入、独立覆盖、跟随、重启和重置。运行 `tests/WaterQuality.ps1 -Audit Chemistry` 检查八项产率、满瓶损失、杂质和半程存读档。隔离回归替代了 Unity 图形层，实机需展开和收起产率区，确认每行可见且能滚动到最后一项。
+
 在 1.0.1.5 上用 PowerShell 7.6 运行认证测试。PowerShell 7.7 自带的 CoreCLR 11 不受当前游戏的 Harmony 支持。运行 `tests/WaterQuality.ps1 -Audit Chemistry` 检查手动和自动搅碎、每支药液回瓶与旧针恢复，`-Audit Items` 检查兑换预览和夜间实际付款。运行 `-Audit Scan` 时确认 `1.0.1` 覆盖当前修订号，旧版条目单独显示不匹配是正常现象。
+
+运行 `-Audit Lifecycle` 比对各阶段的事件、补丁、重复启用及停用后的绑定集合。`-Audit Items` 还会分别撤下地下免疫宁订单的预览和付款筛选，模拟注册失败，再恢复并结算。两者都在隔离进程中运行。用同一候选包运行以下命令，可以把八语生命周期日志对应到本机宿主方法。
+
+```powershell
+$evidence = New-Item -ItemType Directory -Force ./src/obj/host-audit
+$log = Join-Path $evidence.FullName 'lifecycle.log'
+$package = './src/bin/Release/MedicineCraftingbyKuon-Workshop/content'
+pwsh -NoProfile -File ./tests/WaterQuality.ps1 -GameRoot $env:PROBABLY_STOLEN_DIR -ModFolder $package -Audit Lifecycle > $log
+if ($LASTEXITCODE) { throw 'Lifecycle audit failed' }
+pwsh -NoProfile -File ./tests/AuditCallSites.ps1 -GameRoot $env:PROBABLY_STOLEN_DIR -ModFolder $package -LifecycleLog $log -EvidenceDir $evidence.FullName
+```
 
 要验证另一个已构建的包，可同时传入 `-GameRoot` 和 `-ModFolder`。例如，验证刚生成的工坊内容目录：
 
@@ -100,12 +113,13 @@ dotnet run --project ./tests/CoreRules/CoreRules.csproj -c Release
 
 公开接口 `Entry.TryGetCraftingBlockReason(string itemId, out string reason)` 返回是否为本 MOD 管理的制作项目。已管理且可制作时原因是 null；被阻断时给出当前语言的原因。未知货号和退役货号均返回 false。原来的 `IsRecipeUnlocked`、`LockedReason` 已移除。七种药的手册页开放等级不参与制作判定。
 
-运行下面的命令并传入保留原状的历史槽位。本机使用 11 月 28 日的旧槽；索赔阳性由 2026.11.29.2 工坊包的旧索赔写入器生成。更新工坊订阅前可保留该包的独立副本，用 `-PublishedModFolder` 指定。脚本只在临时目录操作存档副本，分别构建三个退役变体，并核对源存档哈希。托管进程直接执行 Rev13 保存方法，Unity 图形、库存内层 JSON 原生服务和其他未参与验收的场景服务使用替身。
+传入保留原状的历史槽位和含旧索赔写入器的归档 MOD 目录。本机使用 11 月 28 日的旧槽。若订阅版已更新，使用 `-PublishedModFolder` 显式指定保存的旧 DLL 所在目录。脚本先检查旧写入器，然后在临时目录操作存档副本，分别构建三个退役变体并核对源存档哈希。托管进程执行目标宿主保存方法，Unity 图形、库存内层 JSON 原生服务和其他未参与验收的场景服务使用替身。确保子进程从 PATH 找到 PowerShell 7.6。
 
 ```powershell
 $legacySlot = Read-Host '旧版 save_1.es3 的完整路径'
+$published = Read-Host '含旧索赔写入器的归档 MOD 目录'
 $candidate = (Resolve-Path ./src/bin/Release/MedicineCraftingbyKuon-Workshop/content).Path
-pwsh -NoProfile -File ./tests/LegacySaveRetirement.ps1 -GameRoot $env:PROBABLY_STOLEN_DIR -LegacySave $legacySlot -ModFolder $candidate
+pwsh -NoProfile -File ./tests/LegacySaveRetirement.ps1 -GameRoot $env:PROBABLY_STOLEN_DIR -LegacySave $legacySlot -ModFolder $candidate -PublishedModFolder $published
 ```
 
 ### 调平衡数值

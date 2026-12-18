@@ -255,7 +255,7 @@ guide_r_immunivax_form,Oddziel składnik czynny ({1}) i odparuj ciecz do sucha. 
 
 guide_r_synaprest_title,Synaprest
 guide_r_synaprest_mat,Zmieszaj w równych proporcjach: {4}, {5}, {6} i {7}. Liczba części każdego składnika: {0}.
-guide_r_synaprest_react,Zmieszaj w temperaturze pokojowej. Produkt: {3}. Liczba części: {2}.
+guide_r_synaprest_react,Mieszaj w temperaturze pokojowej przez około {1} s. Otrzymasz {2} części produktu ({3}).
 guide_r_synaprest_form,Oddziel składnik czynny ({1}) i odparuj ciecz do sucha. Odmierz {0} na strzykawkę.
 
 guide_foreword_title,Przedmowa
@@ -323,17 +323,28 @@ drug_blueblood_short,Niebieska krew
 drug_naloxgone_short,Naloxgone
 guide_r_naloxgone_title,Strzykawka Naloxgone
 guide_r_naloxgone_mat,Zmieszaj równe objętości ekstraktu ze snówki i materii roślinnej.
-guide_r_naloxgone_react,Utrzymuj {0} w środowisku zasadowym.
+guide_r_naloxgone_react,Dodaj co najmniej {4} zasady i utrzymuj {0} przez około {1} s.
 guide_r_naloxgone_form,Oddziel lek Naloxgone i odparuj ciecz do sucha. W wykańczaczu chemicznym odmierz {0} na strzykawkę.
 guide_r_blueblood_title,Torba „Niebieskiej krwi”
 guide_r_blueblood_mat,Rozdrobnij ikrę tilapii przeszczepowej albo przeszczep jej skóry, aby otrzymać pastę z aktywnego żelu.
-guide_r_blueblood_react,Zmieszaj pastę i stabilizator w stosunku objętościowym 1:{1}. W temperaturze {2} wyodrębnij aktywny żel. Połącz go z równą objętością fagomicyny w temperaturze {0}. Produkt: {3}.
+guide_r_blueblood_react,"Zmieszaj pastę ze stabilizatorem w stosunku 1 do {1}. Utrzymuj {2} przez około {4} s. Połącz aktywny żel z równą objętością fagomicyny w {0} na około {5} s, aby uzyskać {3}."
 guide_r_blueblood_form,Oddziel składnik czynny ({1}) i odparuj ciecz do sucha. Odmierz {0} na torbę.
 guide_cert_blueblood,Użyj matrycy Ashvin Medical do naniesienia logo i rejestracji online. Napromienienie zniszczyłoby „Niebieską krew”.
 guide_cert_naloxgone,To podstawowy lek firmy Carmicheal. Wystarczy znak optyczny naniesiony matrycą producenta.
 guide_cert_oxymo,Oxymore wymaga zarówno logo firmy Carmicheal, jak i jej izotopu znacznikowego.
 cert_label_wrong_registry,Wpis w rejestrze wskazuje innego producenta
 purity_baseline_section,Leki
+yield_section,Wydajność reakcji
+yield_label,Ogólna wydajność (%)
+yield_follow,Wspólna
+yield_expand,Pokaż ustawienia składników
+yield_collapse,Ukryj ustawienia składników
+yield_tip,"Przesuń suwak lub wpisz wartość od 10 do 300 (domyślnie 100%). Zużycie surowców i czas reakcji pozostają bez zmian. Nadmiar produktu przepada, gdy pojemnik jest pełny. Zmiana pojedynczej wartości wyłącza opcję „Wspólna”. Zaznacz ją ponownie, aby przywrócić ogólną wydajność."
+cert_mode_label,Tryb certyfikacji
+cert_mode_standard,Standardowa certyfikacja
+cert_mode_waived,Bez certyfikacji
+cert_mode_tip,"Wszystkie wytworzone przez ciebie leki patentowe, również te w magazynie, uznaje się za w pełni certyfikowane. Po powrocie do trybu standardowego znów liczą się faktyczne certyfikaty."
+guide_cert_waived,Certyfikacja jest wyłączona. Twoje leki mają pełną certyfikację do czasu powrotu do trybu standardowego.
 purity_baseline_label,Czystość rynkowa leków patentowych z receptur moda (podstawa ceny)
 purity_baseline_tip,Domyślnie obowiązuje jakość uliczna. Wyższy standard rynkowy obniża zysk ze sprzedaży leków o wysokiej czystości. Ustawienie dotyczy cen leków, których receptury dodaje mod. Leki wytwarzane w podstawowej grze zachowują dotychczasowe ceny.
 purity_standard_street,Jakość uliczna

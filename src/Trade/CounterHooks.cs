@@ -36,7 +36,7 @@ namespace MedicineCraftingbyKuon
         {
             if (!Entry.Enabled || __instance.identifier != SaveKeys.PendingFeature || !PlayerStore.HasInstance) return;
             var buyer = PlayerStore.Instance.currentClientInstance?.GetClientBlueprint();
-            var verdict = TradeAdapter.Verdict(DrugSnapshot.FromFeature(Certification.Pending), TradeAdapter.Buyer(buyer));
+            var verdict = TradeAdapter.Verdict(Certification.Pending, TradeAdapter.Buyer(buyer));
             if (verdict.QuoteOverride.HasValue) __result = verdict.QuoteOverride.Value;
         }
     }
@@ -48,7 +48,7 @@ namespace MedicineCraftingbyKuon
             if (!Entry.Enabled || !BrandCertification.IsDefect(__instance)) return true;
             __result = new Dialogue();
             var buyer = PlayerStore.HasInstance ? PlayerStore.Instance.currentClientInstance?.GetClientBlueprint() : null;
-            var verdict = TradeAdapter.Verdict(DrugSnapshot.FromFeature(__instance.identifier), TradeAdapter.Buyer(buyer));
+            var verdict = TradeAdapter.Verdict(CertificationRules.FeatureGrade(__instance.identifier), TradeAdapter.Buyer(buyer));
             string defect = verdict.Status switch {
                 Certification.Poor => L.T("confront_poor", "只有图案，这批药的认证有问题。"),
                 Certification.WrongIsotope => L.T("confront_wrong_iso", "分析仪测出同位素与专利厂牌不符。"),

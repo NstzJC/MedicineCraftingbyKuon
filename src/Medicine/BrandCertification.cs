@@ -32,7 +32,11 @@ namespace MedicineCraftingbyKuon
         internal static bool CanExtract(GameItem item) => CanLoad(item) && CertificationRules.CanCarryIsotope(item.identifier) &&
             Original(item) && !item.IsTag(SaveKeys.Extracted);
         internal static int Gate(string id) => MedicineCatalog.TryGetItem(id, out var item) ? Settings.Current.Drugs[item.Drug].CertificationQuality : 0;
-        internal static Certification Status(GameItem item) => CertificationRules.Status(ReadCredentials(item));
+        // Only the effective grade changes. Never write the waiver into a dose's credentials.
+        internal static bool IsWaived(GameItem item) => CertificationSettings.WaiveCertification &&
+            item?.state != null && Field(item, SaveKeys.Origin) == MedicineOrigin.Self && NativeCompany(item.identifier) != null;
+        internal static Certification Status(GameItem item) => IsWaived(item)
+            ? Certification.Correct : CertificationRules.Status(ReadCredentials(item));
 
         internal static bool IsDefect(ItemFeature feature) => feature != null &&
             CertificationRules.FeatureGrade(feature.identifier) is Certification.Wrong or Certification.WrongIsotope or Certification.Flawed or Certification.Poor;
@@ -72,8 +76,7 @@ namespace MedicineCraftingbyKuon
             EnsureRecord(item);
             if (item.identifier == MedicineCatalog.LoosePill)
             {
-                CertificationContraband.Project(item, CertificationRules.ContrabandLevel(item.identifier, Certification.Pending));
-                CertificationContraband.RemoveLoosePillPremium(item);
+                PrepareLoosePill(item);
                 ConvertPill(item);
             }
             if (Immunivax.IsCrafted(item) && !item.state.IsTag("INJECTOR_SERIAL"))
@@ -82,6 +85,13 @@ namespace MedicineCraftingbyKuon
             if (isotope && CertificationRules.CanCarryIsotope(item.identifier)) Set(item, SaveKeys.Isotope, company);
             if (network) Set(item, SaveKeys.Network, company);
             Sync(item);
+        }
+
+        // Both real and temporary certification must account for the vanilla loose-pill restriction.
+        private static void PrepareLoosePill(GameItem item)
+        {
+            CertificationContraband.Project(item, CertificationRules.ContrabandLevel(item.identifier, Certification.Pending));
+            CertificationContraband.RemoveLoosePillPremium(item);
         }
 
         private static void ConvertPill(GameItem item)
@@ -210,8 +220,7 @@ namespace MedicineCraftingbyKuon
         private static void Sync(GameItem item, bool preserveExposure = false)
         {
             var status = Status(item);
-            bool pending = status == Certification.Pending;
-            if (pending)
+            if (status == Certification.Pending)
             {
                 int level = CertificationRules.ContrabandLevel(item.identifier, status);
                 CertificationContraband.Project(item, level);
@@ -227,10 +236,20 @@ namespace MedicineCraftingbyKuon
             }
             else
             {
+                bool waived = IsWaived(item);
+                if (waived && item.identifier == MedicineCatalog.LoosePill) PrepareLoosePill(item);
                 CertificationContraband.Release(item);
-                ApplyBrand(item, Credential(item, SaveKeys.Stamp));
+                if (waived) item.EnableManufacturer(NativeCompany(item.identifier));
+                else ApplyBrand(item, Credential(item, SaveKeys.Stamp));
             }
-            if (item.identifier == MedicineCatalog.LoosePill && Source(item) == MedicineOrigin.Self) item.unitValue = LicensedPillValue;
+            if (item.identifier == MedicineCatalog.LoosePill && Source(item) == MedicineOrigin.Self)
+            {
+                item.unitValue = LicensedPillValue;
+                // Keep the loose ID so a later switch cannot grant a permanent licence.
+                bool showLicensed = status == Certification.Correct;
+                if (!item.IsTag("CUSTOM_NAME_TAG") && (showLicensed || item.FindItemFeatureByID(SaveKeys.CertifiedFeature) != null))
+                    item.name = LocHelper.GetLocalizedItem(showLicensed ? "item_phagimycin_pill_name" : "item_unlicensed_phagimycin_pill_name");
+            }
             SyncPriceFeature(item, status, preserveExposure);
             item.ValidateShapeState();
         }

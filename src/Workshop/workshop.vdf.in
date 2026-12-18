@@ -6,43 +6,23 @@
     "previewfile"     "@PACKAGE@/preview.gif"
     "changenote"      "@VERSION@
 
-新增完整法语、西班牙语、德语、日语和波兰语翻译，覆盖游戏内指南、机器、设置与柜台对白。
-Le mod est désormais disponible en français, du guide du chimiste aux répliques au comptoir.
-El mod ya está disponible en español, desde el manual del químico hasta las conversaciones en el mostrador.
-Das Handbuch, die Geräte, die Einstellungen und die Gespräche am Tresen sind jetzt auch auf Deutsch verfügbar.
-化学者の手引き、機械の操作、設定、店頭での会話が日本語に対応しました。
-Poradnik chemika, maszyny, ustawienia i rozmowy przy ladzie są już dostępne po polsku.
+自 2026.12.03.5 以来的更新
 
-调整了开局和读档时的制药初始化，避免本 MOD 过早读取原版液体名和配方名。已验证可与 Liquid Locale Guard 同时启用。
-地下交易所用两支奥克西莫换一支免疫宁时，每支的真实纯度须达到 60%。
-自制免疫宁现在可以倒回自己的瓶子，每次一支，瓶满时按原版规则溢出。
+• 新增法语、西班牙语（西班牙）、德语、日语和波兰语。指南、机器界面、设置和柜台对白现已支持游戏主菜单的全部八种语言。
+• 自制免疫宁可以倒回瓶中。把针剂拖到自己的瓶子上，每次倒入一支的全部成分。旧存档里的自制针剂也可以这样用。
+• 在地下交易所用两支奥克西莫换一支免疫宁时，每支的真实纯度都须达到 60%。不同纯度的针剂混放时，只收走两支合格的。
+• 认证机现在可以从「一板零嚼」提取卡迈克尔同位素，从新鲜的「营养果」提取帕斯泰尔同位素。每件可提取一次，产量为 3 µL。
+• 更新了帕斯泰尔母版的八角图案。
+• 修复了纯度定价重新加载后，带分析仪的买家有时会对未认证药出价过低的问题。
+• 移除了十种早期试剂瓶的旧货号。仍使用旧货号的瓶子会显示为可丢弃的缺失物品，已转为原版微型瓶的可以照常使用。
 
-Gameplay updates
+Changes since 2026.12.03.5
 
-• The Underground Exchange now requires at least 60% actual Oxymo purity in each of the two injectors traded for Immunivax.
-
-• Removed ten retired reagent bottle IDs from the item list. Bottles still saved under those IDs can be discarded.
-• Nightingale Salve now reacts at 100–120°C. Hold the mixture in this range for about 20 seconds.
-• I refactored the code around adapters, brought related gameplay rules together, improved compatibility, and added automatic migration for older saves. This should make bugs less likely.
-• Added crafting recipes for the Naloxgone Injector and a bag of Blue Blood.
-• Added the Ashvin Medical Master Plate. I hope you like the artwork!
-• Naloxgone now only needs a brand stamp. For Blue Blood, use the Ashvin Medical Master Plate for online registration. Phagimycin Pills, Immunivax and Oxymo now only need isotope certification. Pastel medicines still need both isotope certification and online registration.
-• You can now extract signature isotopes from other goods made by the same company, including packaged products and tools.
-• You can adjust machine module requirements in the mod settings to suit the way you play.
-• You can also choose the retail medicine price baseline in the mod settings. Pick Street Standard, Near Pharma or Pharma Grade to adjust how much your homemade medicines sell for.
-• I rewrote the wordier passages by hand, especially the ones that sounded like AI filler.
-• I drew new artwork for the Patent Medicine & Certification Guide.
-• Once you unlock a Master Plate, you can also buy it from Dr. Jackson.
-• Machines now require half as much module bonus by default as they did in the previous version.
-
-Bug fixes
-
-• You can pour a crafted Immunivax dose back into a bottle, including doses crafted before this update.
-• Saved centrifuges, certifiers, master plates and network chips now show their correct artwork when the inventory first opens after loading.
-• You can now drag all three Master Plates from the visible artwork, including the lower half.
-• Fixed labels sometimes appearing in a different language from the one selected in the settings.
-• Fixed the Hypertech Smuggler sometimes bringing multiple Network Intrusion Chips in one visit.
-• Fixed an issue that prevented crafted Immunivax from treating Sentinel Collapse Syndrome.
-
-I checked the update over several rounds and playtested it as much as time allowed. If I missed something, please let me know."
+• Added French, Spanish (Spain), German, Japanese, and Polish. The guide, machine interfaces, settings, and counter dialogue now support all eight languages in the game menu.
+• You can now pour crafted Immunivax back into a bottle you own. Drag the injector onto the bottle to transfer one dose with all its ingredients. This also works with injectors crafted in older saves.
+• Trading two Oxymo injectors for one Immunivax at the Underground Exchange now requires at least 60% actual purity in each injector. If you put in a mix of purities, the exchange takes only two that qualify.
+• The certifier can now extract Carmicheal isotope from ZeroChew and Pastel isotope from fresh Nutrifruit. Each item yields 3 µL once.
+• Updated the octagonal artwork on the Pastel Master Plate.
+• Fixed an issue where buyers with analyzers could offer too little for uncertified medicine after purity pricing reloaded.
+• Retired ten early reagent bottle IDs. Bottles that still use those IDs in older saves appear as missing items and can be discarded. Bottles already converted to standard mini bottles still work."
 }

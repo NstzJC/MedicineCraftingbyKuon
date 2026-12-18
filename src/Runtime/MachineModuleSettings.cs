@@ -1,14 +1,10 @@
 using System;
-using System.Globalization;
-using System.Runtime.CompilerServices;
-using UnityEngine;
 
 namespace MedicineCraftingbyKuon
 {
     internal static class MachineModuleSettings
     {
         private const string Section = "Module effects / 机身模组加成";
-        private static readonly ConditionalWeakTable<CustomUIElement, Action> readouts = new ConditionalWeakTable<CustomUIElement, Action>();
         private static ConfigEntry<float> performance, efficiency, quality;
         internal static ModuleInfluence Current { get; private set; } = ModuleInfluence.Normal;
 
@@ -66,43 +62,9 @@ namespace MedicineCraftingbyKuon
 
             void Bind(ConfigEntry<float> entry)
             {
-                if (entry == null) return;
-                var slider = window.Get(entry.Key);
-                if (slider == null) return;
-                var update = readouts.GetValue(slider, control => {
-                    var field = NumberField(window, control);
-                    decimal confirmed = FactorValue(control.GetFloat());
-                    void Refresh()
-                    {
-                        confirmed = FactorValue(control.GetFloat());
-                        field.SetString(confirmed.ToString("0.0#", L.NumberCulture), false);
-                    }
-                    void Type(string text)
-                    {
-                        // Preserve unfinished text and the caret. The native Apply callback reads the slider.
-                        bool valid = decimal.TryParse(text?.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
-                            CultureInfo.InvariantCulture, out decimal value);
-                        control.SetFloat((float)(valid ? Normalize(value) : confirmed), false);
-                    }
-                    field.OnInputChanged(Type);
-                    field.OnInput(text => { Type(text); Refresh(); });
-                    control.OnSlider(value => { control.SetFloat((float)FactorValue(value), false); Refresh(); });
-                    window.Get("reset")?.OnClick(Refresh); // ResetWidgets sets sliders without notifying.
-                    return Refresh;
-                });
-                update();
+                if (entry != null && window.Get(entry.Key) is CustomUIElement slider)
+                    EditableSlider.Bind(window, slider, Normalize);
             }
-        }
-
-        private static CustomUIElement NumberField(CustomUIWindow window, CustomUIElement control)
-        {
-            if (control.input != null) return control;
-            var rect = control.Rect;
-            var row = new CustomUIBuilder(CustomUIManager.Instance, window, (RectTransform)rect.parent);
-            var field = row.AddInput("", "", id: control.id + "_number").Last.SetFixedWidth(64);
-            field.Rect.SetSiblingIndex(rect.GetSiblingIndex());
-            if (control.text != null) control.text.enabled = false;
-            return field;
         }
     }
 }

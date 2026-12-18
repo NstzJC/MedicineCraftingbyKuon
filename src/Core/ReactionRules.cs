@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace MedicineCraftingbyKuon
 {
@@ -15,7 +16,7 @@ namespace MedicineCraftingbyKuon
         internal readonly Drug Drug;
         internal readonly string ProductPart, ProgressTag;
         internal readonly IReadOnlyList<Reagent> Reagents;
-        internal readonly int Yield;
+        internal readonly int Yield, ConsumedPerUnit;
         internal ReactionSpec(Drug drug, int yield, string progressTag, params Reagent[] reagents)
         {
             Drug = drug;
@@ -23,6 +24,8 @@ namespace MedicineCraftingbyKuon
             ProgressTag = progressTag;
             Reagents = Array.AsReadOnly(reagents);
             Yield = yield;
+            ConsumedPerUnit = 0;
+            foreach (var reagent in reagents) ConsumedPerUnit += reagent.Consumed;
         }
     }
 
@@ -52,10 +55,22 @@ namespace MedicineCraftingbyKuon
         internal readonly BatchProgress Progress;
         internal int ReagentAfter(in ReactionSpec recipe, in ReactionInput input, int index) =>
             input.Amount(index) - Units * recipe.Reagents[index].Consumed;
-        internal int ProductAfter(in ReactionSpec recipe, in ReactionInput input) => input.Product + Units * recipe.Yield;
 
         internal ReactionStep(int units, bool update = false, BatchProgress progress = default)
         { Units = units; UpdateProgress = update; Progress = progress; }
+    }
+
+    internal static class ReactionYield
+    {
+        internal const int Minimum = 10, Normal = 100, Maximum = 300;
+
+        // Difference of cumulative amounts prevents a separate rounding loss every second.
+        // The remaining reagents already persist across ticks, pours and saves.
+        internal static long Produced(int available, int reacted, int yield, int percent)
+        {
+            long scaled = (long)yield * percent;
+            return available * scaled / Normal - (available - reacted) * scaled / Normal;
+        }
     }
 
     internal static class ReactionRules
@@ -64,14 +79,17 @@ namespace MedicineCraftingbyKuon
             [Drug.Phagimycin] = new ReactionSpec(Drug.Phagimycin, 1, "PE_PHAGIMYCIN_REMAINING_UL_V1",
                 new Reagent(Liquids.Nightmare), new Reagent(Liquids.Microbe, 0)),
             [Drug.Oxymo] = new ReactionSpec(Drug.Oxymo, 2, null, new Reagent(Liquids.Dream), new Reagent(Liquids.Acid)),
-            [Drug.Naloxgone] = new ReactionSpec(Drug.Naloxgone, 2, null, new Reagent(Liquids.Dream), new Reagent(Liquids.Plant), new Reagent(Liquids.Base, 0)),
-            [Drug.BlueBlood] = new ReactionSpec(Drug.BlueBlood, 2, null, new Reagent(Liquids.ActiveGel), new Reagent(Liquids.Antibiotic)),
+            [Drug.Naloxgone] = new ReactionSpec(Drug.Naloxgone, 2, "PE_NALOXGONE_BATCH_V1", new Reagent(Liquids.Dream), new Reagent(Liquids.Plant), new Reagent(Liquids.Base, 0)),
+            [Drug.BlueBlood] = new ReactionSpec(Drug.BlueBlood, 2, "PE_BLUEBLOOD_BATCH_V1", new Reagent(Liquids.ActiveGel), new Reagent(Liquids.Antibiotic)),
             [Drug.Salve] = new ReactionSpec(Drug.Salve, 2, "PE_SALVE_BATCH_V1", new Reagent(Liquids.Antibiotic), new Reagent(Liquids.Plant, 2)),
             [Drug.Immunivax] = new ReactionSpec(Drug.Immunivax, 4, "PE_IMMUNIVAX_BATCH_V1",
                 new Reagent(Liquids.Caffeine, 2), new Reagent(Liquids.Methylol), new Reagent(Liquids.Antibiotic)),
-            [Drug.Synaprest] = new ReactionSpec(Drug.Synaprest, 2, null,
+            [Drug.Synaprest] = new ReactionSpec(Drug.Synaprest, 2, "PE_SYNAPREST_BATCH_V1",
                 new Reagent(Liquids.Fanta), new Reagent(Liquids.Immunivax), new Reagent(Liquids.Microbe), new Reagent(Liquids.Nightmare))
         };
+        // Liquid-change observers reconcile saved batches only. Host callbacks determine reaction order.
+        internal static readonly IReadOnlyList<ReactionSpec> TrackedRecipes = Array.AsReadOnly(
+            recipes.Values.Where(recipe => recipe.ProgressTag != null).ToArray());
         internal static ReactionSpec For(Drug drug) => recipes[drug];
         internal static int BatchSeconds(int percent) => (100 + percent - 1) / percent;
 
@@ -105,12 +123,9 @@ namespace MedicineCraftingbyKuon
         {
             int available = Available(spec, input);
             long room = ((long)int.MaxValue - input.Product) / spec.Yield;
-            if (spec.Drug == Drug.Synaprest)
-                return available > 0 ? new ReactionStep((int)Math.Min(available, room)) : default;
-            bool hot = input.Temperature >= tuning.MinTemperature && input.Temperature <= tuning.MaxTemperature;
-            if (spec.Drug is Drug.BlueBlood or Drug.Naloxgone)
-                return hot && (spec.Drug != Drug.Naloxgone || input.C >= tuning.StartUL)
-                    ? new ReactionStep((int)Math.Min(available, room)) : default;
+            bool hot = spec.Drug == Drug.Synaprest ||
+                input.Temperature >= tuning.MinTemperature && input.Temperature <= tuning.MaxTemperature;
+            if (spec.Drug == Drug.Naloxgone && input.C < tuning.StartUL) return LiquidChanged(spec, input, previous);
             if (spec.Drug == Drug.Phagimycin)
             {
                 int extract = input.A, microbes = input.B;
@@ -132,10 +147,16 @@ namespace MedicineCraftingbyKuon
             bool noMethylol = spec.Drug == Drug.Immunivax && input.B <= 0;
             if (available <= 0 && (spec.Drug == Drug.Salve || noMethylol || hot)) return LiquidChanged(spec, input, previous);
             if (!hot) return default;
+            return AdvanceBatch(available, room, tuning.PercentPerTick, previous);
+        }
+
+        // Round the cumulative conversion so even a one-unit batch finishes on the last tick.
+        internal static ReactionStep AdvanceBatch(int available, long room, int percent, in BatchProgress previous)
+        {
             bool resume = previous.Present && previous.Remaining == available && previous.Initial >= available &&
                 previous.Elapsed >= 0 && previous.Elapsed < 100;
             int initial = resume ? previous.Initial : available;
-            int next = Math.Min(100, (resume ? (int)previous.Elapsed : 0) + tuning.PercentPerTick);
+            int next = Math.Min(100, (resume ? (int)previous.Elapsed : 0) + percent);
             int remaining = initial - (int)((long)initial * next / 100);
             int reacted = available - remaining;
             if (reacted < 0 || reacted > room) return default;

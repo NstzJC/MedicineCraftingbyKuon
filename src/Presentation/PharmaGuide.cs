@@ -100,7 +100,7 @@ namespace MedicineCraftingbyKuon
                 "分离奥克西莫并蒸干，在化学制剂成型机装成注射器，每支取 {0}。"),
             new Chapter(MedicineCatalog.White, 2, "naloxgone", "injector_pure_white_s", "纳洛通注射器",
                 "梦帽菇萃取液和等量植物质",
-                "{0}，碱性环境。",
+                "加入至少 {4} 碱，在{0}保温约 {1} 秒。",
                 "分离纳洛通并蒸干，每 {0} 成型一支。"),
             new Chapter(MedicineCatalog.Salve, 3, "salve", "salve", "南丁格尔软膏",
                 "{4} {0} 份，{5} {1} 份。",
@@ -112,11 +112,11 @@ namespace MedicineCraftingbyKuon
                 "分离{1}并蒸干，每 {0} 成型一支。"),
             new Chapter(MedicineCatalog.BlueBlood, 3, "blueblood", "blue_blood_bag", "一袋“蓝血”",
                 "搅碎植皮罗非鱼的鱼卵或者植皮片就能得到活性凝胶糊。",
-                "这是个高温反应，你需要加入活性凝胶糊{1}倍的稳定剂后才能在{2}下萃取出有效成分“活性凝胶”，之后让活性凝胶在{0}下和等量的噬菌霉素反应，即可得到{3}。",
+                "加入活性凝胶糊{1}倍体积的稳定剂，在{2}保温约 {4} 秒，分离出活性凝胶。与等量噬菌霉素混合，在{0}保温约 {5} 秒，得到{3}。",
                 "分离{1}并蒸干，每 {0} 成型一袋“蓝血”。"),
             new Chapter(MedicineCatalog.Black, 4, "synaprest", "injector_black", "塞纳普斯",
                 "{4}、{5}、{6}、{7}各 {0} 份。",
-                "常温混合，得到 {2} 份{3}。",
+                "常温混合约 {1} 秒，得到 {2} 份{3}。",
                 "分离{1}并蒸干，每 {0} 成型一支。"),
         };
 
@@ -152,10 +152,12 @@ namespace MedicineCraftingbyKuon
                 Drug.Oxymo => L.T(key + "_react", view.Reaction, temperature, tuning.FastTemperature.ToString("g", L.NumberCulture)),
                 Drug.BlueBlood => L.T(key + "_react", view.Reaction, temperature,
                     GelProcessing.StabilizerRatio == 2 && L.IsChinese ? "两" : GelProcessing.StabilizerRatio.ToString(L.NumberCulture),
-                    L.T("guide_temp_range", "{0}～{1}℃", GelProcessing.MinTemperature, GelProcessing.MaxTemperature), ingredientName),
+                    L.T("guide_temp_range", "{0}～{1}℃", GelProcessing.MinTemperature, GelProcessing.MaxTemperature), ingredientName,
+                    ReactionRules.BatchSeconds(GelProcessing.PercentPerTick), ReactionRules.BatchSeconds(tuning.PercentPerTick)),
                 _ => L.T(key + "_react", view.Reaction, temperature,
                     tuning.PercentPerTick > 0 ? ReactionRules.BatchSeconds(tuning.PercentPerTick) : 0,
-                    spec.Yield, ingredientName)
+                    (spec.Yield * ReactionYieldSettings.Percent(r.Ingredient) / 100m).ToString("0.##", L.NumberCulture),
+                    ingredientName, tuning.StartUL > 0 ? L.Millilitres(tuning.StartUL) : "")
             };
             string forming = L.T(key + "_form", view.Forming, L.Millilitres(r.Volume), ingredientName);
             var page = new PaperPageData
@@ -179,7 +181,9 @@ namespace MedicineCraftingbyKuon
                     MedicineCatalog.Ashvins => CompanyPlates.Name(issuer),
                     _ => CompanyPlates.CompanyName(issuer)
                 };
-                page.slots["certification"] = r.Item.Drug switch {
+                page.slots["certification"] = CertificationSettings.WaiveCertification
+                    ? L.T("guide_cert_waived", "当前无需认证。自制药暂按完整认证处理，切回常规认证后以实际凭证为准。")
+                    : r.Item.Drug switch {
                     Drug.BlueBlood => L.T("guide_cert_blueblood", "使用阿什文医疗母版进行光学防伪认证和联网等级认证即可，这种物质经不起化学辐照。"),
                     Drug.Naloxgone => L.T("guide_cert_naloxgone", "这是卡迈克尔的基础产品，仅需使用母版进行光学防伪认证。"),
                     Drug.Oxymo => L.T("guide_cert_oxymo", "这是卡迈克尔的产品，需要同时进行图案认证和同位素认证。"),

@@ -14,7 +14,18 @@ if (!$PublishedModFolder) {
     $apps=[IO.Directory]::GetParent([IO.Directory]::GetParent($game).FullName).FullName
     $PublishedModFolder=Join-Path $apps 'workshop/content/4348910/3847108241'
 }
+# ClaimSeed must run the original writer. A current Workshop subscription may have replaced it.
+$writer=Join-Path $PublishedModFolder 'MedicineCraftingbyKuon.dll'
+$hint="Pass -PublishedModFolder pointing to a 2026.11.29.2 folder with the legacy claim writer. Checked $writer"
+if (!(Test-Path -LiteralPath $writer -PathType Leaf)) { throw $hint }
 $published=(Resolve-Path -LiteralPath $PublishedModFolder).Path
+$null=[Reflection.Assembly]::LoadFrom((Join-Path $game 'Probably Stolen_Data/Managed/Unity.Burst.Cecil.dll'))
+$module=[Mono.Cecil.ModuleDefinition]::ReadModule((Resolve-Path -LiteralPath $writer).Path)
+try {
+    $claims=$module.GetType('MedicineCraftingbyKuon.CertificationClaims')
+    $feedback=$module.GetType('MedicineCraftingbyKuon.CertificateFeedback')
+    if ($claims.Methods.Name -cnotcontains 'Queue' -or $feedback.Fields.Name -cnotcontains 'RefundSale') { throw $hint }
+} finally { $module.Dispose() }
 $work=[IO.Directory]::CreateTempSubdirectory('medicine-retirement-').FullName
 function Build-Retired([string]$name,[string[]]$removed) {
     $checkout=Join-Path $work $name

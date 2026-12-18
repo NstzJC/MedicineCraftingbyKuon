@@ -5,7 +5,7 @@ namespace MedicineCraftingbyKuon
         private static int Amount(GameItem bottle, string key) =>
             bottle.state.dict.TryGetValue(key, out var value) ? value.GetInt() : 0;
 
-        private static BatchProgress SavedProgress(GameItem bottle, string key) =>
+        internal static BatchProgress SavedProgress(GameItem bottle, string key) =>
             key != null && bottle.state.dict.TryGetValue(key, out var tag)
                 ? new BatchProgress(tag.GetInt(), tag.GetLong(), tag.GetDouble()) : default;
 
@@ -18,28 +18,35 @@ namespace MedicineCraftingbyKuon
                 tick && recipe.Drug != Drug.Synaprest ? bottle.GetTagReadonly("CONTAINER_TEMP_TAG").GetDouble() : 0);
         }
 
-        private static void ApplyProgress(GameItem bottle, ReactionSpec recipe, ReactionStep step)
+        internal static void ApplyProgress(GameItem bottle, string key, ReactionStep step)
         {
             if (!step.UpdateProgress) return;
-            string key = recipe.ProgressTag;
             var next = step.Progress;
             if (!next.Present)
             {
                 bottle.state.dict.Remove(key);
                 bottle.modifiedState?.dict.Remove(key);
             }
-            else if (recipe.Drug == Drug.Phagimycin)
+            else if (key == ReactionRules.For(Drug.Phagimycin).ProgressTag)
                 bottle.ModifyTag(key, t => t.Enable().SetInt(next.Initial), skipValidate: true);
             else
                 bottle.ModifyTag(key, t => t.Enable().SetInt(next.Initial).SetLong(next.Remaining).SetDouble(next.Elapsed), skipValidate: true);
         }
 
-        internal static void LiquidChanged(GameItem bottle, Drug drug)
+        internal static void LiquidChanged(GameItem bottle, ReactionSpec recipe)
         {
-            var recipe = ReactionRules.For(drug);
-            if (bottle?.state == null || !bottle.state.dict.ContainsKey(recipe.ProgressTag)) return;
+            if (!bottle.state.dict.ContainsKey(recipe.ProgressTag)) return;
             var step = ReactionRules.LiquidChanged(recipe, Read(bottle, recipe, false), SavedProgress(bottle, recipe.ProgressTag));
-            if (step.UpdateProgress && ChemistryRegistry.CanRunReaction(recipe)) ApplyProgress(bottle, recipe, step);
+            if (step.UpdateProgress && ChemistryRegistry.CanRunReaction(recipe)) ApplyProgress(bottle, recipe.ProgressTag, step);
+        }
+
+        // Calculate before mutating the bottle. Only discard excess NEW product,
+        // after accounting for consumed reagents and unchanged by-products.
+        internal static int ProductAfter(GameItem bottle, int current, long released, long produced)
+        {
+            if (produced > released)
+                produced = System.Math.Min(produced, released + System.Math.Max(0, WaterHelper.GetFreeCapacity(bottle)));
+            return (int)System.Math.Min(int.MaxValue, current + produced);
         }
 
         internal static bool Tick(GameItem bottle, Drug drug)
@@ -50,8 +57,16 @@ namespace MedicineCraftingbyKuon
             var input = Read(bottle, recipe, true);
             var step = ReactionRules.Step(recipe, Settings.Current.Reactions[drug], input, SavedProgress(bottle, recipe.ProgressTag));
             if ((!step.UpdateProgress && step.Units <= 0) || !ChemistryRegistry.CanRunReaction(recipe)) return false;
-            ApplyProgress(bottle, recipe, step);
-            if (step.Units <= 0) return false;
+            if (step.Units <= 0)
+            {
+                ApplyProgress(bottle, recipe.ProgressTag, step);
+                return false;
+            }
+            int percent = ReactionYieldSettings.Percent(MedicineCatalog.For(drug).Ingredient);
+            long output = percent == ReactionYield.Normal ? (long)step.Units * recipe.Yield
+                : ReactionYield.Produced(ReactionRules.Available(recipe, input), step.Units, recipe.Yield, percent);
+            int product = ProductAfter(bottle, input.Product, (long)step.Units * recipe.ConsumedPerUnit, output);
+            ApplyProgress(bottle, recipe.ProgressTag, step);
             for (int i = 0; i < recipe.Reagents.Count; i++)
             {
                 var reagent = recipe.Reagents[i];
@@ -59,7 +74,6 @@ namespace MedicineCraftingbyKuon
                 int amount = step.ReagentAfter(recipe, input, i);
                 bottle.ModifyTag(reagent.Part, t => t.Enable().SetInt(amount), skipValidate: true);
             }
-            int product = step.ProductAfter(recipe, input);
             bottle.ModifyTag(recipe.ProductPart, t => t.Enable().SetInt(product));
             return true;
         }

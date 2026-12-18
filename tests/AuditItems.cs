@@ -341,6 +341,12 @@ public static partial class WaterQualityChecks
         }
     }
 
+    private static void RejectExchangeFilter(MethodBase __0, Type __1)
+    {
+        if (__0.DeclaringType == typeof(ExchangeBarter) && __1.Name == "ImmunivaxBarter")
+            throw new MissingMethodException("Simulated unavailable exchange filter");
+    }
+
     private static void AuditImmunivaxExchange(PlayerStore player, FieldInfo shopSlot)
     {
         var shop = StandIn<EmporiumEntry>();
@@ -411,6 +417,47 @@ public static partial class WaterQualityChecks
             var selected = order.GetRequiredItems();
             Check(order.CanAccept() && selected.Count == 2 && selected.Contains(first) && selected.Contains(second),
                 "BARTER two exact 60% doses are selected from mixed stock");
+            // A lost preview can be masked by a working payment check, and vice versa.
+            var owner = new Harmony(Owner);
+            var preview = AccessTools.Method(typeof(ExchangeBarter), nameof(ExchangeBarter.GetRequiredItems));
+            var payment = AccessTools.DeclaredMethod(typeof(ExchangeBarter), "FindPayment", new[] { typeof(bool) });
+            var registration = AuditModMethod("StorePatches", "OnInventoryReady");
+            void Recover()
+            {
+                registration.Invoke(null, null);
+                Check(order.CanAccept() && order.GetRequiredItems().SequenceEqual(selected),
+                    "BARTER recovery restores exact selection from mixed stock");
+            }
+            void Pause(string fault)
+            {
+                var stock = items.ToArray();
+                bool hidden = order.GetRequiredItems().Count == 0 && !order.CanAccept();
+                order.Accept();
+                manager.HandleExchange();
+                Check(hidden && items.SequenceEqual(stock) && manager.itemsBuffer.Count == 0 &&
+                    order.currentBarterCounter == 1 && other.CanAccept(),
+                    "BARTER " + fault + " pauses only Immunivax without consuming stock or quota");
+            }
+            foreach (var target in payment == null ? new[] { preview } : new[] { payment, preview })
+            {
+                owner.Unpatch(target, HarmonyPatchType.Transpiler, Owner);
+                Pause("lost " + target.Name);
+                Recover();
+            }
+            owner.Unpatch(preview, HarmonyPatchType.Transpiler, Owner);
+            if (payment != null) owner.Unpatch(payment, HarmonyPatchType.Transpiler, Owner);
+            Pause("lost all filters");
+            var add = AccessTools.Method(itemsMod.GetType(ModId + ".StorePatches+PatchBatch"), "Add",
+                new[] { typeof(MethodBase), typeof(Type), itemsMod.GetType(ModId + ".StorePatches+Hooks") });
+            var inject = new Harmony(AuditItemsOwner + ".exchange");
+            try
+            {
+                inject.Patch(add, prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(RejectExchangeFilter)));
+                registration.Invoke(null, null);
+                Pause("failed registration");
+            }
+            finally { inject.UnpatchAll(inject.Id); }
+            Recover();
             manager.HandleExchange();
             manager.HandleExchange();
             Check(items.SequenceEqual(rejected) && manager.itemsBuffer.Count == 1 &&

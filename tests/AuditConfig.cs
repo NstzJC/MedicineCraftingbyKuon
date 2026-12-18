@@ -19,6 +19,20 @@ public static partial class WaterQualityChecks
     private static readonly Dictionary<CustomUIElement, Action<string>> onType = new Dictionary<CustomUIElement, Action<string>>();
     private static readonly Dictionary<CustomUIElement, Action<string>> onEnd = new Dictionary<CustomUIElement, Action<string>>();
     private static Action resetCaptions;
+    private static readonly Dictionary<CustomUIElement, bool> followValues = new Dictionary<CustomUIElement, bool>();
+    private static readonly Dictionary<CustomUIElement, Action<bool>> followCallbacks = new Dictionary<CustomUIElement, Action<bool>>();
+    private static readonly HashSet<CustomUIElement> visibleRates = new HashSet<CustomUIElement>();
+    private static Action expandRates;
+    private static bool SetFollow(CustomUIElement __instance, bool __0, ref CustomUIElement __result)
+    { followValues[__instance] = __0; __result = __instance; return false; }
+    private static bool GetFollow(CustomUIElement __instance, ref bool __result)
+    { __result = followValues[__instance]; return false; }
+    private static bool FollowCallback(CustomUIElement __instance, Action<bool> __0, ref CustomUIElement __result)
+    { followCallbacks.Add(__instance, __0); __result = __instance; return false; }
+    private static bool Disclosure(Action __2, ref CustomUIElement __result)
+    { expandRates = __2; __result = StandIn<CustomUIElement>(); return false; }
+    private static bool RowVisibility(CustomUIElement __0, bool __1)
+    { if (__1) visibleRates.Add(__0); else visibleRates.Remove(__0); return false; }
 
     private static bool SetFactorLabel(CustomUIElement __instance, string __0, ref CustomUIElement __result)
     { factorLabels[__instance] = __0; __result = __instance; return false; }
@@ -96,6 +110,14 @@ public static partial class WaterQualityChecks
         var entry = (IMod)Activator.CreateInstance(mod.GetType(ModId + ".Entry"));
         entry.Init(manifest);
         var config = ModConfig.Find(ModId);
+        const string certKey = "certification_mode";
+        var cert = (ConfigEntry<string>)config.Get(certKey);
+        var settings = mod.GetType(ModId + ".CertificationSettings");
+        bool Waived() => (bool)AccessTools.Property(settings, "WaiveCertification").GetValue(null);
+        Check(cert.Default == "standard" && cert.Choices.SequenceEqual(new[] { "standard", "waived" }) &&
+            cert.Label() == ModHelper.GetLocalized(ModId, "cert_mode_label") &&
+            cert.Tooltip() == ModHelper.GetLocalized(ModId, "cert_mode_tip") && Waived() == restarting,
+            Locale + " certification defaults to standard and reloads the waiver");
         var purity = (ConfigEntry<string>)config.Get(purityKey);
         Check(purity.Choices.SequenceEqual(purityOptions) && purity.Default == purityOptions[0] &&
             purity.Label() == ModHelper.GetLocalized(ModId, "purity_baseline_label") &&
@@ -122,6 +144,13 @@ public static partial class WaterQualityChecks
             Prefix(typeof(CustomUIElement), "GetIndex", nameof(GetIndex));
             Prefix(typeof(CustomUIElement), "SetFloat", nameof(SetSliderFloat));
             Prefix(typeof(CustomUIElement), "GetFloat", nameof(GetSliderFloat));
+            Prefix(typeof(CustomUIElement), "SetBool", nameof(SetFollow));
+            Prefix(typeof(CustomUIElement), "GetBool", nameof(GetFollow));
+            Prefix(typeof(CustomUIElement), "OnToggle", nameof(FollowCallback));
+            var yields = mod.GetType(ModId + ".ReactionYieldMenu");
+            Prefix(yields, "JoinRow", nameof(SkipRendering));
+            Prefix(yields, "ShowRow", nameof(RowVisibility));
+            Prefix(yields, "AddDisclosure", nameof(Disclosure));
             Prefix(typeof(CustomUIElement), "SetText", nameof(SetFactorLabel));
             Prefix(typeof(CustomUIElement), "SetString", nameof(SetInputText));
             Prefix(typeof(CustomUIElement), "OnInputChanged", nameof(TypingCallback));
@@ -135,7 +164,9 @@ public static partial class WaterQualityChecks
             AccessTools.Field(typeof(CustomUIElement), "root").SetValue(widget, StandIn<UnityEngine.GameObject>());
             var purityWidget = StandIn<CustomUIElement>();
             AccessTools.Field(typeof(CustomUIElement), "root").SetValue(purityWidget, StandIn<UnityEngine.GameObject>());
-            var widgets = new Dictionary<string, CustomUIElement> { { key, widget }, { purityKey, purityWidget } };
+            var certWidget = StandIn<CustomUIElement>();
+            AccessTools.Field(typeof(CustomUIElement), "root").SetValue(certWidget, StandIn<UnityEngine.GameObject>());
+            var widgets = new Dictionary<string, CustomUIElement> { { key, widget }, { purityKey, purityWidget }, { certKey, certWidget } };
             AccessTools.Field(typeof(CustomUIWindow), "elements").SetValue(menu, widgets);
             widgets["reset"] = StandIn<CustomUIElement>();
             string[] keys = { "module_performance_factor", "module_efficiency_factor", "module_quality_factor" };
@@ -158,6 +189,31 @@ public static partial class WaterQualityChecks
                 widgets["label_" + keys[i]] = StandIn<CustomUIElement>();
                 factorLabels[widgets["label_" + keys[i]]] = factor.Label() + " [info]";
             }
+            const string totalKey = "reaction_yield";
+            string[] ingredients = { "pe_antibiotic", "pe_oxymo", "pe_naloxgone", "pe_salve", "pe_immunivax", "pe_biogel", "synaprest", "pe_active_gel" };
+            int Rate(string id) => (int)AccessTools.Method(mod.GetType(ModId + ".ReactionYieldSettings"), "Percent").Invoke(null, new object[] {id});
+            CustomUIElement Widget(string id)
+            {
+                var element = widgets[id] = StandIn<CustomUIElement>();
+                AccessTools.Field(typeof(CustomUIElement), "root").SetValue(element, StandIn<UnityEngine.GameObject>());
+                return element;
+            }
+            foreach (string id in ingredients.Select(s => totalKey + "_" + s).Prepend(totalKey))
+            {
+                var rate = (ConfigEntry<int>)config.Get(id);
+                Check(rate.HasRange && rate.Min == 10 && rate.Max == 300 && rate.Default == 100 &&
+                    !string.IsNullOrEmpty(rate.Label()), "Integer yield slider " + id);
+                var control = Widget(id);
+                var input = AccessTools.Field(typeof(CustomUIElement), "input");
+                input.SetValue(control, input.GetValue(widgets[keys[0]]));
+                sliderValues[control] = rate.Value;
+                if (id == totalKey) continue;
+                var follow = (ConfigEntry<bool>)config.Get(id + "_follow");
+                followValues[Widget(follow.Key)] = follow.Value;
+            }
+            var totalSlider = widgets[totalKey];
+            var gelSlider = widgets[totalKey + "_pe_active_gel"];
+            var gelFollow = widgets[totalKey + "_pe_active_gel_follow"];
             var packages = (List<LoadedMod>)AccessTools.Field(typeof(ModLoader), "mods").GetValue(null);
             var package = packages.Single(p => p.Manifest.ID == ModId);
             packages.Remove(package);
@@ -178,6 +234,10 @@ public static partial class WaterQualityChecks
             var draw = AccessTools.Method(mod.GetType(ModId + ".MachineMotion"), "LocalizeConfig");
             draw.Invoke(null, new object[] { menu });
             AccessTools.Method(mod.GetType(ModId + ".MedicinePuritySettings"), "LocalizeWindow").Invoke(null, new object[] {menu});
+            AccessTools.Method(settings, "LocalizeWindow").Invoke(null, new object[] {menu});
+            Check(dropdownLabels[certWidget].SequenceEqual(new[] { "cert_mode_standard", "cert_mode_waived" }
+                .Select(k => ModHelper.GetLocalized(ModId, k))) && dropdownIndices[certWidget] == (restarting ? 1 : 0),
+                Locale + " localized certification mode");
             string[] purityLabels = { "purity_standard_street", "purity_standard_near", "purity_standard_pharma" };
             Check(dropdownLabels[purityWidget].SequenceEqual(purityLabels.Select(k => ModHelper.GetLocalized(ModId, k))) &&
                 dropdownLabels[purityWidget].Distinct().Count() == 3 && !dropdownLabels[purityWidget].Intersect(purityLabels).Any() &&
@@ -190,6 +250,42 @@ public static partial class WaterQualityChecks
             manager.SetValue(null, ui);
             rates.Invoke(null, new object[] { menu });
             rates.Invoke(null, new object[] { menu });
+            var setupYield = AccessTools.Method(yields, "LocalizeWindow");
+            setupYield.Invoke(null, new object[] {menu});
+            setupYield.Invoke(null, new object[] {menu});
+            Check(visibleRates.Count == 0 && Rate("pe_biogel") == (restarting ? 150 : 100) &&
+                Rate("pe_active_gel") == (restarting ? 120 : 100) && followValues[gelFollow] == !restarting,
+                "Yield starts collapsed with saved per-ingredient override and global rate");
+            expandRates();
+            Check(visibleRates.Count == 8, "Expand all eight ingredient rows");
+            onEnd[totalSlider]("1");
+            Check(sliderValues[totalSlider] == 10, "Yield lower bound");
+            onEnd[gelSlider]("450%");
+            Check(!followValues[gelFollow] && sliderValues[gelSlider] == 300, "Editing clamps high and detaches from global yield");
+            onSlide[totalSlider](178);
+            Check(sliderValues[gelSlider] == 300 && sliderValues[widgets[totalKey + "_pe_biogel"]] == 178,
+                "Dragging total changes only linked rows");
+            var linked = widgets[totalKey + "_pe_biogel"];
+            foreach (string text in new[] { "178", "17x" })
+            {
+                onType[totalSlider]("17");
+                Check(sliderValues[linked] == 17 && sliderValues[gelSlider] == 300, "Only linked yields preview partial input");
+                onType[totalSlider](text);
+                onEnd[totalSlider](text);
+                Check(sliderValues[totalSlider] == 178 && sliderValues[linked] == 178 &&
+                    factorLabels[linked] == "178" && sliderValues[gelSlider] == 300,
+                    "Linked yields follow a return to the confirmed total after typing " + text);
+            }
+            followValues[gelFollow] = true;
+            followCallbacks[gelFollow](true);
+            onEnd[totalSlider]("155%");
+            Check(sliderValues[gelSlider] == 155 && factorLabels[gelSlider] == "155", "Re-link picks up the new global value");
+            onType[totalSlider]("12");
+            onEnd[totalSlider]("12.3.4");
+            Check(sliderValues[totalSlider] == 155 && sliderValues[gelSlider] == 155 &&
+                followValues[gelFollow], "Invalid edits restore the confirmed total and all linked readouts");
+            expandRates();
+            Check(visibleRates.Count == 0 && Rate("pe_active_gel") == (restarting ? 120 : 100), "Collapsed edits stay pending");
             var perfSlider = widgets[keys[0]];
             onSlide[perfSlider](0.7358f);
             Check(sliderValues[perfSlider] == 0.74f && factorLabels[perfSlider] == (UsesDecimalComma ? "0,74" : "0.74") &&
@@ -245,6 +341,14 @@ public static partial class WaterQualityChecks
                 keys.All(k => sliderValues[widgets[k]] == 1f && factorLabels[widgets[k]] == (UsesDecimalComma ? "1,0" : "1.0")) &&
                 factors[0].Tooltip().Contains(Msg("module_extract_next", 30, Company("ashvins"))) && BatchPower() == (restarting ? 1 : 5) &&
                 before.SequenceEqual(File.ReadAllBytes(path)), "Reset is pending until Apply");
+            Check(dropdownIndices[certWidget] == 0 && Waived() == restarting, "Reset is only a draft until Apply");
+            Check(sliderValues[totalSlider] == 100 && sliderValues[gelSlider] == 100 && followValues.Values.All(v => v),
+                "Reset restores all yields and links");
+            expandRates();
+            onSlide[gelSlider](120);
+            onEnd[totalSlider]("150");
+            expandRates();
+            dropdownIndices[certWidget] = 1;
             dropdownIndices[widget] = expected;
             dropdownIndices[purityWidget] = purityIndex;
             for (int i = 0; i < keys.Length; i++) onType[widgets[keys[i]]](chosen[i].ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -253,6 +357,8 @@ public static partial class WaterQualityChecks
             Ready = true;
             ((Action<LoadedMod>)AccessTools.Field(typeof(ModHook), "OnModAssetsLoaded").GetValue(null))(package);
             var saved = (JArray)JObject.Parse(File.ReadAllText(path))["entries"];
+            Check(ingredients.All(id => Rate(id) == (id == "pe_active_gel" ? 120 : 150)), "Apply retains overrides while collapsed");
+            Check(Waived() && (string)saved.Single(j => (string)j["key"] == certKey)["value"] == "waived", "Applied certification waiver");
             Check((string)saved.Single(j => (string)j["key"] == key)["value"] == canonical[expected] &&
                 (string)saved.Single(j => (string)j["key"] == purityKey)["value"] == purityOptions[purityIndex] && ActiveBaseline() == purityOptions[purityIndex] &&
                 (string)saved.Single(j => (string)j["key"] == "future_setting")["value"] == "keep-me",
@@ -261,6 +367,11 @@ public static partial class WaterQualityChecks
                 "Applied sliders [" + string.Join(", ", factors.Select(f => f.Value)) + "] must give a 1 kJ batch, observed " + BatchPower());
             var guide = ModHelper.ParsePaperBook(File.ReadAllText("certification_guide.json"));
             var edition = (PaperBookData)AccessTools.Method(mod.GetType(ModId + ".PharmaGuide"), "Edition").Invoke(null, new object[] {guide, 4});
+            Check(edition.pages.Single(p => p.name == "synaprest").slots["reaction"].Contains("3") &&
+                edition.pages.Single(p => p.name == "salve").slots["reaction"].Contains("3"),
+                "The two explicit handbook yields change from two to three parts at 150%");
+            Check(edition.pages.Count(p => p.slots.TryGetValue("certification", out var label) &&
+                label == ModHelper.GetLocalized(ModId, "guide_cert_waived")) == 6, "Only the six patent recipes show the waiver");
             var slots = edition.pages.SelectMany(p => p.slots).ToList();
             string SlotText(string name) => slots.Single(pair => pair.Key == name).Value;
             Check(SlotText("guide_p3_cert_use").Contains(ExpectedPercent("+100")) && SlotText("guide_p3_cert_use").Contains(ExpectedPercent("+240")) &&
@@ -272,7 +383,8 @@ public static partial class WaterQualityChecks
                 Check(before.SequenceEqual(File.ReadAllBytes(path)), "No-op Apply preserves canonical file bytes");
                 AccessTools.Method(typeof(ModConfigWindow), "ResetWidgets").Invoke(null, new object[] {menu, config});
                 AccessTools.Method(typeof(ModConfigWindow), "Apply").Invoke(null, new object[] {menu, config});
-                Check(ActiveBaseline() == "street_standard" && factors.All(f => f.Value == 1f) && BatchPower() == 5 && visibleCost == 5,
+                Check(ingredients.All(id => Rate(id) == 100), "Apply reset restores default yield for every ingredient");
+                Check(!Waived() && ActiveBaseline() == "street_standard" && factors.All(f => f.Value == 1f) && BatchPower() == 5 && visibleCost == 5,
                     "Applying reset restores the street baseline, stock effects and the open window");
             }
             else

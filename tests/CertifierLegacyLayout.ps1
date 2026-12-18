@@ -75,6 +75,8 @@ public static class LayoutWidgets {
     [GraphHandler].GetField('<windowGraphNodeRoots>k__BackingField',$static).SetValue($null,[Collections.Generic.List[GraphNodeWindow]]::new())
     $store.ActivePermits = [Activator]::CreateInstance([PlayerStore].GetField('ActivePermits',$inst).FieldType)
     $store.savedItemFeatureList = [Collections.Generic.List[ItemFeature]]::new()
+    # Converter billing reads the reactor perk even when the store has no reactor.
+    $store.startingPerks = [Collections.Generic.List[StartingPerk]]::new()
     $store.soldItemsTracker = [Collections.Generic.List[SoldItem]]::new()
     $store.networkUpgrade = [Collections.Generic.Dictionary[string,NetworkUpgrade]]::new()
     $package = [LoadedMod]::new()
@@ -128,9 +130,11 @@ public static class LayoutWidgets {
     $printedId=$catalog.GetField('LicensedPill',$static).GetRawConstantValue()
     $factories[$printedId]=[Func[GameItem]]{ Item $printedId }
     # Vanilla module/battery item graphics and the power source implementation live outside the topology under test.
+    # GetNewClosure uses a module scope where Item can resolve to Get-Item.
+    $makeItem = ${function:Item}
     foreach ($row in $rows | Select-Object -Skip 1) {
         $sku = [string]$row.identifier
-        if (!$factories.ContainsKey($sku)) { $factories[$sku] = [Func[GameItem]]{ Item $sku }.GetNewClosure() }
+        if (!$factories.ContainsKey($sku)) { $factories[$sku] = [Func[GameItem]]{ & $makeItem $sku }.GetNewClosure() }
     }
     function Restore-Fields($obj, $encoded) {
         foreach ($field in $obj.GetType().GetFields($inst)) {

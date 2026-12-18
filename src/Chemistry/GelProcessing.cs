@@ -11,6 +11,17 @@ namespace MedicineCraftingbyKuon
     {
         internal const int RoeML = 50, SkinML = 20, StabilizerRatio = 2, MinTemperature = 140, MaxTemperature = 160;
 
+        internal const int PercentPerTick = 5;
+        private const string ProgressTag = "PE_GEL_MASH_BATCH_V1";
+
+        internal static void LiquidChanged(GameItem bottle)
+        {
+            if (bottle?.state == null || !bottle.state.dict.TryGetValue(ProgressTag, out var progress)) return;
+            if (!bottle.state.dict.TryGetValue(Liquids.CurrentPart(Liquids.GelMash), out var mash) ||
+                mash.GetInt() / 2 != progress.GetLong())
+                BottleReaction.ApplyProgress(bottle, ProgressTag, new ReactionStep(0, true));
+        }
+
         internal static bool Separate(GameItem bottle)
         {
             if (!Entry.Enabled || bottle?.state == null || !bottle.IsTag("LIQUID_CONTAINER_TAG")) return false;
@@ -19,13 +30,20 @@ namespace MedicineCraftingbyKuon
             if (mash < 2 || Read(Liquids.Stabilizer) < (long)mash * StabilizerRatio) return false;
             double temp = bottle.GetTagReadonly("CONTAINER_TEMP_TAG").GetDouble();
             if (!(temp >= MinTemperature && temp <= MaxTemperature)) return false;
-            int half = mash / 2, gel = Read(Liquids.ActiveGel), impurity = Read(Liquids.Impurity);
-            if (gel > int.MaxValue - half || impurity > int.MaxValue - half ||
-                !ChemistryRegistry.HasLiquid(Liquids.GelMash) || !ChemistryRegistry.HasLiquid(Liquids.ActiveGel) ||
+            int gel = Read(Liquids.ActiveGel), impurity = Read(Liquids.Impurity);
+            if (!ChemistryRegistry.HasLiquid(Liquids.GelMash) || !ChemistryRegistry.HasLiquid(Liquids.ActiveGel) ||
                 !ChemistryRegistry.HasLiquid(Liquids.Stabilizer) || !ChemistryRegistry.HasLiquid(Liquids.Impurity)) return false;
+            var step = ReactionRules.AdvanceBatch(mash / 2, (long)int.MaxValue - Math.Max(gel, impurity),
+                PercentPerTick, BottleReaction.SavedProgress(bottle, ProgressTag));
+            int half = step.Units;
+            long output = ReactionYield.Produced(mash / 2, half, 1, ReactionYieldSettings.Percent(Liquids.ActiveGel));
+            // Each pair frees two microlitres, one of which belongs to the impurity.
+            int product = BottleReaction.ProductAfter(bottle, gel, half, output);
+            BottleReaction.ApplyProgress(bottle, ProgressTag, step);
+            if (half == 0) return false;
             // Leave an indivisible microlitre in the bottle for the next batch.
-            bottle.ModifyTag(Liquids.CurrentPart(Liquids.GelMash), t => t.Enable().SetInt(mash % 2), skipValidate: true);
-            bottle.ModifyTag(Liquids.CurrentPart(Liquids.ActiveGel), t => t.Enable().SetInt(gel + half), skipValidate: true);
+            bottle.ModifyTag(Liquids.CurrentPart(Liquids.GelMash), t => t.Enable().SetInt(mash - 2 * half), skipValidate: true);
+            bottle.ModifyTag(Liquids.CurrentPart(Liquids.ActiveGel), t => t.Enable().SetInt(product), skipValidate: true);
             bottle.ModifyTag(Liquids.CurrentPart(Liquids.Impurity), t => t.Enable().SetInt(impurity + half));
             return true;
         }

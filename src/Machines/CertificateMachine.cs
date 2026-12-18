@@ -364,7 +364,12 @@ namespace MedicineCraftingbyKuon
 
         private int ReadyNightGain(CertifierRatings ratings, out string note)
         {
-            if (!Operations.Operational || !Operations.OwnedChip) { note = L.T("chip_note_not_ready", "（机器未就绪）"); return 0; }
+            if (!Operations.Operational || !Operations.OwnedChip ||
+                !CertificationSupplies.TryPlanCharge(chip.childItem, ratings.NightGain, out _))
+            {
+                note = L.T("chip_note_not_ready", "（机器未就绪）");
+                return 0;
+            }
             if (!Operations.Powered(ratings.NightPower)) { note = L.T("chip_note_no_power", "（供电不足）"); return 0; }
             note = "";
             return ratings.NightGain;

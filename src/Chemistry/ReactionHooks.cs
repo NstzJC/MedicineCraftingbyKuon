@@ -36,10 +36,11 @@ namespace MedicineCraftingbyKuon
     {
         internal static void Postfix(GameItem __0)
         {
-            if (!Entry.Enabled) return;
-            BottleReaction.LiquidChanged(__0, Drug.Phagimycin);
-            BottleReaction.LiquidChanged(__0, Drug.Immunivax);
-            BottleReaction.LiquidChanged(__0, Drug.Salve);
+            if (!Entry.Enabled || __0?.state == null) return;
+            var tracked = ReactionRules.TrackedRecipes;
+            for (int i = 0; i < tracked.Count; i++)
+                BottleReaction.LiquidChanged(__0, tracked[i]);
+            GelProcessing.LiquidChanged(__0);
         }
     }
 

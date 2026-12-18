@@ -255,7 +255,7 @@ guide_r_immunivax_form,Wirkstoff abtrennen und eindampfen: {1}. Je {0} in einen 
 
 guide_r_synaprest_title,Synaprest
 guide_r_synaprest_mat,Zu gleichen Teilen mischen: {4}, {5}, {6} und {7}. Volumenanteil je Zutat: {0}.
-guide_r_synaprest_react,Bei Raumtemperatur mischen. Ausbeute: {2} Teile des Endprodukts ({3}).
+guide_r_synaprest_react,Bei Raumtemperatur etwa {1} s mischen. Die Ausbeute beträgt {2} Teile {3}.
 guide_r_synaprest_form,Wirkstoff abtrennen und eindampfen: {1}. Je {0} in einen Injektor füllen.
 
 guide_foreword_title,Vorwort
@@ -323,17 +323,28 @@ drug_blueblood_short,Blaues Blut
 drug_naloxgone_short,Naloxgone
 guide_r_naloxgone_title,Naloxgone-Injektor
 guide_r_naloxgone_mat,Traumkappenextrakt und Pflanzenmaterial zu gleichen Volumenteilen mischen.
-guide_r_naloxgone_react,In alkalischer Umgebung bei {0} reagieren lassen.
+guide_r_naloxgone_react,Mindestens {4} Lauge hinzufügen und etwa {1} s bei {0} halten.
 guide_r_naloxgone_form,Naloxgone abtrennen und eindampfen. Im Chemikalien-Konfektionsmodul je {0} in einen Injektor füllen.
 guide_r_blueblood_title,Beutel mit „blauem Blut“
 guide_r_blueblood_mat,Transgen-Tilapia-Laich oder ein Hauttransplantat des Fischs zu Aktivgelbrei zerkleinern.
-guide_r_blueblood_react,Dem Brei die {1}-fache Menge Stabilisator zugeben. Bei {2} Aktivgel gewinnen. Das Gel bei {0} mit der gleichen Menge Phagimyzin reagieren lassen. Endprodukt: {3}.
+guide_r_blueblood_react,Dem Brei die {1}-fache Menge Stabilisator zugeben. Etwa {4} s bei {2} halten. Das Aktivgel mit der gleichen Menge Phagimyzin bei {0} etwa {5} s mischen. So entsteht {3}.
 guide_r_blueblood_form,Den Wirkstoff ({1}) abtrennen und eindampfen. Je {0} in einen Beutel füllen.
 guide_cert_blueblood,Mit der Matrize von Ashvin Medical das Logo aufdrucken und online registrieren. Die Substanz verträgt keine Bestrahlung.
 guide_cert_naloxgone,Ein Basisprodukt von Carmicheal. Das optische Sicherheitsmerkmal der Carmicheal-Matrize genügt.
 guide_cert_oxymo,OxyMore benötigt sowohl das Logo als auch das Markerisotop von Carmicheal.
 cert_label_wrong_registry,Online-Eintrag gehört zu einem anderen Hersteller
 purity_baseline_section,Arzneimittel
+yield_section,Reaktionsausbeute
+yield_label,Gesamtausbeute (%)
+yield_follow,Global
+yield_expand,Stoffe einzeln einstellen
+yield_collapse,Einzelwerte ausblenden
+yield_tip,Regler bewegen oder 10–300 eingeben (Standard 100 %). Verbrauch und Reaktionszeit bleiben gleich. Überschüsse gehen bei vollem Gefäß verloren. Einzelwerte überschreiben die Gesamtausbeute. Mit „Global“ gilt wieder der Gesamtwert.
+cert_mode_label,Zertifizierungsmodus
+cert_mode_standard,Standardzertifizierung
+cert_mode_waived,Keine Zertifizierung erforderlich
+cert_mode_tip,Alle selbst hergestellten Patentmedikamente im Bestand und aus neuer Produktion gelten als vollständig zertifiziert. Im Standardmodus zählen wieder die tatsächlichen Nachweise.
+guide_cert_waived,Die Zertifizierung ist ausgesetzt. Eigene Medikamente gelten bis zur Rückkehr in den Standardmodus als vollständig zertifiziert.
 purity_baseline_label,Reinheit handelsüblicher patentierter Arzneimittel (Preisgrundlage)
 purity_baseline_tip,Voreinstellung: Straßenstandard. Je höher die handelsübliche Reinheit, desto geringer ist die Gewinnspanne bei besonders reinen Medikamenten. Die Einstellung betrifft die Preise der Arzneimittel, deren Rezepturen diese Mod hinzufügt. Für die Rezepturen des Grundspiels gelten die bisherigen Preise.
 purity_standard_street,Straßenstandard

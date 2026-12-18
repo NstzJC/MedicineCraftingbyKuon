@@ -63,6 +63,7 @@ public static partial class WaterQualityChecks
         Check(feature.GetCurrentValueMod() == 0 && other.GetCurrentValueMod() == 40 &&
             ReferenceEquals(feature.realCondition, other.realCondition), "PURITY items share a condition but use separate prices");
         AuditPricingReload(scene, player, feature);
+        AuditCertificationSwitch(scene);
         feature.fakeCondition = pharma;
         feature.isFeatureMatch = false;
         Check(original.GetNegociatedValue() == 211 && feature.GetFormattedFakeModifier().Contains("+32%") &&
@@ -170,6 +171,93 @@ public static partial class WaterQualityChecks
             player.storeReputations = previousReputations;
             optionField.SetValue(null, previousOption);
             SelectPurityStandard("street_standard");
+        }
+    }
+
+    private static List<GameItem> certificationStock;
+    private static bool CertificationStock(ref List<GameItem> __result) { __result = certificationStock; return false; }
+
+    private static void AuditCertificationSwitch(Harmony scene)
+    {
+        var setting = (ConfigEntry<string>)ModConfig.Find(ModId).Get("certification_mode");
+        void Mode(string mode)
+        {
+            AccessTools.Method(typeof(ConfigEntry<string>), "ApplyValue").Invoke(setting, new object[] { mode });
+            ((Action<string>)AccessTools.Field(typeof(ModHook), "OnModConfigApplied").GetValue(null))(ModId);
+        }
+        object Brand(string method, params object[] args) => AuditModMethod("BrandCertification", method).Invoke(null, args);
+        string Status(GameItem item) => Brand("Status", item).ToString();
+        GameItem Make(string id)
+        {
+            var item = DirectoryMaster.Item(id, true);
+            GeneralHelper.SetItemOwned(item);
+            Brand("MarkOutput", item);
+            certificationStock.Add(item);
+            return item;
+        }
+        var all = AccessTools.Method(typeof(EmporiumEntry), "GetAllItems");
+        var read = AccessTools.Method(typeof(WaterQualityChecks), nameof(CertificationStock));
+        certificationStock = new List<GameItem>();
+        scene.Patch(all, prefix: new HarmonyMethod(read));
+        try
+        {
+            var dose = Make("large_purple_injector");
+            var pill = Make("unlicensed_phagimycin_pill");
+            var wrong = Make("blue_blood_bag");
+            Brand("Stamp", wrong, "pastel", false, true);
+            var partial = Make("black_injector");
+            Brand("Stamp", partial, "pastel", false, false);
+            var certified = Make("pure_white_injector");
+            Brand("Stamp", certified, "carmicheal", false, false);
+            var retail = DirectoryMaster.Item("unlicensed_phagimycin_pill", true);
+            certificationStock.Add(retail);
+            var upper = new StoreClient { clientIntent = StoreClient.ClientIntent.BUY, clientFaction = "FACTION_UPPER_LEVEL" };
+            var before = dose.GetNegociatedValue();
+            var purity = ChemicalProductHelper.GetPurity(dose);
+            Check(upper.IsClientRefusingItem(dose, false) && Status(partial) == "Poor" && Status(wrong) == "Wrong",
+                "Standard certification uses actual paperwork");
+            Mode("waived");
+            var fresh = Make("pink_injector");
+            partial.unitCount = 2;
+            var split = partial.GetSplitItem(1);
+            certificationStock.Add(split);
+            foreach (var item in certificationStock.Where(i => i != retail))
+                Check(Status(item) == "Correct" && !ContrabandHelper.IsContraband(item) &&
+                    item.FindItemFeatureByID("PE_PHARMA_CERTIFIED_LABEL") != null && !(bool)Brand("CanExtract", item),
+                    "Waiver projects full certification without donor rights for " + item.identifier);
+            Check(!upper.IsClientRefusingItem(dose, false) && dose.GetNegociatedValue() == 160 && before == 80 &&
+                ChemicalProductHelper.GetPurity(dose) == purity && Status(retail) == "Pending" && ContrabandHelper.IsContraband(retail),
+                "Waiver restores full price and upper-level acceptance only for crafted stock, price " + before + " -> " + dose.GetNegociatedValue());
+            Check(!fresh.IsTag("PE_PHARMA_BRAND_STAMP") && !fresh.IsTag("PE_PHARMA_ISOTOPE_V2") &&
+                wrong.GetTagReadonly("PE_PHARMA_NETWORK_V2").GetString() == "pastel", "Waiver does not forge credentials");
+            var saved = certificationStock.Select(item => SaveManager.EncodeNodes(item)).ToArray();
+            foreach (var nodes in saved)
+                foreach (var node in nodes) { node.OnBeforeSerialize(); node.OnAfterDeserialize(); }
+            Mode("standard");
+            Check(Status(dose) == "Pending" && Status(fresh) == "Pending" && Status(wrong) == "Wrong" &&
+                Status(partial) == "Poor" && Status(split) == "Poor" && Status(certified) == "Correct" &&
+                Status(pill) == "Pending" && ContrabandHelper.IsContraband(pill) && ContrabandHelper.IsContraband(fresh) &&
+                upper.IsClientRefusingItem(dose, false) && dose.GetNegociatedValue() == before,
+                "Old stock, new output, split stacks and certified medicines recover actual grades, restrictions and prices");
+            for (int i = 0; i < saved.Length; i++)
+            {
+                var expected = certificationStock[i];
+                var loaded = SaveManager.DecodeNodes(saved[i]);
+                AuditModMethod("SessionItems", "ReprojectItem").Invoke(null, new object[] { loaded });
+                Check(Status(loaded) == Status(expected) && ContrabandHelper.IsContraband(loaded) == ContrabandHelper.IsContraband(expected) &&
+                    loaded.identifier == expected.identifier && loaded.uniqueId == expected.uniqueId &&
+                    ChemicalHelper.GetTotalVolume(loaded) == ChemicalHelper.GetTotalVolume(expected) &&
+                    loaded.IsTag("manufacturer") == expected.IsTag("manufacturer") &&
+                    loaded.GetNegociatedValue() == expected.GetNegociatedValue(),
+                    "A waived save reopens under actual certification for " + loaded.identifier + " as " + Status(loaded) +
+                    " quote " + loaded.GetNegociatedValue() + "/" + expected.GetNegociatedValue());
+            }
+        }
+        finally
+        {
+            Mode("standard");
+            scene.Unpatch(all, read);
+            certificationStock = null;
         }
     }
 

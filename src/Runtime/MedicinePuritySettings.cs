@@ -4,6 +4,7 @@ namespace MedicineCraftingbyKuon
 {
     internal static class MedicinePuritySettings
     {
+        internal const string Section = "Medicine / 药品";
         internal const string Street = "street_standard", Near = "near_pharma", Pharma = "pharma_grade";
         private static readonly string[] choices = { Street, Near, Pharma };
         private static ConfigEntry<string> setting;
@@ -11,7 +12,7 @@ namespace MedicineCraftingbyKuon
 
         internal static void Configure()
         {
-            setting = ModHelper.GetConfig(Entry.Id).Define("medicine_purity_baseline", Street, "Medicine / 药品",
+            setting = ModHelper.GetConfig(Entry.Id).Define("medicine_purity_baseline", Street, Section,
                 () => L.T("purity_baseline_label", "市售可制作专利药品纯度标准（价格基线）"), choices,
                 () => L.T("purity_baseline_tip", "默认街头标准。市售标准越高，更高纯度药的利润就越低。只影响本MOD所添加配方药品的价格，不影响原版可制作药品的价格。"));
             Read();

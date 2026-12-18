@@ -255,7 +255,7 @@ guide_r_immunivax_form,Isolez le principe actif ({1}) et faites évaporer le liq
 
 guide_r_synaprest_title,Synaprest
 guide_r_synaprest_mat,Mélangez à parts égales : {4}, {5}, {6} et {7}. Proportion de chaque ingrédient : {0}.
-guide_r_synaprest_react,Mélangez à température ambiante. Rendement : {2} volumes de produit ({3}).
+guide_r_synaprest_react,Mélangez à température ambiante environ {1} s pour obtenir {2} volumes de {3}.
 guide_r_synaprest_form,Isolez le principe actif ({1}) et faites évaporer le liquide. Comptez {0} par injecteur.
 
 guide_foreword_title,Avant-propos
@@ -323,17 +323,28 @@ drug_blueblood_short,Sang bleu
 drug_naloxgone_short,Naloxgone
 guide_r_naloxgone_title,Injecteur de Naloxgone
 guide_r_naloxgone_mat,Mélangez des volumes égaux d’extrait onirique et de matière végétale.
-guide_r_naloxgone_react,Plage de température : {0}, en milieu alcalin.
+guide_r_naloxgone_react,Ajoutez au moins {4} de base et maintenez à {0} environ {1} s.
 guide_r_naloxgone_form,Isolez le Naloxgone et faites évaporer le liquide. Au poste de finition, comptez {0} par injecteur.
 guide_r_blueblood_title,Poche de sang bleu
 guide_r_blueblood_mat,Broyez des œufs ou un greffon de peau de tilapia-greffon pour obtenir de la pâte de gel actif.
-guide_r_blueblood_react,Pour un volume de pâte, ajoutez {1} volumes de stabilisant. Extrayez le gel actif dans la plage {2}. Faites-le réagir dans la plage {0} avec un volume égal de phagymicine pour obtenir le {3}.
+guide_r_blueblood_react,Ajoutez {1} volumes de stabilisant par volume de pâte. Maintenez à {2} environ {4} s. Mélangez le gel actif avec un volume égal de phagymicine à {0} environ {5} s pour obtenir {3}.
 guide_r_blueblood_form,Isolez le {1} et faites évaporer le liquide. Comptez {0} par poche.
 guide_cert_blueblood,Avec la matrice Ashvin Santé, apposez le logo et enregistrez le lot en ligne. Le sang bleu ne supporte pas l’irradiation.
 guide_cert_naloxgone,Ce produit de base de Carmicheal demande uniquement le logo apposé avec la matrice du fabricant.
 guide_cert_oxymo,L’Oxymore nécessite à la fois le logo et l’isotope marqueur de Carmicheal.
 cert_label_wrong_registry,Enregistrement au nom du mauvais fabricant
 purity_baseline_section,Médicaments
+yield_section,Rendement des réactions
+yield_label,Rendement global (%)
+yield_follow,Suivre
+yield_expand,Afficher les réglages par substance
+yield_collapse,Masquer les réglages par substance
+yield_tip,Déplacez le curseur ou saisissez une valeur de 10 à 300 (100 % par défaut). La durée et la consommation restent identiques. Le surplus est perdu si le récipient est plein. Modifier une substance désactive le suivi. Cochez Suivre pour rétablir le réglage global.
+cert_mode_label,Mode de certification
+cert_mode_standard,Certification normale
+cert_mode_waived,Sans certification
+cert_mode_tip,"Tous les médicaments brevetés que vous fabriquez, stocks compris, sont considérés comme certifiés. Le mode normal rétablit les certifications réelles."
+guide_cert_waived,Certification suspendue. Vos médicaments sont considérés comme certifiés jusqu’au retour au mode normal.
 purity_baseline_label,Pureté des médicaments brevetés du commerce (base de calcul des prix)
 purity_baseline_tip,Le réglage par défaut est Basique. Plus la norme commerciale est élevée, plus la marge sur les médicaments de grande pureté diminue. Ce réglage porte sur les médicaments dont le mod ajoute la recette. Les recettes du jeu de base conservent leurs prix habituels.
 purity_standard_street,Basique

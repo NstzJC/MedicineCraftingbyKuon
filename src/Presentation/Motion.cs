@@ -15,6 +15,8 @@ namespace MedicineCraftingbyKuon
                 MachineMotion.LocalizeConfig(__result);
                 MachineModuleSettings.LocalizeWindow(__result);
                 MedicinePuritySettings.LocalizeWindow(__result);
+                CertificationSettings.LocalizeWindow(__result);
+                ReactionYieldMenu.LocalizeWindow(__result);
             }
         }
     }

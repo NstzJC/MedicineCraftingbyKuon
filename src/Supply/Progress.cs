@@ -139,10 +139,16 @@ namespace MedicineCraftingbyKuon
             {
                 try
                 {
-                    if (Active && Current == client && EmporiumEntry.Instance?.frontInvinvElement != null)
+                    if (!stocking && Active && Current == client && EmporiumEntry.Instance?.frontInvinvElement != null)
                     {
-                        var receipt = BeginStock(visit);
-                        OfferStock(client, receipt, platesOnly: true);
+                        // Placing a plate can fire Opened before its receipt is saved.
+                        stocking = true;
+                        try
+                        {
+                            var receipt = BeginStock(visit);
+                            OfferStock(client, receipt, platesOnly: true);
+                        }
+                        finally { stocking = false; }
                     }
                 }
                 catch (Exception ex) { Entry.Warn("化学家优先供货失败：" + ex.Message); }
@@ -154,7 +160,7 @@ namespace MedicineCraftingbyKuon
             }
             dialogue.endAction += () =>
             {
-                if (Active && Current == client)
+                if (!stocking && Active && Current == client)
                 {
                     if (visit.Session != sessionNumber) BeginStock(visit);
                     Opened();

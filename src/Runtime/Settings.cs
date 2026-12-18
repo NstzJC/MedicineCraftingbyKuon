@@ -125,13 +125,13 @@ namespace MedicineCraftingbyKuon
                     item.Drug == Drug.Immunivax ? Number(d["Value"], 1) : 0,
                     item.Company != null ? Number(d["CertificationQuality"]) : 0,
                     item.Drug == Drug.Immunivax || item.Drug == Drug.Synaprest ? Real(d["MinimumPurity"], 0, 100) : 0));
-                if (item.Drug == Drug.Synaprest) { reactions.Add(item.Drug, default); continue; }
                 var r = root["Reactions"][item.Drug.ToString()];
-                double min = Real(r["MinTemperature"], 26, 200);
-                double max = Real(r["MaxTemperature"], min, 200);
+                bool ambient = item.Drug == Drug.Synaprest;
+                double min = ambient ? 0 : Real(r["MinTemperature"], 26, 200);
+                double max = ambient ? 0 : Real(r["MaxTemperature"], min, 200);
                 reactions.Add(item.Drug, new ReactionTuning(min, max,
                     item.Drug == Drug.Oxymo ? Real(r["FastTemperature"], min, max) : 0,
-                    item.Drug is Drug.Phagimycin or Drug.Naloxgone or Drug.BlueBlood ? 0 : Number(r["PercentPerTick"], 1, 100),
+                    item.Drug == Drug.Phagimycin ? 0 : Number(r["PercentPerTick"], 1, 100),
                     item.Drug == Drug.Oxymo ? Number(r["FastPercent"], 1, 100) : 0,
                     item.Drug == Drug.Oxymo ? Number(r["MinimumStepUL"], 1) : 0,
                     item.Drug is Drug.Phagimycin or Drug.Naloxgone ? Number(r["StartUL"], 1) : 0,

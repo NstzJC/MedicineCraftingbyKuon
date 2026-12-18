@@ -8,6 +8,9 @@ namespace MedicineCraftingbyKuon
 {
     internal static class ImmunivaxBarter
     {
+        private static bool Applies(ExchangeBarter order) => Entry.Enabled && order.identifier == "immunivax_barter";
+        internal static bool Paused(ExchangeBarter order) => Applies(order) && !StorePatches.ExchangeFiltersReady;
+
         // Both preview and payment select the first unused match for each material. Filter the candidates
         // before selection so a weak dose cannot hide a qualifying one later in the bin.
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
@@ -26,7 +29,7 @@ namespace MedicineCraftingbyKuon
 
         private static List<GameItem> FilterCandidates(List<GameItem> candidates, ExchangeBarter order)
         {
-            if (!Entry.Enabled || order.identifier != "immunivax_barter") return candidates;
+            if (!Applies(order)) return candidates;
             return candidates?.FindAll(IsEligible);
         }
 
@@ -38,5 +41,21 @@ namespace MedicineCraftingbyKuon
             return TradeRules.AcceptsOxymoForImmunivax(item.GetTagReadonly(Liquids.OxymoPart).GetInt(),
                 ChemicalHelper.GetTotalVolume(item));
         }
+    }
+
+    internal static class ImmunivaxPreviewGuard
+    {
+        private static bool Prefix(ExchangeBarter __instance, ref List<GameItem> __result)
+        {
+            if (!ImmunivaxBarter.Paused(__instance)) return true;
+            __result = new List<GameItem>();
+            return false;
+        }
+    }
+
+    internal static class ImmunivaxPaymentGuard
+    {
+        // Skipping leaves the native bool result false, and also covers legacy void Accept().
+        private static bool Prefix(ExchangeBarter __instance) => !ImmunivaxBarter.Paused(__instance);
     }
 }

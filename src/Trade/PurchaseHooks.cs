@@ -12,7 +12,7 @@ namespace MedicineCraftingbyKuon
                 __result = true;
                 return false;
             }
-            var verdict = TradeAdapter.Verdict(MedicineItemAdapter.ReadCredentials(gameItem), TradeAdapter.Buyer(__instance),
+            var verdict = TradeAdapter.Verdict(BrandCertification.Status(gameItem), TradeAdapter.Buyer(__instance),
                 ContrabandHelper.IsContraband(gameItem));
             if (!verdict.RefusesOffer && DoseComposition.EnsureBuyerGrade(gameItem)) return true;
             __result = true;

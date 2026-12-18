@@ -255,7 +255,7 @@ guide_r_immunivax_form,Separa el principio activo ({1}) y evapora el líquido. E
 
 guide_r_synaprest_title,Neuralax
 guide_r_synaprest_mat,Mezcla a partes iguales: {4}, {5}, {6} y {7}. Proporción de cada ingrediente: {0}.
-guide_r_synaprest_react,Mezcla a temperatura ambiente. Se obtienen {2} partes de producto ({3}).
+guide_r_synaprest_react,Mezcla a temperatura ambiente unos {1} s para obtener {2} partes de {3}.
 guide_r_synaprest_form,Separa el principio activo ({1}) y evapora el líquido. Envasa {0} por inyector.
 
 guide_foreword_title,Prólogo
@@ -323,17 +323,28 @@ drug_blueblood_short,Sangre azul
 drug_naloxgone_short,Disipadina
 guide_r_naloxgone_title,Inyector de Disipadina
 guide_r_naloxgone_mat,Mezcla volúmenes iguales de extracto de amanita onírica y materia vegetal.
-guide_r_naloxgone_react,Mantén la mezcla a {0} en un medio alcalino.
+guide_r_naloxgone_react,Añade al menos {4} de base y mantén la mezcla a {0} unos {1} s.
 guide_r_naloxgone_form,Separa la Disipadina y evapora el líquido. Envasa {0} por inyector en la estación de acabado.
 guide_r_blueblood_title,Bolsa de «sangre azul»
 guide_r_blueblood_mat,Tritura huevas de tilapia injerto o un injerto de su piel para obtener pasta de gel activo.
-guide_r_blueblood_react,Por cada volumen de pasta, añade {1} volúmenes de estabilizador. Extrae el gel activo a {2}. Mézclalo a {0} con un volumen igual de Phagimycin para obtener {3}.
+guide_r_blueblood_react,Añade {1} volúmenes de estabilizador por volumen de pasta. Mantén a {2} unos {4} s. Mezcla el gel activo con igual volumen de Phagimycin a {0} unos {5} s para obtener {3}.
 guide_r_blueblood_form,Separa la {1} y evapora el líquido. Envasa {0} por bolsa.
 guide_cert_blueblood,Usa la matriz de Ashvin Medical para imprimir el logotipo y registrar el lote en línea. La sangre azul no resiste la irradiación.
 guide_cert_naloxgone,Es un producto básico de Farma Carmicheal. Basta con imprimir el logotipo con la matriz del fabricante.
 guide_cert_oxymo,El Oxyplús exige tanto el logotipo de Farma Carmicheal como su isótopo marcador.
 cert_label_wrong_registry,Registro a nombre de otro fabricante
 purity_baseline_section,Medicamentos
+yield_section,Rendimiento de reacción
+yield_label,Rendimiento general (%)
+yield_follow,Seguir
+yield_expand,Mostrar ajustes por sustancia
+yield_collapse,Ocultar ajustes por sustancia
+yield_tip,Usa el control o escribe un valor de 10 a 300 (100 % por defecto). El consumo y el tiempo no cambian. Se pierde lo que no quepa en el recipiente. Los ajustes individuales anulan el valor general. Marca Seguir para recuperarlo.
+cert_mode_label,Modo de certificación
+cert_mode_standard,Certificación normal
+cert_mode_waived,Sin certificación
+cert_mode_tip,"Todos los medicamentos patentados que fabriques, incluidas las existencias, se consideran certificados. Al volver al modo normal se aplican las acreditaciones reales."
+guide_cert_waived,No se exige certificación. Tus medicamentos se consideran certificados hasta que vuelvas al modo normal.
 purity_baseline_label,Pureza comercial de los medicamentos con receta de fabricación (base del precio)
 purity_baseline_tip,El valor predeterminado es Aceptable. Cuanto mayor sea la pureza comercial, menor será el margen de beneficio al vender medicamentos más puros. El ajuste afecta a los medicamentos cuyas recetas añade el mod. Los que ya se podían fabricar en el juego conservan sus precios.
 purity_standard_street,Aceptable

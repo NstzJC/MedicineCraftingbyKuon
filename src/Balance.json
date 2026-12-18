@@ -75,11 +75,16 @@
     "Naloxgone": {
       "MinTemperature": 50,
       "MaxTemperature": 60,
-      "StartUL": 2000
+      "StartUL": 2000,
+      "PercentPerTick": 10
     },
     "BlueBlood": {
       "MinTemperature": 70,
-      "MaxTemperature": 90
+      "MaxTemperature": 90,
+      "PercentPerTick": 5
+    },
+    "Synaprest": {
+      "PercentPerTick": 10
     },
     "Phagimycin": {
       "MinTemperature": 40,

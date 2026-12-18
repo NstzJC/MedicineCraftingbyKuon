@@ -255,7 +255,7 @@ guide_r_immunivax_form,{1}を分離して蒸発乾固させ、注射器1本に�
 
 guide_r_synaprest_title,Synaprest
 guide_r_synaprest_mat,{4}、{5}、{6}、{7}を体積比で各{0}部ずつ混ぜる。
-guide_r_synaprest_react,常温で混ぜると{3}が{2}部できる。
+guide_r_synaprest_react,常温で約{1}秒混ぜると{3}が{2}部できる。
 guide_r_synaprest_form,{1}を分離して蒸発乾固させ、注射器1本につき{0}を詰める。
 
 guide_foreword_title,まえがき
@@ -323,17 +323,28 @@ drug_blueblood_short,青の血液
 drug_naloxgone_short,Naloxgone
 guide_r_naloxgone_title,Naloxgoneの注射器
 guide_r_naloxgone_mat,ドリームキノコのエキスと植物性物質を同量ずつ混ぜる。
-guide_r_naloxgone_react,アルカリ性にし、{0}で反応させる。
+guide_r_naloxgone_react,アルカリを{4}以上加え、{0}で約{1}秒保つ。
 guide_r_naloxgone_form,Naloxgoneを分離して蒸発乾固させ、化学フィニッシャーで注射器1本につき{0}を詰める。
 guide_r_blueblood_title,青の血液バッグ
 guide_r_blueblood_mat,グラフトティラピアの卵か移植用の皮膚を砕き、活性ゲルペーストを作る。
-guide_r_blueblood_react,ペーストに体積の{1}倍の安定剤を加え、{2}で活性ゲルを抽出する。活性ゲルに同量のファジマイシンを加え、{0}で反応させると{3}ができる。
+guide_r_blueblood_react,ペーストに体積の{1}倍の安定剤を加え、{2}で約{4}秒保つ。抽出した活性ゲルに同量のファジマイシンを加え、{0}で約{5}秒反応させると{3}ができる。
 guide_r_blueblood_form,{1}を分離して蒸発乾固させ、{0}につき1袋に詰める。
 guide_cert_blueblood,Ashvin医薬の原版でロゴを印刷し、オンライン登録する。「青の血液」は照射に耐えられない。
 guide_cert_naloxgone,Carmicheal製薬の普及品。原版で光学式の偽造防止マークを印刷するだけでよい。
 guide_cert_oxymo,OxymoreにはCarmicheal製薬のロゴと同社の識別用同位体が必要。
 cert_label_wrong_registry,登録先のメーカーが違う
 purity_baseline_section,医薬品
+yield_section,反応収率
+yield_label,全体の収率（%）
+yield_follow,連動
+yield_expand,成分別の設定を開く
+yield_collapse,成分別の設定を閉じる
+yield_tip,スライダーか直接入力で10～300に設定。初期値は100%。原料消費量と反応時間は変わらず、瓶に入りきらない分は失われます。個別に変更すると連動が解除され、再度チェックすると全体の設定に戻ります。
+cert_mode_label,認証モード
+cert_mode_standard,通常認証
+cert_mode_waived,認証不要
+cert_mode_tip,在庫を含む自作の特許医薬品をすべて完全認証済みとして扱います。通常認証に戻すと、実際の認証記録が適用されます。
+guide_cert_waived,現在は認証不要。通常認証に戻すまで、自作の薬は完全認証済みとして扱われる。
 purity_baseline_label,製造可能な特許医薬品の市販純度（価格基準）
 purity_baseline_tip,初期設定は「路上基準」。市販品の純度が高いほど、高純度の薬を売ったときの利益は小さくなる。対象はこのMODで処方が加わった薬品。元のゲームで製造できる薬品には従来の価格が適用される。
 purity_standard_street,路上基準

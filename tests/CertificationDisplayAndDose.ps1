@@ -689,10 +689,10 @@ foreach ($recipe in $iv.pages | Where-Object template -ceq 'medicine_recipe') {
         Check ($certElements.Count -eq 0) 'The salve has no empty certification section'
     } elseif ($recipe.name -eq 'blueblood') {
         Check ($certElements.Count -eq 2 -and $recipe.slots['certification'].Contains('阿什文医疗母版进行光学防伪认证和联网等级认证') -and
-            $recipe.slots['forming'].Contains('分离“蓝血”并蒸干，每 200 mL') -and $recipe.slots['reaction'].Contains('和等量的噬菌霉素反应，即可得到“蓝血”')) 'The Blue Blood page uses the quoted ingredient name in both chemistry and forming'
+            $recipe.slots['forming'].Contains('分离“蓝血”并蒸干，每 200 mL') -and $recipe.slots['reaction'].Contains('与等量噬菌霉素混合，在70～90℃保温约 20 秒，得到“蓝血”')) 'The Blue Blood page uses the quoted ingredient name in both chemistry and forming'
     } elseif ($recipe.name -eq 'naloxgone') {
         Check ($certElements.Count -eq 2 -and $recipe.slots['certification'] -ceq '这是卡迈克尔的基础产品，仅需使用母版进行光学防伪认证。' -and
-            $recipe.slots['reaction'] -ceq '50～60℃，碱性环境。') 'The Naloxgone page gives its alkaline temperature window and stamp-only certification'
+            $recipe.slots['reaction'] -ceq '加入至少 2 mL 碱，在50～60℃保温约 10 秒。') 'The Naloxgone page gives its alkaline temperature window and stamp-only certification'
     } elseif ($recipe.name -eq 'oxymo') {
         Check ($certElements.Count -eq 2 -and $recipe.slots['certification'].Contains('同时进行图案认证和同位素认证') -and
             $recipe.slots['materials'].EndsWith("`n等量的酸。") -and $recipe.slots['reaction'] -ceq '50～60℃，温度在55℃以上时反应速度加快。') 'The Oxymo page separates the acid line and gives the fast temperature and both credentials'
@@ -722,7 +722,7 @@ foreach ($company in 'carmicheal','ashvins','pastel') {
 }
 $synaprestPage=$iv.pages | Where-Object name -ceq 'synaprest'
 Check ($synaprestPage.slots['materials'] -ceq '芬太、伊缪宁维克、微生物、梦魇帽菇萃取液各 1 份。' -and
-    $synaprestPage.slots['reaction'] -ceq '常温混合，得到 2 份塞纳普斯。') 'The Synaprest page gives equal parts of all four reagents and the actual yield'
+    $synaprestPage.slots['reaction'] -ceq '常温混合约 10 秒，得到 2 份塞纳普斯。') 'The Synaprest page gives equal parts of all four reagents and the actual yield'
 $edition = $buildEdition.Invoke($null,@($guide,1))
 $guideText = ($edition.pages | ForEach-Object {
     $page = $_
@@ -851,6 +851,20 @@ $projected = $machine.GetMethod('ForecastChipNight',$static).Invoke($null,[objec
 Check ($supplies.GetMethod('TryCharge',$static).Invoke($null,@($readerChip,$cell,9,$projected)) -and
     (ChipRows $readerChip)[3] -match '3 次$' -and (ChipRows $readerChip)[2] -match '90/100' -and
     (ChipRows $readerChip)[0] -match '供电不足' -and (ScreenReading $readerChip) -ceq '03') 'A paid night updates the chip counter and tooltip together'
+PutInteger $cell 'power_source_item_energy' 9
+$supplies.GetMethod('SetCount',$static).Invoke($null,@($readerChip,[long]::MaxValue))
+Check (!$supplies.GetMethod('TryCharge',$static).Invoke($null,@($readerChip,$cell,9,$projected)) -and
+    (ChipRows $readerChip)[0] -match '\+0 点（机器未就绪）' -and
+    $readerChip.GetTagReadonly('PE_REGISTRATION_CHARGES').GetLong() -eq [long]::MaxValue -and
+    $readerChip.GetTagReadonly('PE_REGISTRATION_PROGRESS').GetInt() -eq 90 -and
+    $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 9) 'A full registration counter blocks an overflowing night without spending power or losing progress'
+$supplies.GetMethod('SetCount',$static).Invoke($null,@($readerChip,([long]::MaxValue - 1)))
+Check ((ChipRows $readerChip)[0] -match '\+100 点$' -and
+    $supplies.GetMethod('TryCharge',$static).Invoke($null,@($readerChip,$cell,9,$projected)) -and
+    $readerChip.GetTagReadonly('PE_REGISTRATION_CHARGES').GetLong() -eq [long]::MaxValue -and
+    $readerChip.GetTagReadonly('PE_REGISTRATION_PROGRESS').GetInt() -eq 90 -and
+    $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 0) 'Using a registration charge restores the exact-capacity night and debits once'
+$supplies.GetMethod('SetCount',$static).Invoke($null,@($readerChip,[long]3))
 PutInteger $readerChip 'PE_REGISTRATION_PROGRESS' 0
 Check ((ChipRows $readerChip)[2] -match '0/100\s*\[ {10}\]') 'Zero saved progress draws the empty native bar'
 $parent.SetValue($readerChip,(Slot $readerChip))
@@ -1330,7 +1344,18 @@ foreach ($case in @(@(4,2),@(7,2),@(8,3))) {
         Check (!(Commit $quote) -and $testChip.GetTagReadonly('PE_REGISTRATION_CHARGES').GetLong() -eq $rate -and
             !(CallItemAdapter 'HasCredential' @($dose,'PE_PHARMA_NETWORK_V2'))) "A failed power draw refunds all $rate charges and leaves five doses unregistered"
         PutInteger $cell 'power_source_item_energy' 24
-        Check ((Tip $mode $quote).Contains("$rate 次登记") -and (Commit (CertPlan $mode)) -and
+        $attempts = [IsotopeDebitProbe]::Attempts
+        $beforeGrade = CallBrand 'Status' @($dose)
+        $beforeStock = Stock $unit 'pastel'
+        try {
+            [IsotopeDebitProbe]::Decline = $true
+            Check (!(Commit $quote) -and [IsotopeDebitProbe]::Attempts -eq ($attempts + 1) -and
+                $testChip.GetTagReadonly('PE_REGISTRATION_CHARGES').GetLong() -eq $rate -and
+                $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 24 -and (Stock $unit 'pastel') -eq $beforeStock -and
+                $dose.unitCount -eq 5 -and (CallBrand 'Status' @($dose)) -eq $beforeGrade -and
+                !(CallItemAdapter 'HasCredential' @($dose,'PE_PHARMA_NETWORK_V2'))) "A refused final mode $mode debit rolls back the stamp state and all $rate registration charges"
+        } finally { [IsotopeDebitProbe]::Decline = $false }
+        Check ((Tip $mode $quote).Contains("$rate 次登记") -and (Commit $quote) -and
             $testChip.GetTagReadonly('PE_REGISTRATION_CHARGES').GetLong() -eq 0) "Mode $mode quotes and debits $rate charges once for the whole stack"
         CallBrand 'RemovePrint' @($dose)
         Check ((Commit (CertPlan $mode)) -and $testChip.GetTagReadonly('PE_REGISTRATION_CHARGES').GetLong() -eq 0) 'Reprinting already registered medicine works with an empty chip'
@@ -1507,9 +1532,10 @@ Check ((PlanFields (ExtractPlan) 'Count') -eq 0) 'Switching back to ordinary ext
         (Stock $unit 'carmicheal') -eq 0 -and (Stock $unit 'pastel') -eq 0) 'Replacing a pouch stack with identical SKU and count invalidates the old extraction plan'
     $tray[1]=$pouch
     # Fail the final debit after the real transaction has marked donors and credited stock.
+    $attempts = [IsotopeDebitProbe]::Attempts
     try {
         [IsotopeDebitProbe]::Decline=$true
-        Check (!(Commit $proposal) -and [IsotopeDebitProbe]::Attempts -eq 1 -and
+        Check (!(Commit $proposal) -and [IsotopeDebitProbe]::Attempts -eq ($attempts + 1) -and
             !$scanner.state.dict.ContainsKey($spent) -and !$scanner.modifiedState.dict.ContainsKey($spent) -and !$pouch.IsTag($spent) -and
             (CallBrand 'CanExtract' @($original)) -and $scanner.itemFeatures.Contains($external) -and
             (Stock $unit 'carmicheal') -eq 0 -and (Stock $unit 'pastel') -eq 0 -and $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 100) 'A refused final debit rolls back both brand balances, donor marks and the original medicine credentials'
@@ -1644,6 +1670,17 @@ Check ((PlanFields (ExtractPlan) 'Count') -eq 0) 'Switching back to ordinary ext
     $machine.GetField('plate',$inst).SetValue($logic,(Slot (Item 'PE_carmicheal_certificate_master')))
     $machine.GetField('chip',$inst).SetValue($logic,(Slot $null))
     $null=$unit.state.GetTag('PE_CERTIFIER_CARMICHEAL_UL').Enable().SetLong(0)
+    $beforeWaiver = CertPlan 3
+    $waiver = $mod.GetType('MedicineCraftingbyKuon.CertificationSettings').GetProperty('WaiveCertification',$static)
+    try {
+        $waiver.SetValue($null,$true)
+        CallBrand 'Restore' @($white)
+        Check (!(PlanFields (CertPlan 3) 'Count') -and !(Commit $beforeWaiver) -and (HeaderLabel $white) -ceq '完整认证' -and
+            !(CallItemAdapter 'HasCredential' @($white,'PE_PHARMA_BRAND_STAMP'))) 'The waiver skips certification and invalidates the old quote without spending resources'
+    } finally {
+        $waiver.SetValue($null,$false)
+        CallBrand 'Restore' @($white)
+    }
     foreach ($mode in 0,3) {
         $plan=CertPlan $mode
         Check ((PlanFields $plan 'Count') -eq 1 -and (PlanFields $plan 'IsotopeCost') -eq 0 -and !(PlanFields $plan 'Network') -and
@@ -1782,6 +1819,21 @@ try {
     ClickName 1
     Check (([MachineSoundProbe]::Requests -join ',') -ceq ('ui:interface_click,' * 4).TrimEnd(',')) 'Each valid click, including a repeated selection, plays the native UI click once'
     Check (((SpinForecast) -replace '<[^>]+>','') -match '此次离心可获得化学污染物的量：0.75 mL') 'Refresh preserves the selection and accounts for the new capacity'
+    $null=$sourceBottle.ModifyTag('CONTAINER_TEMP_TAG',[Action[TagState]]{param($tag) $null=$tag.Enable().SetDouble(73)})
+    $null=$targetBottle.ModifyTag('CONTAINER_TEMP_TAG',[Action[TagState]]{param($tag) $null=$tag.Enable().SetDouble(31)})
+    $null=$sourceBottle.ModifyTag('PE_SALVE_BATCH_V1',[Action[TagState]]{param($tag) $null=$tag.Enable().SetInt(40).SetLong(32).SetDouble(20)})
+    $attempts = [IsotopeDebitProbe]::Attempts
+    try {
+        [IsotopeDebitProbe]::Decline = $true
+        StartSpin
+        $progress = $sourceBottle.GetTagReadonly('PE_SALVE_BATCH_V1')
+        Check ([IsotopeDebitProbe]::Attempts -eq ($attempts + 1) -and [MachineSoundProbe]::Requests.Count -eq 4 -and
+            $sourceBottle.GetTagReadonly($first.currentPart).GetInt() -eq 3777 -and $sourceBottle.GetTagReadonly($other.currentPart).GetInt() -eq 22000 -and
+            [WaterHelper]::GetTotalVolume($targetBottle) -eq 0 -and !$targetBottle.state.dict.ContainsKey($other.currentPart) -and
+            $sourceBottle.GetTagReadonly('CONTAINER_TEMP_TAG').GetDouble() -eq 73 -and $targetBottle.GetTagReadonly('CONTAINER_TEMP_TAG').GetDouble() -eq 31 -and
+            $progress.GetInt() -eq 40 -and $progress.GetLong() -eq 32 -and $progress.GetDouble() -eq 20 -and
+            $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 100) 'A refused final spin debit preserves contents, temperatures, reaction progress and power without playing a sound'
+    } finally { [IsotopeDebitProbe]::Decline = $false }
     StartSpin
     Check ($sourceBottle.GetTagReadonly($first.currentPart).GetInt() -eq 3777 -and $sourceBottle.GetTagReadonly($other.currentPart).GetInt() -eq 21250 -and
         $targetBottle.GetTagReadonly($other.currentPart).GetInt() -eq 750 -and $cell.GetTagReadonly('power_source_item_energy').GetInt() -eq 88) 'Only Start transfers the selected component and charges once'

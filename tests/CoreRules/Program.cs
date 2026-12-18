@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using MedicineCraftingbyKuon;
 
-internal static class Program
+internal static partial class Program
 {
     private static readonly TradeTuning trade = new TradeTuning(50, 75);
     private static int checks;
@@ -20,6 +20,7 @@ internal static class Program
         Supply();
         MachineLimits();
         Chemistry();
+        ReactionInvariants();
         Check(DoseRules.SavedActiveUL(5, 50) == 3 && DoseRules.SavedActiveUL(4000, 0) == 0 &&
             DoseRules.SavedActiveUL(4000, double.NaN) == null && DoseRules.SavedActiveUL(4000, 101) == null,
             "An old numeric purity restores whole microlitres, including a real zero dose");
@@ -63,7 +64,7 @@ internal static class Program
                     bool pending = grade == Certification.Pending;
                     var buyer = new BuyerSnapshot(faction, buying: buying, security: security, analyzer: analyzer,
                         detectsFakeCigarettes: smoke, excludesContraband: veto);
-                    var verdict = TradeRules.Evaluate(drug, buyer, trade, contraband: pending);
+                    var verdict = TradeRules.Evaluate(CertificationRules.Status(drug), buyer, trade, contraband: pending);
                     bool upper = faction == "FACTION_UPPER_LEVEL";
                     int? quote = pending && !upper && buying && analyzer && !security ? -25 : (int?)null;
                     bool detects = grade == Certification.Wrong || grade == Certification.Poor && smoke ||
@@ -108,7 +109,14 @@ internal static class Program
         Check(CertifierBatchRules.Materials(1, 0, long.MaxValue, long.MaxValue, 0, 0) == CertifierIssue.None &&
             CertifierBatchRules.Materials(1, 0, (decimal)long.MaxValue + 1, long.MaxValue, 0, 0) == CertifierIssue.BatchTooLarge,
             "The isotope reservoir can pay its exact capacity and rejects one unit more");
-        Check(ChipProgress.Advance(3000000000L, 97, 204) == (3000000003L, 1), "Stacked nightly charge retains long values and leftover points");
+        Check(ChipProgress.TryAdvance(3000000000L, 97, 204, out var next) && next == (3000000003L, 1),
+            "Stacked nightly charge retains long values and leftover points");
+        Check(ChipProgress.TryAdvance(long.MaxValue - 1, 99, 50, out next) && next == (long.MaxValue, 49) &&
+            ChipProgress.TryAdvance(long.MaxValue, 0, 50, out next) && next == (long.MaxValue, 50),
+            "A full chip counter still permits representable progress");
+        Check(!ChipProgress.TryAdvance(long.MaxValue, 99, 50, out _) &&
+            !ChipProgress.TryAdvance(long.MaxValue - 1, 99, int.MaxValue, out _),
+            "Unrepresentable overnight charges are rejected without throwing");
         Check(CertifierTray.TraySections(3) == 1 && CertifierTray.TraySections(4) == 2 && CertifierTray.TraySections(8) == 3,
             "Installed tray sections determine the number of network charges");
         Check(CentrifugeRatings.CompareComponents(8, 1, "a", 7, 500, "b") < 0 &&
@@ -185,9 +193,34 @@ internal static class Program
             Check(ReactionRules.Step(recipe, t, next, first.Progress).Progress.Remaining == 90, kind + " resume");
             Check(ReactionRules.LiquidChanged(recipe, input, first.Progress).UpdateProgress, kind + " refill");
         }
+        foreach (int size in new[] { 1, 3, 17, 1001, 100000, int.MaxValue })
+        foreach (int percent in new[] { 5, 10, 13, 100 })
+        {
+            int remaining = size;
+            BatchProgress saved = default;
+            for (int tick = 1; tick <= ReactionRules.BatchSeconds(percent); tick++)
+            {
+                var delta = ReactionRules.AdvanceBatch(remaining, int.MaxValue, percent, saved);
+                remaining -= delta.Units;
+                saved = delta.Progress;
+                Check(remaining == size - (long)size * Math.Min(100, tick * percent) / 100 &&
+                    saved.Present == (remaining != 0), "Fixed batch rounds cumulatively and clears at completion");
+            }
+        }
+        foreach (int percent in new[] { 10, 23, 99, 100, 150, 299, 300 })
+        foreach (int yield in new[] { 1, 2, 4 })
+        {
+            long total = 0;
+            for (int left = 101; left > 0; left -= 7)
+                total += ReactionYield.Produced(left, Math.Min(7, left), yield, percent);
+            Check(total == 101 * yield * percent / 100, "Yield rounds once over an uneven batch");
+            Check(ReactionYield.Produced(int.MaxValue, int.MaxValue, yield, percent) == (long)int.MaxValue * yield * percent / 100,
+                "Yield uses wide intermediates");
+        }
         var black = ReactionRules.For(Drug.Synaprest);
-        Check(ReactionRules.Step(black, default, new ReactionInput(20, 20, 20, 20, int.MaxValue - 15, 0), default).Units == 7 &&
-            ReactionRules.Step(black, default, new ReactionInput(20, 20, 20, 20, 0, 0), default).Units == 20, "Synaprest is limited by material and remaining output capacity");
+        t = new ReactionTuning(0, 0, 0, 10, 0, 0, 0, 0);
+        Check(ReactionRules.Step(black, t, new ReactionInput(20, 20, 20, 20, int.MaxValue - 3, 0), default).Units == 0 &&
+            ReactionRules.Step(black, t, new ReactionInput(20, 20, 20, 20, 0, 25), default).Units == 2, "Synaprest is limited by material and remaining output capacity");
         Check(ReactionRules.For(Drug.Salve).Yield == 2 && black.Yield == 2 && ReactionRules.For(Drug.Immunivax).Yield == 4,
             "Salve and Synaprest retain two units per set and Immunivax retains four");
     }

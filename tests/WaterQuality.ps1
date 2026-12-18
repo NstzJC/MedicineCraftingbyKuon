@@ -80,7 +80,7 @@ try {
         'UnityEngine.UIModule' = @{ 'Canvas' = 'get_scaleFactor' }
         'UnityEngine.AudioModule' = @{ 'AudioSource' = 'PlayHelper' }
     }
-    if ($Audit -in 'Lifecycle','ColdLocale','Config','Items') {
+    if ($Audit -in 'Lifecycle','ColdLocale','Config','Items','Chemistry') {
         $nativeServices['UnityEngine.CoreModule']['Application'] += 'get_persistentDataPath'
     }
     if ($Audit -eq 'Items') {

@@ -31,7 +31,7 @@ namespace MedicineCraftingbyKuon
         }
 
         internal static TradeVerdict Inspect(StoreClient client, Certification grade) =>
-            Verdict(DrugSnapshot.FromFeature(grade), Buyer(client, inspectSmoke: grade == Certification.Poor));
+            Verdict(grade, Buyer(client, inspectSmoke: grade == Certification.Poor));
 
         internal static BuyerSnapshot Buyer(StoreClient client, bool inspectSmoke = false)
         {
@@ -45,7 +45,7 @@ namespace MedicineCraftingbyKuon
                     client.clientBuyingTagList?.Contains("ALL_TYPE_EXCEPT_CONTRABAND") == true);
         }
 
-        internal static TradeVerdict Verdict(DrugSnapshot drug, BuyerSnapshot buyer, bool contraband = false) =>
-            TradeRules.Evaluate(drug, buyer, Settings.Current.Trade, contraband);
+        internal static TradeVerdict Verdict(Certification grade, BuyerSnapshot buyer, bool contraband = false) =>
+            TradeRules.Evaluate(grade, buyer, Settings.Current.Trade, contraband);
     }
 }

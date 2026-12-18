@@ -8,17 +8,11 @@ namespace MedicineCraftingbyKuon
     {
         internal readonly string Id, Stamp, Isotope, Network;
         internal readonly bool HasState, HasOrigin;
-        internal readonly Certification? FeatureGrade;
 
         internal DrugSnapshot(string id, bool hasState, bool hasOrigin, string stamp, string isotope, string network)
         {
             Id = id; HasState = hasState; HasOrigin = hasOrigin; Stamp = stamp; Isotope = isotope; Network = network;
-            FeatureGrade = null;
         }
-
-        private DrugSnapshot(Certification grade) : this() { FeatureGrade = grade; }
-        internal static DrugSnapshot FromFeature(string id) => FromFeature(CertificationRules.FeatureGrade(id));
-        internal static DrugSnapshot FromFeature(Certification grade) => new DrugSnapshot(grade);
     }
 
     internal static class CertificationRules
@@ -48,7 +42,6 @@ namespace MedicineCraftingbyKuon
 
         internal static Certification Status(in DrugSnapshot drug)
         {
-            if (drug.FeatureGrade.HasValue) return drug.FeatureGrade.Value;
             if (!drug.HasState || !MedicineCatalog.TryGetItem(drug.Id, out var item) || item.Company == null) return Certification.Outside;
             string stamp = Credential(drug.Id, drug.HasOrigin, drug.Stamp);
             if (string.IsNullOrEmpty(stamp)) return Certification.Pending;

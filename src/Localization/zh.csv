@@ -255,7 +255,7 @@ guide_r_immunivax_form,分离{1}并蒸干，每 {0} 成型一支。
 
 guide_r_synaprest_title,塞纳普斯
 guide_r_synaprest_mat,{4}、{5}、{6}、{7}各 {0} 份。
-guide_r_synaprest_react,常温混合，得到 {2} 份{3}。
+guide_r_synaprest_react,常温混合约 {1} 秒，得到 {2} 份{3}。
 guide_r_synaprest_form,分离{1}并蒸干，每 {0} 成型一支。
 
 guide_foreword_title,前言
@@ -323,17 +323,28 @@ drug_blueblood_short,蓝血
 drug_naloxgone_short,纳洛通
 guide_r_naloxgone_title,纳洛通注射器
 guide_r_naloxgone_mat,梦帽菇萃取液和等量植物质
-guide_r_naloxgone_react,{0}，碱性环境。
+guide_r_naloxgone_react,加入至少 {4} 碱，在{0}保温约 {1} 秒。
 guide_r_naloxgone_form,分离纳洛通并蒸干，每 {0} 成型一支。
 guide_r_blueblood_title,一袋“蓝血”
 guide_r_blueblood_mat,搅碎植皮罗非鱼的鱼卵或者植皮片就能得到活性凝胶糊。
-guide_r_blueblood_react,这是个高温反应，你需要加入活性凝胶糊{1}倍的稳定剂后才能在{2}下萃取出有效成分“活性凝胶”，之后让活性凝胶在{0}下和等量的噬菌霉素反应，即可得到{3}。
+guide_r_blueblood_react,加入活性凝胶糊{1}倍体积的稳定剂，在{2}保温约 {4} 秒，分离出活性凝胶。与等量噬菌霉素混合，在{0}保温约 {5} 秒，得到{3}。
 guide_r_blueblood_form,分离{1}并蒸干，每 {0} 成型一袋“蓝血”。
 guide_cert_blueblood,使用阿什文医疗母版进行光学防伪认证和联网等级认证即可，这种物质经不起化学辐照。
 guide_cert_naloxgone,这是卡迈克尔的基础产品，仅需使用母版进行光学防伪认证。
 guide_cert_oxymo,这是卡迈克尔的产品，需要同时进行图案认证和同位素认证。
 cert_label_wrong_registry,联网登记厂牌不符
 purity_baseline_section,药品
+yield_section,反应产率
+yield_label,总产率（%）
+yield_follow,跟随
+yield_expand,展开各成分产率
+yield_collapse,收起各成分产率
+yield_tip,拖动或输入 10～300，默认 100%。原料消耗和反应时间不变，装不下的产物会损失。单独调整会取消跟随，勾选后恢复总产率。
+cert_mode_label,认证模式
+cert_mode_standard,常规认证
+cert_mode_waived,无需认证
+cert_mode_tip,无需认证时，所有自制专利药（含库存）暂按完整认证处理。切回常规认证后，按实际办理的手续判定。
+guide_cert_waived,当前无需认证。自制药暂按完整认证处理，切回常规认证后以实际凭证为准。
 purity_baseline_label,市售可制作专利药品纯度标准（价格基线）
 purity_baseline_tip,默认街头标准。市售标准越高，更高纯度药的利润就越低。只影响本MOD所添加配方药品的价格，不影响原版可制作药品的价格。
 purity_standard_street,街头标准

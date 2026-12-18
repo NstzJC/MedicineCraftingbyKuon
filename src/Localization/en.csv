@@ -255,7 +255,7 @@ guide_r_immunivax_form,Separate and dry {1}. Fill each injector with {0}.
 
 guide_r_synaprest_title,Synaprest
 guide_r_synaprest_mat,"{0} part each of {4}, {5}, {6} and {7}."
-guide_r_synaprest_react,Mix at room temperature to make {2} parts {3}.
+guide_r_synaprest_react,Mix at room temperature for about {1} seconds to make {2} parts {3}.
 guide_r_synaprest_form,Separate and dry {1}. Fill each injector with {0}.
 
 guide_foreword_title,Foreword
@@ -323,17 +323,28 @@ drug_blueblood_short,Blue Blood
 drug_naloxgone_short,Naloxgone
 guide_r_naloxgone_title,Naloxgone Injector
 guide_r_naloxgone_mat,Dream Cap Extract and an equal volume of Plant Matter.
-guide_r_naloxgone_react,"{0}, in an alkaline mixture."
+guide_r_naloxgone_react,Add at least {4} of base and hold at {0} for about {1} seconds.
 guide_r_naloxgone_form,Separate and dry the Naloxgone. Use {0} per injector in the Chem Finisher.
 guide_r_blueblood_title,Bag of “Blue Blood”
 guide_r_blueblood_mat,Blend Graft Tilapia roe or a skin graft to make Active Gel Mash.
-guide_r_blueblood_react,"Start hot. Add {1} volumes of stabilizer per volume of mash, then extract the active ingredient, “Active Gel”, at {2}. At {0}, react the gel with an equal volume of Phagimycin to make {3}."
+guide_r_blueblood_react,Add {1} volumes of stabilizer per volume of mash. Hold at {2} for about {4} s to extract Active Gel. Mix the gel with an equal volume of Phagimycin at {0} for about {5} s to make {3}.
 guide_r_blueblood_form,Separate and dry {1}. Pack {0} per bag.
 guide_cert_blueblood,Use the Ashvin Medical plate for the optical security mark and online registration. This substance can’t withstand irradiation.
 guide_cert_naloxgone,This is a basic Carmicheal product. An optical security stamp from the Carmicheal master plate is all it needs.
 guide_cert_oxymo,Oxymo is a Carmicheal product. It needs both the company’s optical stamp and its signature isotope.
 cert_label_wrong_registry,Registry entry belongs to another brand
 purity_baseline_section,Medicine
+yield_section,Reaction yield
+yield_label,Overall yield (%)
+yield_follow,Follow
+yield_expand,Show ingredient settings
+yield_collapse,Hide ingredient settings
+yield_tip,Drag or enter 10–300. Default 100%. Ingredient costs and reaction times stay the same. Excess output is lost if the bottle fills up. Editing an ingredient overrides the overall yield. Check Follow to restore it.
+cert_mode_label,Certification mode
+cert_mode_standard,Standard certification
+cert_mode_waived,No certification required
+cert_mode_tip,"Waiving certification treats all crafted patent medicines, including existing stock, as fully certified. Switch back to use their actual credentials."
+guide_cert_waived,Certification is waived. Crafted medicines count as fully certified until you switch back to standard certification.
 purity_baseline_label,Retail purity of craftable patent medicines (price baseline)
 purity_baseline_tip,Street Standard is the default. A higher retail standard reduces the profit on higher-purity medicine. This affects prices only for medicines with recipes added by this mod. Medicines craftable in the base game keep their usual prices.
 purity_standard_street,Street Standard

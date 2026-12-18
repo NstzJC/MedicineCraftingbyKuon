@@ -36,6 +36,9 @@ namespace MedicineCraftingbyKuon
             Install(ModuleTooltip);
             Install(Inspection);
             Install(LabelProtection);
+            // Install independently: rolling back a broken selector must leave checkout protected.
+            Install(ExchangePaymentGuard);
+            Install(ExchangePreviewGuard);
             Install(ImmunivaxExchange);
             inventoryReady = true;
             if (!WaitingForLocale) InstallFinisherWindow();
@@ -235,11 +238,33 @@ namespace MedicineCraftingbyKuon
             batch.Add(typeof(InspectionUIManager), "CanOpenConfrontPanel", typeof(ImmunivaxInspection), hooks: Hooks.Prefix);
         private static void LabelProtection(PatchBatch batch) =>
             batch.Add(typeof(LabelerHelper), "CanEditLabel", typeof(CertificateLabelProtection), hooks: Hooks.Prefix);
+        internal static bool ExchangeFiltersReady =>
+            installed.TryGetValue(nameof(ImmunivaxExchange), out var batch) && batch.StillInstalled();
+
+        // 1.0.1 split payment from preview. A missing selection method alone cannot
+        // establish that this is a legacy host.
+        private static bool SeparatePayment =>
+            AccessTools.DeclaredMethod(typeof(ExchangeBarter), "TryAccept") != null ||
+            AccessTools.DeclaredMethod(typeof(ExchangeBarter), "CanPay") != null ||
+            AccessTools.DeclaredMethod(typeof(ExchangeBarter), "FindPayment") != null;
+
+        private static void ExchangePaymentGuard(PatchBatch batch)
+        {
+            bool split = SeparatePayment;
+            var args = split ? new[] { typeof(bool) } : Type.EmptyTypes;
+            batch.Add(typeof(ExchangeBarter), split ? "TryAccept" : nameof(ExchangeBarter.Accept),
+                typeof(ImmunivaxPaymentGuard), args, Hooks.Prefix);
+            batch.Add(typeof(ExchangeBarter), split ? "CanPay" : nameof(ExchangeBarter.CanAccept),
+                typeof(ImmunivaxPaymentGuard), args, Hooks.Prefix);
+        }
+
+        private static void ExchangePreviewGuard(PatchBatch batch) =>
+            batch.Add(typeof(ExchangeBarter), nameof(ExchangeBarter.GetRequiredItems), typeof(ImmunivaxPreviewGuard), hooks: Hooks.Prefix);
+
         private static void ImmunivaxExchange(PatchBatch batch)
         {
-            // 1.0.1 settles payments separately from the material preview, including at night.
-            var payment = AccessTools.DeclaredMethod(typeof(ExchangeBarter), "FindPayment", new[] { typeof(bool) });
-            if (payment != null) batch.Add(payment, typeof(ImmunivaxBarter), hooks: Hooks.Transpiler);
+            if (SeparatePayment)
+                batch.Add(typeof(ExchangeBarter), "FindPayment", typeof(ImmunivaxBarter), new[] { typeof(bool) }, Hooks.Transpiler);
             batch.Add(typeof(ExchangeBarter), nameof(ExchangeBarter.GetRequiredItems), typeof(ImmunivaxBarter), hooks: Hooks.Transpiler);
         }
         private static void FinisherWindow(PatchBatch batch) =>

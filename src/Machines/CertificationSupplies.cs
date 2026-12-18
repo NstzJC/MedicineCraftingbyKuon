@@ -32,11 +32,13 @@ namespace MedicineCraftingbyKuon
             if (!SaveManager.IsDecoding) ContrabandHelper.InitContrabandItem(item, level);
         }
 
+        internal static bool TryPlanCharge(GameItem chip, int gain, out (long Charges, int Points) next) =>
+            ChipProgress.TryAdvance(Count(chip), chip.GetTagReadonly(SaveKeys.ChipProgress).GetInt(), gain, out next);
+
         internal static bool TryCharge(GameItem chip, GameItem cell, int cost, int gain)
         {
             if (chip?.identifier != MedicineCatalog.Chip || gain <= 0 || cell == null || !PowerHelper.CanDrawPowerSource(cell, cost)) return false;
-            var next = ChipProgress.Advance(Count(chip), chip.GetTagReadonly(SaveKeys.ChipProgress).GetInt(), gain);
-            if (!PowerHelper.DrawPowerSource(cell, cost)) return false;
+            if (!TryPlanCharge(chip, gain, out var next) || !PowerHelper.DrawPowerSource(cell, cost)) return false;
             SetCount(chip, next.Charges);
             chip.ModifyTag(SaveKeys.ChipProgress, t => t.Enable().SetInt(next.Points));
             return true;

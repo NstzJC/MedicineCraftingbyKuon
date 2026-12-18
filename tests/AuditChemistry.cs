@@ -65,6 +65,8 @@ public static partial class WaterQualityChecks
             AuditChemicalSteps();
             AuditGelAndNaloxgone(probe);
             AuditStagedReactionCandidate();
+            WithChemistryDirectory(AuditTimedBatches);
+            WithChemistryDirectory(AuditReactionYields);
             WithChemistryDirectory(AuditLiquidBoundaries);
             WithChemistryDirectory(AuditChemistryConflicts);
             WithChemistryDirectory(AuditDerivedLiquids);
@@ -91,6 +93,117 @@ public static partial class WaterQualityChecks
         return false;
     }
 
+    public static string AuditProfileRoot;
+
+    private static void AuditReactionYields()
+    {
+        const string key = "reaction_yield";
+        var config = ModConfig.Find(ModId);
+        void Set<T>(string name, T value) => AccessTools.Method(typeof(ConfigEntry<T>), "ApplyValue")
+            .Invoke(config.Get(name), new object[] { value });
+        void Tick(GameItem bottle) => TemperatureReaction.Invoke(null, new object[] { bottle });
+        void First(int temp, string product, int normal, int rate, params (string id, int amount)[] ingredients)
+        {
+            var bottle = AuditBottle(temp, ingredients);
+            Tick(bottle);
+            Check(LiquidAmount(bottle, product) == normal * rate / 100,
+                "Yield " + rate + "% " + product + " first tick " + LiquidAmount(bottle, product));
+        }
+        try
+        {
+            foreach (int rate in new[] { 10, 100, 150, 300 })
+            {
+                Set(key, rate);
+                First(40, "pe_antibiotic", 200, rate, ("nightmare_extract", 2000), ("microbe", 2000));
+                First(55, "pe_oxymo", 200, rate, ("dream_cap_extract", 1000), ("acid", 1000));
+                First(55, "pe_naloxgone", 200, rate, ("dream_cap_extract", 1000), ("plant_matter", 1000), ("base", 2000));
+                First(110, "pe_salve", 100, rate, ("pe_antibiotic", 1000), ("plant_matter", 2000));
+                First(150, "pe_immunivax", 200, rate, ("caffeine", 2000), ("methylol", 1000), ("pe_antibiotic", 1000));
+                First(25, "synaprest", 200, rate, ("microbe", 1000), ("fanta", 1000), ("nightmare_extract", 1000), ("pe_immunivax", 1000));
+                First(80, "pe_biogel", 100, rate, ("pe_active_gel", 1000), ("pe_antibiotic", 1000));
+                First(150, "pe_active_gel", 100, rate, ("pe_active_gel_mash", 4000), ("stabilizing_agent", 8000));
+            }
+            var full = AuditBottle(55, ("dream_cap_extract", 1000), ("plant_matter", 1000), ("base", 2000), ("pe_naloxgone", 400));
+            full.ModifyTag("LIQUID_CONTAINER_CAPACITY", t => t.Enable().SetInt(4450));
+            Tick(full);
+            Check(LiquidAmount(full, "pe_naloxgone") == 650 && LiquidAmount(full, "dream_cap_extract") == 900 &&
+                WaterHelper.GetTotalVolume(full) == 4450, "300% uses 50 free plus 200 released and discards the excess");
+            for (int tick = 1; tick < 10; tick++) Tick(full);
+            Check(LiquidAmount(full, "pe_naloxgone") == 2450 && LiquidAmount(full, "base") == 2000 &&
+                LiquidAmount(full, "plant_matter") == 0 && LiquidAmount(full, "dream_cap_extract") == 0,
+                "A full bottle still completes in ten ticks without displacing catalyst or old product");
+            var gel = AuditBottle(150, ("pe_active_gel_mash", 4000), ("stabilizing_agent", 8000));
+            gel.ModifyTag("LIQUID_CONTAINER_CAPACITY", t => t.Enable().SetInt(12060));
+            Tick(gel);
+            Check(LiquidAmount(gel, "pe_active_gel") == 160 && LiquidAmount(gel, "physical_contaminant") == 100 &&
+                LiquidAmount(gel, "stabilizing_agent") == 8000 && LiquidAmount(gel, "pe_active_gel_mash") == 3800,
+                "Gel reserves the unscaled impurity volume before losing excess yield");
+            Set(key + "_pe_active_gel_follow", false);
+            Set(key + "_pe_active_gel", 120);
+            Set(key, 150);
+            First(150, "pe_active_gel", 100, 120, ("pe_active_gel_mash", 4000), ("stabilizing_agent", 8000));
+            First(80, "pe_biogel", 100, 150, ("pe_active_gel", 1000), ("pe_antibiotic", 1000));
+            Set(key + "_pe_active_gel_follow", true);
+            First(150, "pe_active_gel", 100, 150, ("pe_active_gel_mash", 4000), ("stabilizing_agent", 8000));
+            Set(key, 37);
+            var tiny = AuditBottle(80, ("pe_active_gel", 101), ("pe_antibiotic", 101));
+            for (int i = 0; i < 20; i++)
+            {
+                Tick(tiny);
+                if (i != 9) continue;
+                var nodes = SaveManager.EncodeNodes(tiny);
+                foreach (var node in nodes) { node.OnBeforeSerialize(); node.OnAfterDeserialize(); }
+                tiny = SaveManager.DecodeNodes(nodes);
+            }
+            Check(LiquidAmount(tiny, "pe_biogel") == 74 && LiquidAmount(tiny, "pe_antibiotic") == 0 &&
+                LiquidAmount(tiny, "pe_active_gel") == 0, "37% of 202 uL rounds down only once across 20 ticks and reload");
+        }
+        finally
+        {
+            Set(key, 100);
+            Set(key + "_pe_active_gel_follow", true);
+            Set(key + "_pe_active_gel", 100);
+        }
+    }
+
+    private static void AuditTimedBatches()
+    {
+        void Heat(GameItem bottle) => TemperatureReaction.Invoke(null, new object[] { bottle });
+        void Batch(GameItem bottle, int ticks, string tag, string product, int total, string input, int consumed, int surplus)
+        {
+            double temp = bottle.GetTagReadonly("CONTAINER_TEMP_TAG").GetDouble();
+            for (int i = 1; i <= ticks; i++)
+            {
+                Heat(bottle);
+                int expected = total * i / ticks;
+                Check(LiquidAmount(bottle, product) == expected && LiquidAmount(bottle, input) == surplus + consumed - consumed * i / ticks &&
+                    bottle.IsTag(tag) == (i < ticks), product + " tick " + i + " expected " + expected + " got " + LiquidAmount(bottle, product) +
+                    ", reagent " + LiquidAmount(bottle, input));
+                if (i != ticks / 2) continue;
+                var nodes = SaveManager.EncodeNodes(bottle);
+                foreach (var node in nodes) { node.OnBeforeSerialize(); node.OnAfterDeserialize(); }
+                bottle = SaveManager.DecodeNodes(nodes);
+                if (temp > 25)
+                {
+                    bottle.ModifyTag("CONTAINER_TEMP_TAG", t => t.Enable().SetDouble(25));
+                    Heat(bottle);
+                    Check(LiquidAmount(bottle, product) == expected, product + " pauses below range after reload");
+                    bottle.ModifyTag("CONTAINER_TEMP_TAG", t => t.Enable().SetDouble(temp));
+                }
+            }
+            Heat(bottle);
+            Check(LiquidAmount(bottle, product) == total, product + " no duplicate yield");
+        }
+        Batch(AuditBottle(55, ("dream_cap_extract", 1000), ("plant_matter", 1200), ("base", 2000)),
+            10, "PE_NALOXGONE_BATCH_V1", "pe_naloxgone", 2000, "plant_matter", 1000, 200);
+        Batch(AuditBottle(25, ("microbe", 1000), ("fanta", 1000), ("pe_immunivax", 1000), ("nightmare_extract", 1000)),
+            10, "PE_SYNAPREST_BATCH_V1", "synaprest", 2000, "fanta", 1000, 0);
+        Batch(AuditBottle(150, ("pe_active_gel_mash", 50000), ("stabilizing_agent", 100000)),
+            20, "PE_GEL_MASH_BATCH_V1", "pe_active_gel", 25000, "pe_active_gel_mash", 50000, 0);
+        Batch(AuditBottle(80, ("pe_active_gel", 6000), ("pe_antibiotic", 5000)),
+            20, "PE_BLUEBLOOD_BATCH_V1", "pe_biogel", 10000, "pe_active_gel", 5000, 1000);
+    }
+
     private static void AuditGelAndNaloxgone(Harmony probe)
     {
         void Heat(GameItem bottle) => TemperatureReaction.Invoke(null, new object[] { bottle });
@@ -98,7 +211,7 @@ public static partial class WaterQualityChecks
         {
             var bottle = AuditBottle(temp, ("pe_active_gel_mash", 50000), ("stabilizing_agent", 100000));
             Heat(bottle);
-            int half = temp == 140 || temp == 160 ? 25000 : 0;
+            int half = temp == 140 || temp == 160 ? 1250 : 0;
             Check(LiquidAmount(bottle, "pe_active_gel") == half && LiquidAmount(bottle, "physical_contaminant") == half &&
                 LiquidAmount(bottle, "pe_active_gel_mash") == 50000 - 2 * half && LiquidAmount(bottle, "stabilizing_agent") == 100000,
                 "Gel mash splits equally and leaves the stabilizer at " + temp);
@@ -107,14 +220,14 @@ public static partial class WaterQualityChecks
         Heat(shortMix);
         Check(LiquidAmount(shortMix, "pe_active_gel_mash") == 3, "One microlitre below the two-volume stabilizer threshold preserves the mash");
         ChemicalHelper.SetChemContentUL(shortMix, "stabilizing_agent", 6);
-        Heat(shortMix);
+        for (int i = 0; i < 20; i++) Heat(shortMix);
         Check(LiquidAmount(shortMix, "pe_active_gel_mash") == 1 && LiquidAmount(shortMix, "pe_active_gel") == 1 &&
             LiquidAmount(shortMix, "physical_contaminant") == 1, "An odd microlitre stays available for another batch");
         foreach (int temp in new[] { 69, 70, 90, 91 })
         {
             var bottle = AuditBottle(temp, ("pe_active_gel", 6000), ("pe_antibiotic", 5000));
             Heat(bottle);
-            int pairs = temp == 70 || temp == 90 ? 5000 : 0;
+            int pairs = temp == 70 || temp == 90 ? 250 : 0;
             Check(LiquidAmount(bottle, "pe_biogel") == pairs * 2 && LiquidAmount(bottle, "pe_active_gel") == 6000 - pairs &&
                 LiquidAmount(bottle, "pe_antibiotic") == 5000 - pairs, "Equal parts form Biogel at " + temp);
         }
@@ -123,7 +236,7 @@ public static partial class WaterQualityChecks
         {
             var bottle = AuditBottle(temp, ("dream_cap_extract", 1000), ("plant_matter", 1200), ("base", alkali));
             Heat(bottle);
-            int pairs = alkali == 2000 && (temp == 50 || temp == 60) ? 1000 : 0;
+            int pairs = alkali == 2000 && (temp == 50 || temp == 60) ? 100 : 0;
             Check(LiquidAmount(bottle, "pe_naloxgone") == 2 * pairs && LiquidAmount(bottle, "base") == alkali &&
                 LiquidAmount(bottle, "plant_matter") == 1200 - pairs, "Naloxgone base and temperature boundary " + alkali + "/" + temp);
         }

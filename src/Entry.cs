@@ -34,6 +34,8 @@ namespace MedicineCraftingbyKuon
             MachineMotion.Configure();
             MachineModuleSettings.Configure();
             MedicinePuritySettings.Configure();
+            CertificationSettings.Configure();
+            ReactionYieldSettings.Configure();
         }
 
         public void OnEnable()
@@ -44,6 +46,7 @@ namespace MedicineCraftingbyKuon
                 Settings.EnsureLoaded();
                 MachineModuleSettings.Read();
                 MedicinePuritySettings.Read();
+                CertificationSettings.Read();
                 MachineMotion.WatchConfig();
                 ModHook.OnModItemDirectoryInit += ItemFactories.Register;
                 ModHook.OnGameLoadedInit += ChemistUpgrades.RegisterUpgrades;
@@ -59,6 +62,8 @@ namespace MedicineCraftingbyKuon
                 ModHook.OnModConfigApplied += MachineMotion.ConfigApplied;
                 ModHook.OnModConfigApplied += MachineModuleSettings.Applied;
                 ModHook.OnModConfigApplied += MedicinePuritySettings.Applied;
+                ModHook.OnModConfigApplied += CertificationSettings.Applied;
+                ModHook.OnModConfigApplied += ReactionYieldSettings.Applied;
                 ModHook.OnCreateTooltipLate += ItemPresentation.Tooltip;
                 ModHook.OnPaperOpened += PharmaGuide.Opened;
                 ModHook.OnPlaceInventorInventoryItemEarly += DoctorStock.PlaceMachines;
@@ -105,6 +110,8 @@ namespace MedicineCraftingbyKuon
             ModHook.OnModConfigApplied -= MachineMotion.ConfigApplied;
             ModHook.OnModConfigApplied -= MachineModuleSettings.Applied;
             ModHook.OnModConfigApplied -= MedicinePuritySettings.Applied;
+            ModHook.OnModConfigApplied -= CertificationSettings.Applied;
+            ModHook.OnModConfigApplied -= ReactionYieldSettings.Applied;
             ModHook.OnCreateTooltipLate -= ItemPresentation.Tooltip;
             ModHook.OnPaperOpened -= PharmaGuide.Opened;
             ModHook.OnPlaceInventorInventoryItemEarly -= DoctorStock.PlaceMachines;
