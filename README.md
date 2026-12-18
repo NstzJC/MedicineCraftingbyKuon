@@ -1,87 +1,113 @@
 # 专利药制作与认证
 
-[English](#english)
+**《深空当铺》玩法扩展 · Kuon**　｜　[English](README.en.md)　｜　[Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241)　｜　[构建与测试](BUILDING.md)　｜　[反馈问题](https://github.com/NstzJC/MedicineCraftingbyKuon/issues)
 
-**Patent Medicine Crafting & Certification** 是 Kuon 为《深空当铺》（Probably Stolen）制作的玩法扩展。Mod ID 为 `MedicineCraftingbyKuon`，当前版本为 `2026.12.17.1`，支持简体中文、英语、俄语、法语、西班牙语（西班牙）、德语、日语和波兰语。
+[![专利药制作与认证 · 离心机和药品认证机的像素动画，以及七种可制作的原版药品](src/Workshop/preview.gif)](https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241)
 
-七种药从开局即可反应和成型。退休化学家按等级为指南添页，II 级起出售卡迈克尔母版，III 级起出售阿什文医疗母版，IV 级起出售帕斯泰尔母版。阿什文医疗母版基础售价为 1000，提取该厂同位素需要性能 +80%。玩家可以用离心机分离混合液，在制剂成型机完成生产，再选择直接出售或送入药品认证机。认证会改变成品的交易身份，买家的检测能力仍会影响成交。自制免疫宁与市售大紫针使用同一原版物品 ID，来源、真实纯度和认证凭证随实物保存。柜台识破会影响本笔交易，MOD 专属售后索赔已停用。
+> **药是你昨晚在后柜做的。序列号是今早在药企数据库里查到的。**
 
-搅碎机可手动或自动将植皮罗非鱼卵和植皮片加工成活性凝胶糊，瓶子装不下的原料会保留。蓝血每袋 200 mL，以阿什文厂标和联网登记完成认证。纳洛通注射器每支 2 mL，只需卡迈克尔厂标。
+在《深空当铺》（*Probably Stolen*）里，三家药企把持着专利。你有一位退休化学家、一台能从原厂货里提取同位素的机器，还有一枚能连进企业数据库的芯片。
 
-地下交易用两支奥克西莫换一支免疫宁时，每支奥克西莫的真实纯度都须达到 60%。混放不同纯度的粉针时，交易所只取合格的两支。
+现在，**七种原版药品从开局就能自己做**。用两台带像素动画和音效的新机器提纯、贴牌、辐照、联网登记。至于每一批药值得办几道手续，先看看柜台对面站的是谁。
 
-把自己的自制免疫宁或原厂正品拖到自己的瓶子上，每次倒入一支的实有成分。假冒、过期、失效或召回的原厂针剂无法回瓶。瓶内空间不足时沿用原版溢出规则。
+[第一笔生意](#第一笔生意) · [厂牌与验货](#厂牌与验货) · [蓝血生产线](#蓝血生产线) · [机器与设置](#机器与设置) · [安装与存档](#安装与存档) · [开发与验证](#开发与验证)
 
-博士按退休化学家的等级出售你缺少的厂牌母版。放在后柜、装在自有认证机里或交给雇员的母版都算持有。丢失某厂最后一张母版后，可以再到博士处补买。
+## 第一笔生意
 
-认证机也可从合格的厂牌商品提取同位素，普通和智能模式均为每件 3 µL，每件只可提取一次。「一板零嚼」提供卡迈克尔同位素，「营养果」和袋装「繁星果糊」提供帕斯泰尔同位素。其余食品仍须有包装，种子和认证母版不可提取。
+你刚做出一批免疫宁。纯度够了，针管也装好了。**厂标还是空的。**
 
-卡迈克尔的噬菌霉素、奥克西莫和免疫宁凭正确厂标与本厂同位素完成认证。装入卡迈克尔母版时，机器无法联网登记。帕斯泰尔药品还需联网登记。
+- **现在就卖。** 未认证的专利药属于违禁品。愿意收货的买家默认按五折估价，带分析仪的非保安买家可能给到七五折。上层买家直接拒收。
+- **只盖个章。** 卡迈克尔的母版可以反复用。普通顾客也许就认了，连假烟都能看出来的行家却有本事揭掉你的厂标。
+- **做足手续。** 从原厂货里提取卡迈克尔同位素，给这批免疫宁辐照。厂标和同位素都对，认证就齐了。接下来拼的才是纯度和买家的出价。
 
-尚未持有网络入侵芯片时，超科技走私贩每次来访有机会带一枚。已经持有芯片时，走私贩只带其他货物。装在自有认证机里或交给雇员保管的芯片也算持有。博士每周一供应一枚，其他日期有 10% 的机会供货。
+换成纳洛通白针，**同一张母版盖个章就够了**。换成帕斯泰尔的黑针，你还得给企业的登记库补上一条记录。
 
-将金属锭逐个拖到药品认证机上，每投入 4 个，药品区向右增加 4 列，最多扩容两次。4、8、12 列药品区的每批联网登记分别消耗 1、2、3 次芯片次数，扩容进度随每台机器保存。
+## 厂牌与验货
 
-### 安装与存档
+把**退休化学家**升到 II 级，他会送你一本《专利药制作及认证指南》。之后他会给同一本书添页，带来新的母版和货物。早就记住配方的老手，第一天就能开工。
 
-在本模组的设置齿轮中，「机身模组加成」提供性能、效率、质量三个倍率，认证机与离心机共用。范围为 0.2～2.0 倍，默认 1.0 倍。拖动滑块或手动输入倍率，可从信息图标预览 +50% 模组加成的效果。按「应用」后更新机器。悬停左侧显示已安装模组的标称加成，右侧显示当前倍率下的实际效果。
+| 母版 | 指南收录 | 能做什么 | 完整认证需要什么 |
+|:---:|:---:|---|---|
+| <img src="src/Art/pe_carmicheal_master_plate.png" width="60" alt="卡迈克尔母版"> | II | **卡迈克尔** · 噬菌霉素片、奥克西莫（粉针）、纳洛通（白针） | 白针只要厂标。药片和粉针还要本厂同位素。 |
+| <img src="src/Art/pe_carmicheal_master_plate.png" width="60" alt="卡迈克尔母版"> | III | **卡迈克尔** · 免疫宁（大紫针） | 厂标和本厂同位素。卡迈克尔不走联网登记。 |
+| <img src="src/Art/pe_ashvins_master_plate.png" width="60" alt="阿什文医疗母版"> | III | **阿什文医疗** · 一袋“蓝血” | 厂标和本厂联网登记。蓝血不做辐照，也提不出同位素。 |
+| <img src="src/Art/pe_pastel_master_plate.png" width="60" alt="帕斯泰尔母版"> | IV | **帕斯泰尔** · 塞纳普斯（黑针） | 厂标、本厂同位素、有效联网登记，三样都要。 |
+| — | III | **南丁格尔软膏** | 普通医疗品，做完就能卖。 |
 
-「药品 → 市售可制作专利药品纯度标准（价格基线）」默认选街头标准，也可选近药用级或药用级。普通新货按选定标准配药。模组管理的市售药和自制药按同一基线买卖，基准档按原价，更高档享受纯度溢价。切换后已有药品保留实际成分。
+化学家升到 IV 级后，每次来访还会带 **5 支八五折原厂黑针**。转手卖、留着用，还是拿去提取同位素？开着认证机看看库存，绿框标出可提取的原厂药，橙框标出手续没办齐的药。
 
-Steam 玩家可以订阅现版工坊条目，在游戏的模组菜单启用并重启。自行编译的玩家可将生成的 `MedicineCraftingbyKuon` 文件夹复制到游戏的 `Mods` 目录。同一存档使用一种安装方式，避免重复加载同一 Mod ID。[Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241)
+<details>
+<summary><strong>靠标签抬价、拿粉针换紫针、把成品倒回瓶里，分别怎么算？</strong></summary>
 
-升级前备份存档。用本版逐个载入 2026 年 11 月 27 日公开首版及以后使用过本 MOD 的槽位，在游戏中正常保存一次。旧自制紫针转为原版大紫针。认证机、卡迈克尔母版和供货回执使用新编号，机器里的物品与扩容随实物保留。手上有旧配方笔记且没有新版指南时，多份笔记合换一本。仍用旧货号的试剂瓶由游戏按缺失物品处理，可以丢弃。已停用的专属索赔在能够确认来源时清理，不发生退款。已生成的化学家清单按原计划结束。
+- **标签能改，成分还在。** 顾客能不能识破取决于验货本事。给自己用药时，看的是里面实际装了什么。
+- **地下交易所逐支验货。** 两支奥克西莫换一支免疫宁，每支真实纯度都要达到 60%。一支 100% 加一支 59.975% 也不行。混放时只扣合格的两支。筛选失效时，这一单暂停，材料和当夜配额保留。
+- **大紫针能回瓶。** 把自制免疫宁或合格的原厂正品拖到自己的瓶子上，每次转移一支的实际成分。假冒、过期、失效和被召回的原厂针剂不能回瓶。先留好空间，溢出按原版处理。
+- **进度跟着实物走。** 自制免疫宁和市售大紫针共用原版物品 ID。来源、成分和认证凭据随物品保存。柜台识破会影响当笔交易，MOD 专属售后索赔已停用。
 
-停用前，取出离心机和认证机内的瓶子、电池、药品及通用模组，放回原版背包或柜台，再正常保存并保留一份启用本 MOD 的完整存档副本。停用后重启游戏，使用单独的槽位继续游玩。要恢复模组物品与进度，请重新启用并载入该备份。
+</details>
 
-### 开发
+## 蓝血生产线
 
-源码按制药、药品、机器、柜台交易和供货划分。每个功能通过适配器读取游戏数据、执行玩法规则和写回结果。纯 C# 回归可独立运行，三套游戏回归使用开发者本机安装的程序集。功能入口、构建与测试命令见[开发说明](BUILDING.md)。
+**植皮罗非鱼卵能卖几个钱？做成蓝血再问一次。** 这条生产线会用到原版搅碎机、瓶内反应、离心机、制剂成型机和认证机。
 
-### 许可证
+1. **搅碎。** 鱼卵和植皮片都能打成凝胶糊。手动、自动均可，瓶里装不下的整件原料留在机器里。
+2. **分离。** 以默认产率为例，50 mL 糊加 100 mL 稳定剂，在 140～160℃ 保温约 20 秒。最后有 25 mL 活性凝胶、25 mL 杂质和原来的 100 mL 稳定剂。
+3. **提纯再合成。** 用离心机取出活性凝胶，加入等量噬菌霉素，在 70～90℃ 反应约 20 秒。上一步那份凝胶能做出 50 mL 蓝血成分。
+4. **装袋上市。** 分离、蒸干，在成型机里按每袋 200 mL 成型。装上阿什文母版，盖章、联网登记，就能拿去柜台了。
 
-本 Mod 的代码、脚本、配置、文本和文档，以及随附的图片、音效、工坊预览图和构建生成的动画图集，统一采用 Apache License 2.0。游戏本体和外部依赖适用各自的许可条款。见[许可证全文](LICENSE)与[许可说明](LICENSING.md)。
+反应逐秒推进。加热步骤离开温区会暂停，回温后继续。做了一半想先关店？**批次进度可以随瓶存读档。**
+
+## 机器与设置
+
+找**博士**买离心机和药品认证机。**过滤器总耗在杂质上？** 用离心机选中你要的成分，直接分到另一只瓶里。基础每次最多转移 20 mL，性能决定一次能分多少，质量决定能分多细，效率决定花多少电。
+
+认证机初始有 **24 格**。每投入 4 个金属锭，药品区就向右扩 4 列，最多 72 格。要联网的批次按机器当前大小消耗 1、2、3 次登记。扩容后，攒满一盘再开工更划算。
+
+<details>
+<summary><strong>缺母版、同位素或联网次数？</strong></summary>
+
+- **母版**随化学家等级开售。丢了某厂的最后一张，博士会补售。装在自家认证机里或交给雇员的也算持有。
+- **同位素**按厂牌、按机器分别存放。普通提取每件合格原厂药得到 20 µL。智能提取会保留原药同位素，净收入扣除一次辐照用量。效率越高，留给下批药的就越多。
+- **包装也值钱。** 一板零嚼能提供卡迈克尔同位素，营养果和袋装繁星果糊能提供帕斯泰尔同位素。合格厂牌商品每件 3 µL，只能提取一次。种子和母版不能提取。
+- **网络入侵芯片**在博士处周一必有，其他日期有 10% 的机会。手里还没有芯片时，超科技走私贩也可能带一枚。装机过夜，基础每晚积 50 点，每 100 点换一次登记。
+
+</details>
+
+| 想怎么玩 | 在 MOD 设置里调整 |
+|---|---|
+| 只想钻研制药 | 选择「无需认证」，自制库存暂按完整认证交易。切回常规模式，每件药恢复实际手续，纯度和来源不变。 |
+| 想提高某条生产线的产量 | 总产率及七种药品成分、活性凝胶可分别调到 10%～300%，默认 100%。耗料和时间不变，超出瓶子容量的产物会损失。 |
+| 想调整高纯药的利润 | 市售纯度基线可选街头标准、近药用级或药用级。高于基线的药享受溢价，已有库存保留实际成分。 |
+| 想调机器强度和动画 | 性能、效率、质量倍率各为 0.2～2.0 倍。动画可常开、工作时播放、静止或跟随《原版机器运行动画》MOD。 |
+
+## 安装与存档
+
+**[前往 Steam 创意工坊订阅](https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241)** → 在游戏模组菜单启用 → 重启游戏。自行编译请按[开发说明](BUILDING.md)把生成的 `MedicineCraftingbyKuon` 文件夹放进游戏的 `Mods` 目录。同一时间只保留一种安装方式。
+
+支持简体中文、英语、俄语、法语、西班牙语（西班牙）、德语、日语和波兰语。这里介绍的是[仓库版本](src/manifest.xml)，工坊更新进度以条目为准。
+
+<details>
+<summary><strong>旧档升级与停用须知</strong></summary>
+
+**升级前先备份。** 从 2026 年 11 月 27 日公开首版起使用过本 MOD 的槽位，逐个载入并正常保存一次。旧自制紫针转成原版大紫针，认证机、卡迈克尔母版和供货回执迁移到新编号。机器内容与扩容进度保留。已有旧配方笔记且还没有指南时，多份换一本。仍用旧货号的试剂瓶会被游戏读为缺失物品，可丢弃。能核实来源的旧索赔会清理，不发生退款。
+
+**停用前先清空两台机器。** 把瓶子、电池、药品和通用模组移回原版背包或柜台，正常保存，并保留一份启用本 MOD 时的完整存档副本。停用后重启，换一个槽位继续。要恢复模组物品和进度，请重新启用并读回备份。
+
+</details>
+
+## 开发与验证
+
+为什么要为一支粉针写两套验收？游戏里的**预览和付款走不同的方法**。我们曾在隔离测试中撤掉付款筛选器，结果预览显示零支合格，夜间交割却拿走了两支纯淀粉针。[交易回归](tests/AuditItems.cs)会主动撤下筛选补丁，检查材料和配额，再装回补丁，确认交易只扣掉合格的两支。
+
+- [纯 C# 规则](src/Core)可脱离 Unity 运行。[反应测试](tests/CoreRules/ReactionInvariants.cs)用 7 种配方、4 种批量和 5 档产率，逐步核对原料、产物、催化剂和暂停续算。
+- [宿主测试](tests/WaterQuality.ps1)使用本机游戏程序集与 Mono，覆盖八语冷启动、物品、交易和供应商。[旧档演练](tests/LegacySaveRetirement.ps1)在副本上读写真实历史槽，再移除兼容模块验证回读。
+
+```sh
+dotnet run --project tests/CoreRules/CoreRules.csproj -c Release
+```
+
+[构建、宿主测试与源码地图](BUILDING.md) · [报告问题](https://github.com/NstzJC/MedicineCraftingbyKuon/issues) · [Apache-2.0](LICENSE) · [许可范围](LICENSING.md)
 
 ## English
 
-**Patent Medicine Crafting & Certification** is a gameplay mod for *Probably Stolen* by Kuon. The mod ID is `MedicineCraftingbyKuon`. Version `2026.12.17.1` supports Simplified Chinese, English, Russian, French, Spanish (Spain), German, Japanese, and Polish.
-
-You can make all seven medicines from day one. Use the Centrifuge to separate your mixture, then use the Chem Finisher to turn it into doses. You can sell them straight away or run them through the Medicine Certifier first. Higher Retired Chemist tiers add guide pages and unlock Master Plates for Carmicheal at Tier II, Ashvin Medical at Tier III and Pastel at Tier IV. The Ashvin Medical plate has a base price of 1000. Extracting Ashvin isotopes requires +80% Performance.
-
-Certification affects how buyers assess a dose. A buyer with the right equipment or expertise can spot a defect at the counter and change the deal. Crafted Immunivax uses the same item ID as the large purple injector sold in shops. Each dose keeps its own origin, actual purity, and certification records when you save. Mod-specific post-sale claims are disabled.
-
-The blender can process Graft Tilapia Roe and Skin Grafts into Active Gel Mash manually or automatically. Ingredients that do not fit stay in the blender. Each bag contains 200 mL of “Blue Blood” and requires an Ashvin stamp and online registration. Each Naloxgone Injector uses 2 mL and requires only the Carmicheal stamp.
-
-The Underground Exchange takes two Oxymo injectors for one Immunivax. Each injector must contain at least 60% Oxymo. If the bin contains a mix of purities, the exchange takes only two qualifying injectors.
-
-Drag your crafted or genuine factory Immunivax injector onto a bottle you own to transfer one dose with all its ingredients. Counterfeit, expired, unusable and recalled stock cannot be poured. The game's usual overflow rules apply.
-
-Dr. Jackson sells unlocked master plates for brands you are missing. Plates on your back counter, in your certifier or with your hireling count as yours. If you lose your last plate for a brand, you can buy a replacement from him.
-
-The certifier also extracts 3 µL from each eligible branded item in either mode, once per unit. ZeroChew yields Carmicheal isotope. Fresh Nutrifruit and Galaxy Blend pouches yield Pastel isotope. Other foods qualify only if packaged. Seeds and master plates are ineligible.
-
-Carmicheal Phagimycin, Oxymo and Immunivax need the correct stamp and signature isotope for full certification. The Carmicheal plate cannot register batches online. Pastel medicines also require a registry entry.
-
-The Hypertech Smuggler may bring one Network Intrusion Chip per visit if you own none. Chips installed in your certifier or held by a hireling count as yours. Dr. Jackson offers a chip every Monday and has a 10% chance to offer one on other days.
-
-To expand the Medicine Certifier, drag metal ingots onto it one at a time. Every four ingots add four columns on the right of its medicine tray, up to two expansions. Network registration uses one chip charge per batch with a four-column tray, two with eight columns, and three with twelve. Each machine saves its own expansion progress.
-
-### Installation and saves
-
-Open the mod's settings gear to adjust the Performance, Efficiency and Quality multipliers under **Machine module effects**. Each ranges from 0.2× to 2.0× and defaults to 1.0×. Drag the slider or type a multiplier. The info icon previews the result for a +50% module bonus. Press **Apply** to use them on both the certifier and the centrifuge. Their tooltips show the installed bonus alongside its actual effect.
-
-Under **Medicine**, choose the retail grade and price baseline. Street Standard is the default. Near Pharma and Pharma Grade are also available. Ordinary new stock uses the chosen grade. Supported medicines trade at the original price at that grade and earn a premium at higher grades. Existing doses retain their composition.
-
-Subscribe on Steam Workshop, enable the mod in the game's mod menu, and restart. If you build it yourself, copy the generated `MedicineCraftingbyKuon` folder into the game's `Mods` directory. Use one installation method per save to avoid loading the same mod ID twice. [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241)
-
-Back up your saves before upgrading. For each slot you played with the first public release (November 27, 2026) or any later version, load the slot with this version and save normally once. Old crafted Immunivax converts to the base game's large purple injector. Certifiers, Carmicheal plates and supplier receipts adopt new identifiers. Machines retain their contents and expansion progress. Players holding old recipe notes receive one guide if they do not already own one. The game loads reagent bottles that still have a retired item ID as missing items. They can be discarded. Recognizable retired claims are cleared without settling a refund. A visit already in progress keeps its existing stock plan.
-
-Before disabling the mod, empty both the Centrifuge and the Medicine Certifier. Move bottles, batteries, medicines, and standard modules back to the base game's backpack or shelves. Save normally and keep a full backup made while the mod is enabled. After disabling it, restart and continue in a separate slot. To recover mod items and progress later, re-enable the mod and load the backup.
-
-### Development
-
-The source is organized around chemistry, medicines, machines, counter sales, and suppliers. Each uses an adapter to read game state, apply the mod's rules, and write back the result. The C# rules can be tested independently. The three game regression suites use assemblies from a local installation of *Probably Stolen*. [Build instructions, test commands, and code map (Chinese)](BUILDING.md)
-
-### License
-
-The mod's code, scripts, configuration, text, documentation, images, sound effects, Workshop preview, and generated animation atlases are released under the Apache License 2.0. The game and external dependencies retain their own licenses. [License](LICENSE) · [Licensing details (Chinese)](LICENSING.md)
+[Read the full English guide →](README.en.md)　Craft all seven medicines in *Probably Stolen*, run your own production line and decide how much paperwork each buyer is worth.
