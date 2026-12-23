@@ -1,6 +1,6 @@
 # 专利药制作与认证
 
-当前版本为 `2026.12.17.3` · Version `2026.12.17.3`
+当前版本为 `2026.12.23.1` · Version `2026.12.23.1`
 
 [English](README.en.md) · [Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241) · [构建与测试](BUILDING.md) · [问题反馈](https://github.com/NstzJC/MedicineCraftingbyKuon/issues)
 
