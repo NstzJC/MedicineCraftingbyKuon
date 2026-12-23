@@ -373,6 +373,25 @@ Check ($immuneCan.Invoke($null,@($craftedDose))) 'An owned effective dose is usa
 $health.daysSinceSentinelInjection = 11
 $immunivax.GetMethod('Activate',$static).Invoke($null,@($craftedDose))
 Check ($craftedDose.unitCount -eq 1 -and $health.daysSinceSentinelInjection -eq 0) 'Using crafted Immunivax resets the injury timer and consumes one unit'
+$restoreInjector = $immunivax.GetMethod('RestoreActions',$static)
+$injectorId = 'CATEGORY_GENUINE_INJECTOR'
+foreach ($purity in 60,59.99,0,100) {
+    Set-Purity $craftedDose $purity
+    $craftedDose.RemoveFeatureByCategory($injectorId)
+    $basePrice = $craftedDose.GetRefreshedValue()
+    $restoreInjector.Invoke($null,@($craftedDose))
+    $restoreInjector.Invoke($null,@($craftedDose))
+    $expected = if ($purity -ge 60) { 'genuineInjector' } else { 'unusableInjector' }
+    $feature = $craftedDose.FindItemFeatureByID($injectorId)
+    Check ($feature.realCondition.identifier -ceq $expected -and $feature.fakeCondition.identifier -ceq $expected -and
+        $feature.GetPublicHidden() -and !$feature.isExposable -and !$feature.realCondition.HasOnActivateAction() -and
+        $feature.realCondition.modValueDisplay -eq 0 -and $feature.realCondition.compareValue -eq 0 -and
+        $craftedDose.GetRefreshedValue() -eq $basePrice -and
+        @($craftedDose.itemFeatures | Where-Object identifier -eq $injectorId).Count -eq 1) "Vanilla treatment at $purity% stays separate from inspection and price"
+}
+CallItemAdapter 'Set' @($craftedDose,'ACTIVATE_INGREDIENT_TAG','starch')
+$restoreInjector.Invoke($null,@($craftedDose))
+Check ($craftedDose.FindItemFeatureByID($injectorId).realCondition.identifier -ceq 'unusableInjector') 'Wrong ingredient cannot heal a vanilla sentinel'
 $invField.SetValue($syringe,$testInventory)
 Check (!$syringe.canActivateSlotItemFunc.Invoke($syringe,$testInventory,$null)) 'A valid black injector is unavailable without an addiction'
 $addiction = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([StartingPerk])
@@ -2047,6 +2066,9 @@ $null = $mine.EnableTag('CHEM_ITEM_TAG')
 [ChemicalHelper]::SetChemContentUL($mine,'pe_immunivax',650)
 [ChemicalHelper]::SetChemContentUL($mine,'starch',350)
 [ChemicalProductHelper]::InitChemicalProduct($mine,'pe_immunivax')
+$restoreInjector.Invoke($null,@($mine))
+Check ($mine.FindItemFeatureByID($injectorId).realCondition.identifier -ceq 'genuineInjector' -and
+    !(CallBrand 'CanExtract' @($mine)) -and !$mine.IsTag('INJECTOR_SERIAL')) 'A usable crafted dose grants neither a serial nor original isotope'
 Check (!$strictContrabandBuyer.IsClientBuyingThisItem($mine)) 'A contraband specialist still checks the actual unlicensed Immunivax and rejects its low grade'
 [ChemicalHelper]::SetChemContentUL($mine,'pe_immunivax',950)
 [ChemicalHelper]::SetChemContentUL($mine,'starch',50)
@@ -2058,6 +2080,8 @@ Check (!$testBuyer.IsClientBuyingThisItem($mine)) 'An upper buyer who ordered th
 CallItemAdapter 'Set' @($mine,'INJECTOR_SERIAL','1234567')
 CallBrand 'Stamp' @($mine,'carmicheal',$true,$true)
 Check ($testBuyer.IsClientBuyingThisItem($mine)) 'The same buyer accepts the certified dose against the native order'
+Check ($mine.FindItemFeatureByID($injectorId).realCondition.identifier -ceq 'genuineInjector' -and
+    !(CallBrand 'CanExtract' @($mine))) 'Certification preserves vanilla treatment without granting original isotope'
 $testBuyer.clientFaction='FACTION_BLACK_MARKET'
 $testBuyer.clientBuyingIdList.Clear()
 Check (!$testBuyer.IsClientBuyingThisItem($mine)) 'A contraband-only buyer refuses certified patent medicine without matching demand'

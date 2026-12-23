@@ -51,10 +51,31 @@ namespace MedicineCraftingbyKuon
 
         internal static void BindCrafted(GameItem dose)
         {
+            SyncNativeCondition(dose);
             DoseActivationBindings.Bind(dose, IsCrafted, CanUse, Activate, nameof(ConsumableHelper.InitImmunivax));
             // InitChemItem would empty the finished dose. Bind only its bottle interaction here.
             dose.EnableTag("SOLUBLE_TAG");
             BindPour(dose);
+        }
+
+        // Vanilla ConsumeImmunivax reads this ID even without our activation callbacks.
+        // Keep inspection, pricing and manufacturer actions out of the dose's medical state.
+        private static void SyncNativeCondition(GameItem dose)
+        {
+            const string id = ItemFeatureList.CATEGORY_GENUINE_INJECTOR;
+            string state = IsEffective(dose) ? "genuineInjector" : "unusableInjector";
+            var feature = dose.FindItemFeatureByID(id);
+            if (feature == null)
+            {
+                feature = new ItemFeature(id) { identifier = id };
+                dose.AddItemFeature(feature);
+            }
+            ItemCondition Condition() => new ItemCondition {
+                category = id, identifier = state, hiddenAsPublic = true
+            };
+            feature.SetConditions(Condition(), Condition());
+            feature.isFeatureMatch = true;
+            feature.isExposable = false;
         }
 
         private static void BindPour(GameItem dose)

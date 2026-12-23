@@ -1019,6 +1019,9 @@ public static partial class WaterQualityChecks
             Check(!unowned.CanTarget(empty) && !(bool)destroyed.GetValue(unowned) && WaterHelper.GetTotalVolume(empty) == 0,
                 "Ownership must still hold when the pour is committed");
             var fresh = makeDose();
+            const string injectorId = ItemFeatureList.CATEGORY_GENUINE_INJECTOR;
+            Check(fresh.FindItemFeatureByID(injectorId)?.realCondition?.identifier == "genuineInjector",
+                "Finisher output is usable by vanilla before any load or certification");
             Prepare(fresh);
             var parts = Liquid.Liquids.ToDictionary(l => l.identifier, l => LiquidAmount(fresh, l.identifier));
             Check(parts.Values.Sum() == 4000 && parts["pe_immunivax"] == 3520, "Finisher gives a measured 4 mL Immunivax dose");
@@ -1029,6 +1032,7 @@ public static partial class WaterQualityChecks
 
             var saved = makeDose();
             Prepare(saved);
+            saved.RemoveFeatureByCategory(injectorId);
             saved.DisableTag("SOLUBLE_TAG"); // Old self-made needles were saved without this tag.
             var nodes = SaveManager.EncodeNodes(saved);
             foreach (var node in nodes) { node.OnBeforeSerialize(); node.OnAfterDeserialize(); }
@@ -1037,6 +1041,8 @@ public static partial class WaterQualityChecks
             restored.onThisTargetItemFunc += (source, target) => foreignCalls++;
             reproject.Invoke(null, new object[] { restored });
             reproject.Invoke(null, new object[] { restored });
+            Check(restored.itemFeatures.Single(f => f.identifier == injectorId).realCondition.identifier == "genuineInjector",
+                "Repeated projection repairs an old crafted dose exactly once");
             Prepare(restored);
             var nearlyFull = AuditBottle(20, ("water", 19000));
             GeneralHelper.SetItemOwned(nearlyFull);
@@ -1050,6 +1056,46 @@ public static partial class WaterQualityChecks
             Prepare(stack);
             stack.unitCount = 3;
             var split = stack.GetSplitItem(1);
+            var splitCondition = split.FindItemFeatureByID(injectorId).realCondition;
+            Check(splitCondition.identifier == "genuineInjector" &&
+                !ReferenceEquals(splitCondition, stack.FindItemFeatureByID(injectorId).realCondition),
+                "Split crafted doses carry independent native treatment conditions");
+            // PlayerStore.LoadGame joins the separate feature list after DecodeNodes.
+            var features = PlayerStore.Instance.savedItemFeatureList;
+            int firstFeature = features.Count;
+            var splitNodes = SaveManager.EncodeNodes(split);
+            foreach (var node in splitNodes) { node.OnBeforeSerialize(); node.OnAfterDeserialize(); }
+            var received = SaveManager.DecodeNodes(splitNodes);
+            received.RemoveAllFeature();
+            received.itemFeatures.AddRange(features.Skip(firstFeature).Where(f => f.parentItemUniqueId == received.uniqueId));
+            var ui = AccessTools.Field(typeof(StoreUIManager), "<Instance>k__BackingField");
+            var previousUI = ui.GetValue(null);
+            try
+            {
+                scene.Patch(AccessTools.Method(typeof(StoreUIManager), "Notify", new[] { typeof(string), typeof(string) }),
+                    prefix: new HarmonyMethod(typeof(WaterQualityChecks), nameof(SkipRendering)));
+                ui.SetValue(null, StandIn<StoreUIManager>());
+                var patient = StandIn<HealthData>();
+                patient.daysSinceSentinelInjection = 11;
+                patient.ConsumeImmunivax(received);
+                Check(patient.daysSinceSentinelInjection == 0, "Vanilla treatment works with saved features before MOD restoration");
+
+                // Regrade the same dose on either side of the 60% threshold.
+                foreach (int active in new[] { 2399, 2400 })
+                {
+                    foreach (var part in parts.Where(p => p.Value > 0))
+                        ChemicalHelper.SetChemContentUL(received, part.Key, 0);
+                    ChemicalHelper.SetChemContentUL(received, "pe_immunivax", active);
+                    ChemicalHelper.SetChemContentUL(received, "starch", 4000 - active);
+                    reproject.Invoke(null, new object[] { received });
+                    patient.daysSinceSentinelInjection = 11;
+                    patient.ConsumeImmunivax(received);
+                    Check(ChemicalHelper.GetTotalVolume(received) == 4000 &&
+                        patient.daysSinceSentinelInjection == (active == 2400 ? 0 : 11),
+                        "Vanilla treatment respects " + active + " uL in a 4 mL dose");
+                }
+            }
+            finally { ui.SetValue(null, previousUI); }
             Prepare(split);
             Check(split.MayTarget(empty) && split.CanTarget(empty), "A split crafted needle retains bottle targeting");
             reproject.Invoke(null, new object[] { stack });

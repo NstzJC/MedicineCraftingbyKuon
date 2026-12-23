@@ -1,5 +1,7 @@
 # 专利药制作与认证
 
+当前版本为 `2026.12.17.3` · Version `2026.12.17.3`
+
 [English](README.en.md) · [Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241) · [构建与测试](BUILDING.md) · [问题反馈](https://github.com/NstzJC/MedicineCraftingbyKuon/issues)
 
 这是 Kuon 为《深空当铺》（*Probably Stolen*）开发的制药玩法扩展。MOD 为**七种原版药品**补充制作配方，增加**离心机**和**药品认证机**，让玩家可以自行生产、提纯和出售原本需要从其他渠道获取的药品。
