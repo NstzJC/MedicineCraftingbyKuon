@@ -44,7 +44,7 @@ pwsh -NoProfile -File ./tests/WaterQuality.ps1
 
 运行 `tests/WaterQuality.ps1 -Audit Config` 检查八语设置、产率展开、拖动与直接输入、独立覆盖、跟随、重启和重置。运行 `tests/WaterQuality.ps1 -Audit Chemistry` 检查八项产率、满瓶损失、杂质和半程存读档。隔离回归替代了 Unity 图形层，实机需展开和收起产率区，确认每行可见且能滚动到最后一项。
 
-在 1.0.1.5 上用 PowerShell 7.6 运行认证测试。PowerShell 7.7 自带的 CoreCLR 11 不受当前游戏的 Harmony 支持。运行 `tests/WaterQuality.ps1 -Audit Chemistry` 检查手动和自动搅碎、每支药液回瓶与旧针恢复，`-Audit Items` 检查兑换预览和夜间实际付款。运行 `-Audit Scan` 时确认 `1.0.1` 覆盖当前修订号，旧版条目单独显示不匹配是正常现象。
+在 1.0.2.2 上用 PowerShell 7.6 运行认证测试。PowerShell 7.7 自带的 CoreCLR 11 不受当前游戏的 Harmony 支持。运行 `tests/WaterQuality.ps1 -Audit Chemistry` 检查手动和自动搅碎、每支药液回瓶与旧针恢复，`-Audit Items` 检查兑换预览和夜间实际付款。运行 `-Audit Scan` 时确认 `1.0.2` 覆盖当前修订号，旧版条目单独显示不匹配是正常现象。
 
 运行 `-Audit Lifecycle` 比对各阶段的事件、补丁、重复启用及停用后的绑定集合。`-Audit Items` 还会分别撤下地下免疫宁订单的预览和付款筛选，模拟注册失败，再恢复并结算。两者都在隔离进程中运行。用同一候选包运行以下命令，可以把八语生命周期日志对应到本机宿主方法。
 

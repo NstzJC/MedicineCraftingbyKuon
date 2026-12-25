@@ -169,6 +169,12 @@ try {
 $mod=[Reflection.Assembly]::LoadFrom((Join-Path (Resolve-Path $ModFolder).Path 'MedicineCraftingbyKuon.dll'))
 $static=[Reflection.BindingFlags]'Public,NonPublic,Static'
 $inst=[Reflection.BindingFlags]'Public,NonPublic,Instance'
+# 1.0.2 subscribes stock recipe tables to language changes during static initialization.
+# Provide the scene's settings instance so Unity need not search for it in a headless test.
+$null=[Reflection.Assembly]::LoadFrom((Join-Path $m 'Unity.Localization.dll'))
+$localeSettings=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([UnityEngine.Localization.Settings.LocalizationSettings])
+[UnityEngine.Object].GetField('m_CachedPtr',$inst).SetValue($localeSettings,[IntPtr]2)
+[UnityEngine.Localization.Settings.LocalizationSettings]::Instance=$localeSettings
 $brand=$mod.GetType('MedicineCraftingbyKuon.BrandCertification')
 function Item([string]$id,[int]$count=1) {
   $item=[Runtime.Serialization.FormatterServices]::GetUninitializedObject([GameItemElement])

@@ -166,8 +166,8 @@ public static partial class WaterQualityChecks
             Console.WriteLine(scan);
             var gameVersions = System.Xml.Linq.XDocument.Load(Path.Combine(releasePackage, "manifest.xml"))
                 .Root.Element("GameVersions").Elements("Version").Select(entry => entry.Value);
-            Check(gameVersions.OrderBy(version => version, StringComparer.Ordinal).SequenceEqual(new[] { "0.46D", "1.0.0", "1.0.1" }),
-                "Release manifest covers Rev13, 1.0.0 and 1.0.1");
+            Check(gameVersions.OrderBy(version => version, StringComparer.Ordinal).SequenceEqual(new[] { "0.46D", "1.0.0", "1.0.1", "1.0.2" }),
+                "Release manifest covers Rev13, 1.0.0, 1.0.1 and 1.0.2");
             var versions = scan.Split('\n').SingleOrDefault(line => line.TrimStart().StartsWith("game versions:"));
             if (versions != null && versions.Contains("does not cover"))
                 Check(versions.Contains("(covers "),
@@ -359,7 +359,9 @@ public static partial class WaterQualityChecks
         else SelectLanguage(language);
         Check(Installed("OnLiquidChanged") && Installed("CreateCustomerConfrontDialog"), "Localized hooks install independently of failed feature groups");
         changed.UnpatchAll(changed.Id);
-        CheckFinisherNames(stockRecipes, renamed);
+        // 1.0.2 refreshes stock names on a locale event. The deferred ru path above only retries the tables.
+        bool nativeRefresh = ModHelper.IsGameVersionAtLeast("1.0.2");
+        CheckFinisherNames(stockRecipes, nativeRefresh && language != "ru" ? null : renamed);
         var ownedRow = ChemFinisherRecipe.GetRecipeById("large_purple_injector");
         var lostLiquid = Liquid.LiquidDict["pe_salve"];
         var colors = new[] { "pe_antibiotic", "pe_oxymo", "pe_salve", "pe_immunivax" }.Select(id => Liquid.LiquidDict[id].color).ToArray();
@@ -425,7 +427,7 @@ public static partial class WaterQualityChecks
         }
         string nextLanguage = language == "ru" ? "en" : "ru";
         MachineWindowProbe.Check(mod, package, SelectLanguage, language, nextLanguage);
-        CheckFinisherNames(stockRecipes, renamed);
+        CheckFinisherNames(stockRecipes, nativeRefresh ? null : renamed);
         Check(ReferenceEquals(ChemFinisherRecipe.GetRecipeById("caffeine_pill"), coffee) && coffee.requiredVolume == 4321 &&
             ChemFinisherRecipe.GetRecipeById(foreignRecipe.identifier) == foreignRecipe && foreignRecipe.displayName == "Custom label",
             "Refreshing names preserves live recipe settings and another mod's label");
@@ -443,8 +445,10 @@ public static partial class WaterQualityChecks
         SelectLanguage("qaa"); // Private-use test locale with no translation in the package.
         Check(manifest.Name == package.Localization["en"]["mod_name"], "Untranslated menu title falls back to English");
         entry.OnDisable();
-        Check(!(bool)AccessTools.Property(typeof(LocalizationSettings), "HasSelectedLocaleChangedSubscribers")
-            .GetValue(settings, null), "Disabling removes the language listener even after repeated asset callbacks");
+        bool hasSubscribers = (bool)AccessTools.Property(typeof(LocalizationSettings), "HasSelectedLocaleChangedSubscribers")
+            .GetValue(settings, null);
+        Check(!(bool)AccessTools.Field(entry.GetType(), "watchingLocale").GetValue(entry) && hasSubscribers == nativeRefresh,
+            "Disabling stops the MOD's locale watch and preserves native listeners");
         SelectLanguage("ru");
         Check(manifest.Name == "专利药制作与认证" && otherMod.Manifest.Name == "Other MOD",
             "Disabling restores the packaged title and later language changes leave it intact");
@@ -539,7 +543,7 @@ public static partial class WaterQualityChecks
     {
         foreach (var recipe in stock)
             Check(ChemFinisherRecipe.GetRecipeById(recipe.identifier).displayName ==
-                (recipe.identifier == renamed.identifier ? "Other mod's original recipe" : Translate("item_" + recipe.identifier + "_name")),
+                (recipe.identifier == renamed?.identifier ? "Other mod's original recipe" : Translate("item_" + recipe.identifier + "_name")),
                 Locale + " finisher shows the current item name for " + recipe.identifier);
         Check(ChemFinisherRecipe.GetRecipeById("salve").displayName == Translate("item_salve_name") &&
             ChemFinisherRecipe.GetRecipeById("large_purple_injector").displayName == Translate("item_large_purple_injector_name"),

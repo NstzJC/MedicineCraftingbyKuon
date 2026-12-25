@@ -377,9 +377,13 @@ public static partial class WaterQualityChecks
         var previousShop = shopSlot.GetValue(null);
         var previousManager = player.exchangeManager;
         var previousReputations = player.storeReputations;
+        var previousClientData = player.storeClientData;
         try
         {
             shopSlot.SetValue(null, shop);
+            // Keep the one-time holiday bonus independent of this order's payout and the machine date.
+            player.storeClientData = StandIn<StoreClientData>();
+            AccessTools.Field(typeof(StoreClientData), "isXmasExchangeGiftGiven")?.SetValue(player.storeClientData, true);
             var manager = player.exchangeManager = new ExchangeManager();
             player.storeReputations = new List<StoreReputation> { new StoreReputation { factionId = "FACTION_BLACK_MARKET" } };
             var order = manager.promotionalBarter.Single(offer => offer.identifier == "immunivax_barter");
@@ -468,6 +472,7 @@ public static partial class WaterQualityChecks
         {
             player.exchangeManager = previousManager;
             player.storeReputations = previousReputations;
+            player.storeClientData = previousClientData;
             shopSlot.SetValue(null, previousShop);
         }
     }

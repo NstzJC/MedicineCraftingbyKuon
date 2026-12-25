@@ -6,23 +6,9 @@
     "previewfile"     "@PACKAGE@/preview.gif"
     "changenote"      "@VERSION@
 
-自 2026.12.03.5 以来的更新
+已添加对游戏 1.0.2 系列的兼容声明，消除模组菜单中的版本警告。玩法和存档格式保持不变。
 
-• 新增法语、西班牙语（西班牙）、德语、日语和波兰语。指南、机器界面、设置和柜台对白现已支持游戏主菜单的全部八种语言。
-• 自制免疫宁可以倒回瓶中。把针剂拖到自己的瓶子上，每次倒入一支的全部成分。旧存档里的自制针剂也可以这样用。
-• 在地下交易所用两支奥克西莫换一支免疫宁时，每支的真实纯度都须达到 60%。不同纯度的针剂混放时，只收走两支合格的。
-• 认证机现在可以从「一板零嚼」提取卡迈克尔同位素，从新鲜的「营养果」提取帕斯泰尔同位素。每件可提取一次，产量为 3 µL。
-• 更新了帕斯泰尔母版的八角图案。
-• 修复了纯度定价重新加载后，带分析仪的买家有时会对未认证药出价过低的问题。
-• 移除了十种早期试剂瓶的旧货号。仍使用旧货号的瓶子会显示为可丢弃的缺失物品，已转为原版微型瓶的可以照常使用。
+Added support for game version 1.0.2.x to the manifest to clear the version warning in the Mods menu. Gameplay and save format are unchanged.
 
-Changes since 2026.12.03.5
-
-• Added French, Spanish (Spain), German, Japanese, and Polish. The guide, machine interfaces, settings, and counter dialogue now support all eight languages in the game menu.
-• You can now pour crafted Immunivax back into a bottle you own. Drag the injector onto the bottle to transfer one dose with all its ingredients. This also works with injectors crafted in older saves.
-• Trading two Oxymo injectors for one Immunivax at the Underground Exchange now requires at least 60% actual purity in each injector. If you put in a mix of purities, the exchange takes only two that qualify.
-• The certifier can now extract Carmicheal isotope from ZeroChew and Pastel isotope from fresh Nutrifruit. Each item yields 3 µL once.
-• Updated the octagonal artwork on the Pastel Master Plate.
-• Fixed an issue where buyers with analyzers could offer too little for uncertified medicine after purity pricing reloaded.
-• Retired ten early reagent bottle IDs. Bottles that still use those IDs in older saves appear as missing items and can be discarded. Bottles already converted to standard mini bottles still work."
+В манифест добавлена поддержка версий игры 1.0.2.x. Предупреждение о версии в меню модов больше не появится. Игровая механика и формат сохранений не изменились."
 }

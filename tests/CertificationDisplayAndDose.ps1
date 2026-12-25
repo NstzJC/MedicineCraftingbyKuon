@@ -2705,7 +2705,7 @@ $option = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([Emp
 $option.moveBoughtItemsToInventory = $false
 $tablet = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([NegociationUIManager])
 $ask = [NegociationUIManager].GetMethod('GetFinalOfferValue',$inst)
-foreach ($purityPercent in 80,99) {
+function New-ChemistOfferSample([int]$purityPercent) {
     $syringe = Item 'black_injector'
     $null = $syringe.DisableTag('IS_OWNED_TAG')
     $syringe.unitValue = 350
@@ -2714,12 +2714,21 @@ foreach ($purityPercent in 80,99) {
     [ChemicalHelper]::SetChemContentUL($syringe,'starch',40*(100-$purityPercent))
     [ChemicalProductHelper]::InitChemicalProduct($syringe,'synaprest')
     $markup = [ItemFeatureList]::PremiumBuy15()
-    $syringe.AddItemFeature($markup)
+    $null = $syringe.AddItemFeature($markup)
     $other = [ItemFeature]::new('ExtraFinalModifier')
     $other.identifier = 'extra_final_modifier'
     $other.valueStage = [ItemFeature+ValueStage]::Final
     $null = $other.SetPreExposedValueMod(11)
-    $syringe.AddItemFeature($other)
+    $null = $syringe.AddItemFeature($other)
+    if ($markup.GetCurrentValueMod() -le 0) { throw 'Expected a seller markup before purchase' }
+    return $syringe
+}
+foreach ($purityPercent in 80,99) {
+    # 1.0.2 reprices items left on the counter. Compare two purchased items at the same stage.
+    $control = New-ChemistOfferSample $purityPercent
+    $store.playerCash = 10000
+    $store.BuyItem($control)
+    $syringe = New-ChemistOfferSample $purityPercent
     $normal = $syringe.GetNegociatedValue()
     $chemistPrice.GetMethod('Mark',$static).Invoke($null,@($syringe))
     $chemistPrice.GetMethod('Mark',$static).Invoke($null,@($syringe))
@@ -2727,9 +2736,9 @@ foreach ($purityPercent in 80,99) {
     $merchant.identifier = 'other_seller'
     Check ($syringe.GetNegociatedValue() -eq $normal) 'The offer is specific to the retired chemist'
     $merchant.identifier = 'retired_chemist'
-    Check ($markup.GetCurrentValueMod() -gt 0 -and $ask.Invoke($tablet,@($syringe)) -eq $expected) "The $purityPercent% factory syringe's actual counter price is $expected after supplier markup, another final modifier, and the visit discount (ordinary price $normal)"
+    Check ($ask.Invoke($tablet,@($syringe)) -eq $expected) "The $purityPercent% factory syringe's actual counter price is $expected after supplier markup, another final modifier, and the visit discount (ordinary price $normal)"
     $store.playerCash = 10000
     $store.BuyItem($syringe)
     Check ($store.playerCash -eq 10000-$expected -and $syringe.GetTagReadonly('BOUGHT_PRICE_TAG').GetInt() -eq $expected -and
-        $null -eq $syringe.FindItemFeatureByID('PE_CHEMIST_SYNAPREST_OFFER') -and $syringe.GetNegociatedValue() -eq $normal) 'Native purchase records and debits the displayed amount and removes the visit discount'
+        $null -eq $syringe.FindItemFeatureByID('PE_CHEMIST_SYNAPREST_OFFER') -and $syringe.GetNegociatedValue() -eq $control.GetNegociatedValue()) 'Native purchase records and debits the displayed amount and removes the visit discount'
 }
